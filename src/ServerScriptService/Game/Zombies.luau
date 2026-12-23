@@ -18,6 +18,7 @@ local GameFolder = ReplicatedStorage:WaitForChild("Game")
 local Items = require(GameFolder:WaitForChild("Items"))
 local ZData = require(GameFolder:WaitForChild("Zombies"))
 local World = require(script.Parent.World)
+local Base = require(script.Parent.Base)
 
 local Zombies = {}
 
@@ -72,6 +73,7 @@ type Agent = {
 	nextAttack: number,
 	windupEnds: number,
 	attackTarget: Player?,
+	attackBlock: Model?,
 	staggerUntil: number,
 	nextPath: number,
 	computingPath: boolean,
@@ -477,6 +479,7 @@ function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, targ
 		nextAttack = now + 0.6,
 		windupEnds = 0,
 		attackTarget = nil,
+		attackBlock = nil,
 		staggerUntil = 0,
 		nextPath = now + r:NextNumber(0.1, 0.7),
 		computingPath = false,
@@ -580,6 +583,27 @@ function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot:
 		killAgent(agent, attacker, dir)
 	end
 	return killed, hp, agent.spec.health, agent.spec.name
+end
+
+function Zombies.hurtWorld(model: Model, amount: number)
+	local agent = agents[model]
+	if not agent or agent.state == "dead" then
+		return
+	end
+	agent.humanoid:TakeDamage(math.max(1, math.round(amount)))
+	agent.model:SetAttribute("HitAt", workspace:GetServerTimeNow())
+	agent.model:SetAttribute("HeadHit", false)
+	if agent.humanoid.Health <= 0 then
+		killAgent(agent, nil, nil)
+	end
+end
+
+function Zombies.crushArea(pos: Vector3, radius: number, amount: number)
+	for model, agent in table.clone(agents) do
+		if agent.state ~= "dead" and (agent.root.Position - pos).Magnitude <= radius then
+			Zombies.hurtWorld(model, amount)
+		end
+	end
 end
 
 function Zombies.alert(origin: Vector3, radius: number, source: Player?)
@@ -768,12 +792,14 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 
 	local pos = agent.root.Position
 
-	-- Complete melee attack windup
+	-- Complete melee attack windup (against player OR against player-built base block)
 	if agent.windupEnds > 0 then
 		if now >= agent.windupEnds then
 			agent.windupEnds = 0
 			local victim = agent.attackTarget
+			local blk = agent.attackBlock
 			agent.attackTarget = nil
+			agent.attackBlock = nil
 			if victim and victim.Parent then
 				local vChar = victim.Character
 				local vRoot = vChar and vChar:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -786,6 +812,9 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 						end
 					end
 				end
+			elseif blk and blk.Parent then
+				local wallDmg = if agent.spec.id == "bloater" then 52 elseif agent.spec.id == "farmer" then 22 else 15
+				Base.damage(blk, wallDmg)
 			end
 			agent.state = if agent.target then "chase" else "wander"
 			agent.model:SetAttribute("State", agent.state)
@@ -846,11 +875,13 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 	-- CHASE & ATTACK
 	if agent.target and bestRoot then
 		local runMode = agent.horde or fastNight or agent.spec.id == "neighbor" or bestDist < 28
-		agent.humanoid.WalkSpeed = if runMode then agent.spec.run else agent.spec.walk * 1.35
+		local slowMult = if (agent.model:GetAttribute("WireSlowUntil") or 0) > now then 0.35 else 1
+		agent.humanoid.WalkSpeed = (if runMode then agent.spec.run else agent.spec.walk * 1.35) * slowMult
 
 		if bestDist <= agent.spec.attackRange and now >= agent.nextAttack then
 			agent.state = "attack"
 			agent.attackTarget = agent.target
+			agent.attackBlock = nil
 			agent.windupEnds = now + agent.spec.windup
 			agent.nextAttack = now + agent.spec.attackRate
 			agent.model:SetAttribute("State", "attack")
@@ -862,6 +893,48 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 			end
 			agent.humanoid:MoveTo(bestRoot.Position)
 			return
+		end
+
+		-- Check if a player-built wall/door/pillar blocks our path toward the player (siege breach!)
+		if now >= agent.nextAttack then
+			local toPlayer = bestRoot.Position - pos
+			local flatDir = Vector3.new(toPlayer.X, 0, toPlayer.Z)
+			local blockTarget: Model? = nil
+			if flatDir.Magnitude > 0.5 then
+				local bp = RaycastParams.new()
+				bp.FilterType = Enum.RaycastFilterType.Include
+				bp.FilterDescendantsInstances = { Base.folder() }
+				local bHit = workspace:Raycast(pos + Vector3.new(0, 0.5, 0), flatDir.Unit * 5.2, bp)
+				if bHit then
+					local blk = Base.getBlock(bHit.Instance)
+					if blk and not (blk.piece.door and blk.open) then
+						blockTarget = blk.model
+					end
+				end
+			end
+			-- Also attack nearby supports/walls if player is perched high above us or we are stuck against a base
+			if not blockTarget and (bestRoot.Position.Y > pos.Y + 4.5 or agent.stuckTime > 0.7) then
+				local nearBlk = Base.nearestTo(pos, 6.0)
+				if nearBlk then
+					blockTarget = nearBlk
+				end
+			end
+			if blockTarget then
+				agent.state = "attack"
+				agent.attackTarget = nil
+				agent.attackBlock = blockTarget
+				agent.windupEnds = now + agent.spec.windup
+				agent.nextAttack = now + agent.spec.attackRate
+				agent.model:SetAttribute("State", "attack")
+				agent.model:SetAttribute("AttackAt", workspace:GetServerTimeNow())
+				local bp2 = blockTarget:GetPivot().Position
+				local lookAt = Vector3.new(bp2.X, pos.Y, bp2.Z)
+				if (lookAt - pos).Magnitude > 0.1 then
+					agent.root.CFrame = CFrame.lookAt(pos, lookAt)
+				end
+				agent.humanoid:MoveTo(pos)
+				return
+			end
 		end
 
 		-- Soft lateral separation so swarms surround the player cleanly instead of merging into one spot
@@ -972,15 +1045,21 @@ function Zombies.start(config: Hooks)
 		local fastNight = hordeActive or (hooks ~= nil and hooks.isNight())
 
 		local ambientAlive, hordeAlive = 0, 0
+		local liveList: { { model: Model, pos: Vector3 } } = {}
 		for _, agent in table.clone(agents) do
 			stepAgent(agent, stepDt, now, playersList, fastNight)
-			if agent.state ~= "dead" then
+			if agent.state ~= "dead" and agent.model.Parent and agent.root.Parent then
+				table.insert(liveList, { model = agent.model, pos = agent.root.Position })
 				if agent.horde then
 					hordeAlive += 1
 				else
 					ambientAlive += 1
 				end
 			end
+		end
+
+		if #liveList > 0 then
+			Base.stepTraps(liveList, Zombies.hurtWorld)
 		end
 
 		-- Horde wave director

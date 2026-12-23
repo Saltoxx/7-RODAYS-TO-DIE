@@ -13,6 +13,8 @@ local UI = ReplicatedStorage:WaitForChild("UI")
 local Kit = require(UI:WaitForChild("Kit"))
 local Game = ReplicatedStorage:WaitForChild("Game")
 local Items = require(Game:WaitForChild("Items"))
+local Building = require(Game:WaitForChild("Building"))
+local BuildPreview = require(Game:WaitForChild("BuildPreview"))
 local Hands = require(Game:WaitForChild("Hands"))
 local Sounds = require(Game:WaitForChild("Sounds"))
 local ZombieFX = require(Game:WaitForChild("ZombieFX"))
@@ -30,7 +32,7 @@ local camera = workspace.CurrentCamera
 local state = {
 	belt = {}, bag = {}, loot = {}, lootName = nil, queue = {}, -- the server's, copied here
 	held = 1, horde = false, hordeWave = 0, hordeWaves = 5, hordeLeft = 0,
-	zombieCount = 0, kills = 0,
+	zombieCount = 0, kills = 0, baseBlocks = 0, baseSpikes = 0,
 	menuOpen = false, adminOpen = false,
 	isAdmin = false, godMode = false, infAmmo = false, speedMult = 1,
 	autoSpawn = true, freezeAI = false, pauseClock = false,
@@ -40,7 +42,7 @@ local state = {
 }
 
 local hud: any, menus: any, lobby: any, admin: any
-local hands: any
+local hands: any, builder: any
 local COLORS = { red = Kit.RED, green = Kit.GREEN }
 local function send(...: any)
 	Act:FireServer(...)
@@ -247,9 +249,58 @@ end
 -- LOOKING AT THINGS ------------------------------------------------------
 local REACH = 9
 local focus: Instance?, focusIs: any = nil, nil
+local focusBase: Model? = nil
+
+local function findBaseBlock(inst: Instance?): Model?
+	local cur = inst
+	while cur and cur ~= workspace do
+		if cur:IsA("Model") and cur:GetAttribute("BaseBlock") then
+			return cur
+		end
+		cur = cur.Parent
+	end
+	return nil
+end
+
+local function upgradeHint(model: Model): string?
+	local stack = state.belt[state.held]
+	local item = stack and Items.ALL[stack.id]
+	if not item or not item.upgradePower then
+		return nil
+	end
+	local pid = model:GetAttribute("Piece") :: string?
+	local piece = if pid then Building.PIECES[pid] else nil
+	if not piece then
+		return nil
+	end
+	local hp = (model:GetAttribute("Health") or piece.health) :: number
+	if hp < piece.health then
+		local matName = Items.ALL[piece.repairItem].name
+		return `[RMB] Repair {piece.name} ({hp}/{piece.health}) · {matName}`
+	elseif piece.upgrade then
+		local nextP = Building.PIECES[piece.upgrade.to]
+		local parts = {}
+		for _, c in piece.upgrade.cost do
+			table.insert(parts, `{c[2]} {Items.ALL[c[1] :: string].name}`)
+		end
+		return `[RMB] Upgrade to {nextP.name} ({table.concat(parts, " + ")})`
+	end
+	return `{piece.name} ({hp}/{piece.health}) · Max tier`
+end
+
 local function lookAround()
 	local character = player.Character
 	local thing, def = nil, nil
+	focusBase = nil
+
+	-- If holding a placeable building item, show live hologram snap/support hint
+	if builder and builder.active() then
+		focus, focusIs = nil, nil
+		local mainHint, subHint = builder.hint()
+		hud.lookRaw(mainHint, subHint)
+		return
+	end
+
 	if character and not state.lobby and not state.menuOpen and not state.adminOpen then
 		local params = RaycastParams.new()
 		local ignore: { Instance } = { character }
@@ -257,15 +308,49 @@ local function lookAround()
 		if vm then
 			table.insert(ignore, vm)
 		end
+		local bp = workspace:FindFirstChild("_BuildPreview")
+		if bp then
+			table.insert(ignore, bp)
+		end
 		params.FilterDescendantsInstances = ignore
 		local eye = camera.CFrame
-		local hit = workspace:Raycast(eye.Position, eye.LookVector * REACH, params)
-		thing, def = Items.thing(hit and hit.Instance)
-		if not def or not (def.take or def.loot) then -- small things are easy to miss by a finger
+		local hit = workspace:Raycast(eye.Position, eye.LookVector * Building.REACH, params)
+		if hit then
+			local baseM = findBaseBlock(hit.Instance)
+			if baseM then
+				focusBase = baseM
+			end
+			if hit.Distance <= REACH then
+				thing, def = Items.thing(hit.Instance)
+			end
+		end
+		if not focusBase and (not def or not (def.take or def.loot)) then -- small things are easy to miss by a finger
 			hit = workspace:Spherecast(eye.Position, 0.45, eye.LookVector * REACH, params)
 			thing, def = Items.thing(hit and hit.Instance)
 		end
 	end
+
+	if focusBase then
+		focus, focusIs = nil, nil
+		local pid = focusBase:GetAttribute("Piece") :: string?
+		local piece = if pid then Building.PIECES[pid] else nil
+		local upNote = upgradeHint(focusBase)
+		if piece and piece.door then
+			local action = if focusBase:GetAttribute("Open") then "Close" else "Open"
+			hud.look(`{action} {piece.name}`, upNote)
+			return
+		elseif piece and piece.storage then
+			hud.look(`Open {piece.name}`, upNote)
+			return
+		elseif piece and piece.pickupItem then
+			hud.look(`Pick up {piece.name}`, upNote)
+			return
+		elseif upNote then
+			hud.lookRaw(upNote, if piece then `HP: {focusBase:GetAttribute("Health") or piece.health}/{piece.health}` else nil)
+			return
+		end
+	end
+
 	if not def or not (def.take or def.loot) then
 		thing, def = nil, nil
 	end
@@ -284,6 +369,14 @@ local function use()
 		setAdmin(false)
 	elseif state.menuOpen then
 		setMenu(nil)
+	elseif focusBase then
+		local pid = focusBase:GetAttribute("Piece") :: string?
+		local piece = if pid then Building.PIECES[pid] else nil
+		if piece and piece.storage then
+			opened = focusBase
+			Sounds.play("open", camera)
+		end
+		send("interact", focusBase)
 	elseif focus and focusIs.take then
 		send("take", focus)
 	elseif focus then
@@ -365,8 +458,21 @@ function build()
 
 	hud = Hud.new(roots[1], view, state, {
 		use = function() use() end,
-		hit = function() hands.press(true) hands.press(false) end,
-		reload = function() hands.reload() end,
+		hit = function()
+			if builder and builder.active() then
+				builder.tryPlace()
+			else
+				hands.press(true)
+				hands.press(false)
+			end
+		end,
+		reload = function()
+			if builder and builder.active() then
+				builder.rotate()
+			else
+				hands.reload()
+			end
+		end,
 		aim = function() hands.aim(not hands.isAiming()) end,
 		bag = function() setMenu("craft") end,
 		hold = hold,
@@ -440,7 +546,11 @@ bind("Craft", { Enum.KeyCode.Tab, Enum.KeyCode.C, Enum.KeyCode.ButtonY }, functi
 bind("Use", { Enum.KeyCode.E, Enum.KeyCode.ButtonX }, use)
 bind("Reload", { Enum.KeyCode.R, Enum.KeyCode.ButtonL1 }, function()
 	if not state.menuOpen and not state.adminOpen then
-		hands.reload()
+		if builder and builder.active() then
+			builder.rotate()
+		else
+			hands.reload()
+		end
 	end
 end)
 bind("Drop", { Enum.KeyCode.G }, function()
@@ -450,10 +560,25 @@ bind("Drop", { Enum.KeyCode.G }, function()
 end)
 bind("Swing", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, function()
 	if not state.menuOpen and not state.adminOpen then
-		hands.press(true)
+		if builder and builder.active() then
+			builder.tryPlace()
+		else
+			hands.press(true)
+		end
 	end
 end, function() hands.press(false) end)
-bind("Aim", { Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2 }, function() hands.aim(not state.menuOpen and not state.adminOpen) end, function() hands.aim(false) end)
+bind("Aim", { Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2 }, function()
+	if state.menuOpen or state.adminOpen then
+		return
+	end
+	local stack = state.belt[state.held]
+	local item = stack and Items.ALL[stack.id]
+	if item and item.upgradePower and focusBase then
+		send("upgrade", focusBase)
+		return
+	end
+	hands.aim(true)
+end, function() hands.aim(false) end)
 bind("Sprint", { Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3 }, function() send("sprint", true) end, function() send("sprint", false) end)
 bind("Horde", { Enum.KeyCode.H }, function() setHorde(not state.horde) end)
 bind("DevPanel", { Enum.KeyCode.F2 }, function()
@@ -509,6 +634,10 @@ hands = Hands.new(state, {
 		end
 	end,
 })
+builder = BuildPreview.new(state, {
+	send = send,
+	say = say,
+})
 local HEAR: { [string]: (...any) -> () } = {
 	bag = function(belt, bag, queue)
 		Items.unpack(belt, state.belt)
@@ -560,6 +689,25 @@ local HEAR: { [string]: (...any) -> () } = {
 			hud.hurt()
 		end
 		Sounds.play("flesh", camera)
+	end,
+	held = function(slot: number)
+		state.held = slot
+		if hud then
+			hud.refresh()
+		end
+	end,
+	built = function(pos: Vector3, made: string)
+		Hands.puff(pos, Vector3.yAxis, made or "wood")
+	end,
+	collapsed = function(pos: Vector3, made: string)
+		Sounds.at("crash", pos)
+		Hands.puff(pos, Vector3.yAxis, made or "wood")
+	end,
+	bHit = function(name: string, hp: number, maxHp: number)
+		if hud then
+			hud.hit(false)
+			hud.struck(name, hp, maxHp, false, false)
+		end
 	end,
 }
 
@@ -617,6 +765,8 @@ local function readWorldAttrs()
 	state.hordeWaves = (ReplicatedStorage:GetAttribute("HordeWaves") or 5) :: number
 	state.hordeLeft = (ReplicatedStorage:GetAttribute("HordeLeft") or 0) :: number
 	state.zombieCount = (ReplicatedStorage:GetAttribute("ZombieCount") or 0) :: number
+	state.baseBlocks = (ReplicatedStorage:GetAttribute("BaseBlocks") or 0) :: number
+	state.baseSpikes = (ReplicatedStorage:GetAttribute("BaseSpikes") or 0) :: number
 	state.autoSpawn = ReplicatedStorage:GetAttribute("AutoSpawn") ~= false
 	state.freezeAI = ReplicatedStorage:GetAttribute("FreezeAI") == true
 	state.pauseClock = ReplicatedStorage:GetAttribute("PauseClock") == true
@@ -645,7 +795,7 @@ local function readWorldAttrs()
 		admin.refresh()
 	end
 end
-for _, attr in { "Day", "ClockHour", "HordeEvery", "Horde", "HordeWave", "HordeWaves", "HordeLeft", "ZombieCount", "AutoSpawn", "FreezeAI", "PauseClock" } do
+for _, attr in { "Day", "ClockHour", "HordeEvery", "Horde", "HordeWave", "HordeWaves", "HordeLeft", "ZombieCount", "BaseBlocks", "BaseSpikes", "AutoSpawn", "FreezeAI", "PauseClock" } do
 	ReplicatedStorage:GetAttributeChangedSignal(attr):Connect(readWorldAttrs)
 end
 readWorldAttrs()

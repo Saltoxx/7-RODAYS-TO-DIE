@@ -5,7 +5,10 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Items = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Items"))
+local Building = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Building"))
 local World = require(script.Parent.World)
+local Base = require(script.Parent.Base)
+local Dig = require(script.Parent.Dig)
 local Zombies = require(script.Parent.Zombies)
 
 local Tell = Instance.new("RemoteEvent")
@@ -72,9 +75,10 @@ local function show(thing: Instance)
 	if store then
 		World.mark(thing)
 	end
+	local title = if def then def.name else thing.Name
 	for player, data in all do
-		if data.open == thing and store and def then
-			Tell:FireClient(player, "loot", def.name, Items.pack(store))
+		if data.open == thing and store then
+			Tell:FireClient(player, "loot", title, Items.pack(store))
 		end
 	end
 end
@@ -271,19 +275,25 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any)
 	end
 	local body = part:FindFirstAncestorOfClass("Model")
 	local humanoid = body and body:FindFirstChildOfClass("Humanoid")
+	local baseBlock = Base.getBlock(part)
+	local isTerrain = part:IsA("Terrain")
 	local thing, def = Items.thing(part)
-	if not humanoid and not (def and def.health) then
+	if not humanoid and not baseBlock and not (isTerrain and item.dig) and not (def and def.health) then
 		return
 	end
 	local gap = at - head.Position
-	local p = part.CFrame:PointToObjectSpace(at)
-	if gap.Magnitude > (item.reach :: number) + 5 or (p - p:Min(part.Size / 2):Max(-part.Size / 2)).Magnitude > 5 then
+	if not isTerrain then
+		local p = part.CFrame:PointToObjectSpace(at)
+		if gap.Magnitude > (item.reach :: number) + 5 or (p - p:Min(part.Size / 2):Max(-part.Size / 2)).Magnitude > 5 then
+			return
+		end
+	elseif gap.Magnitude > (item.reach :: number) + 5 then
 		return
 	end
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = { player.Character :: Instance }
 	local wall = workspace:Raycast(head.Position, gap, params)
-	local owner: Instance = body or thing or part
+	local owner: Instance = body or (baseBlock and baseBlock.model) or thing or part
 	if wall and (wall.Position - at).Magnitude > 5 and wall.Instance ~= owner and not wall.Instance:IsDescendantOf(owner) then
 		return -- something solid stands between them
 	end
@@ -296,6 +306,39 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any)
 				Tell:FireClient(player, "zHit", zName, hp, maxHp, headshot, killed)
 			else
 				humanoid:TakeDamage(dmg)
+			end
+		end
+		return
+	end
+	-- Voxel Terrain Digging
+	if isTerrain and item.dig then
+		local res = Dig.strike(at, gap, item.dig)
+		if not res.ok then
+			if res.reason then
+				say(player, res.reason, "red")
+			end
+			return
+		end
+		Tell:FireClient(player, "bHit", res.label, res.hp, res.maxHp)
+		if res.carved and res.yieldId and res.yieldAmount > 0 then
+			local left = give(player, { id = res.yieldId, n = res.yieldAmount })
+			if left > 0 then
+				World.drop({ id = res.yieldId, n = left }, World.ground(head.Position + head.CFrame.LookVector * 3, { player.Character :: Instance }))
+			end
+		end
+		return
+	end
+	-- Damaging Player-Built Base Blocks
+	if baseBlock then
+		local dmg = (item :: any)[baseBlock.piece.made] or item.damage or 5
+		local broken, hp, maxHp, bName = Base.damage(baseBlock.model, dmg)
+		Tell:FireClient(player, "bHit", bName, hp, maxHp)
+		if broken then
+			for p, d in all do
+				if d.open == baseBlock.model then
+					d.open = nil
+					Tell:FireClient(p, "shut")
+				end
 			end
 		end
 		return
@@ -635,6 +678,108 @@ function DO.reload(player, data)
 	sync(player)
 end
 
+-- BASE BUILDING ACTIONS (place, repair/upgrade, door/crate/frame interact) --------------------------------
+function DO.place(player, data, gx, gy, gz, rot)
+	local stack = data.belt[data.held]
+	local item = stack and Items.ALL[stack.id]
+	if not stack or not item or not item.place then
+		return
+	end
+	if type(gx) ~= "number" or type(gy) ~= "number" or type(gz) ~= "number" or type(rot) ~= "number" then
+		return
+	end
+	gx, gy, gz, rot = math.round(gx), math.round(gy), math.round(gz), math.round(rot) % 4
+	local ok, msg = Base.place(player, item.place, gx, gy, gz, rot)
+	if not ok then
+		if msg then
+			say(player, msg, "red")
+		end
+		return
+	end
+	if not data.infAmmo then
+		stack.n -= 1
+		if stack.n <= 0 then
+			data.belt[data.held] = nil
+		end
+		sync(player)
+		equip(player)
+	end
+	local piece = Building.PIECES[item.place]
+	Tell:FireAllClients("built", Building.gridToWorld(gx, gy, gz) + Vector3.new(0, 2, 0), piece.made)
+end
+
+function DO.upgrade(player, data, target)
+	local stack = data.belt[data.held]
+	local item = stack and Items.ALL[stack.id]
+	local head = player.Character and player.Character:FindFirstChild("Head") :: BasePart?
+	if not stack or not item or not item.upgradePower or not head or typeof(target) ~= "Instance" then
+		return
+	end
+	local block = Base.getBlock(target)
+	if not block then
+		return
+	end
+	local center = block.model:GetPivot().Position + Vector3.new(0, 2, 0)
+	if (center - head.Position).Magnitude > Building.REACH + 4 then
+		return say(player, "Move closer to work on that", "red")
+	end
+	local now = os.clock()
+	if now < data.ready then
+		return
+	end
+	data.ready = now + 0.4
+	local function countMat(id: string): number
+		return Items.count(data.bag, id) + Items.count(data.belt, id)
+	end
+	local function takeMat(id: string, n: number)
+		local got = Items.remove(data.bag, id, n)
+		if got < n then
+			Items.remove(data.belt, id, n - got)
+		end
+	end
+	local status, msg = Base.work(block.model, item.upgradePower, data.infAmmo, countMat, takeMat)
+	if status == "repaired" or status == "upgraded" then
+		wearDown(player, stack)
+		sync(player)
+		say(player, msg, "green")
+		Tell:FireAllClients("built", center, block.piece.made)
+		Tell:FireClient(player, "bHit", block.piece.name, block.hp, block.piece.health)
+	elseif msg ~= "" then
+		say(player, msg, if status == "short" then "red" else nil)
+	end
+end
+
+function DO.interact(player, data, target)
+	if typeof(target) ~= "Instance" then
+		return
+	end
+	local block = Base.getBlock(target)
+	local head = player.Character and player.Character:FindFirstChild("Head") :: BasePart?
+	if not block or not head then
+		return
+	end
+	local center = block.model:GetPivot().Position + Vector3.new(0, 2, 0)
+	if (center - head.Position).Magnitude > REACH + 4 then
+		return
+	end
+	if block.piece.door then
+		Base.toggleDoor(block.model)
+		Tell:FireAllClients("built", center, block.piece.made)
+	elseif block.piece.storage then
+		data.open = block.model
+		local store = World.makeContainer(block.model)
+		Tell:FireClient(player, "loot", block.piece.name, Items.pack(store))
+	elseif block.piece.pickupItem then
+		local itemId = Base.pickup(block.model)
+		if itemId then
+			local left = give(player, Items.new(itemId, 1))
+			if left > 0 then
+				World.drop(Items.new(itemId, left), World.ground(head.Position + head.CFrame.LookVector * 3, { player.Character :: Instance }))
+			end
+		end
+	end
+end
+
 -- ADMIN / DEV TESTING PANEL ACTIONS (strictly validated on server) ----------------------------------------
 local TELEPORTS: { [string]: Vector3 } = {
 	spawn = Vector3.new(3, 114, 60),
@@ -676,6 +821,7 @@ function DO.admin(player, data, cmd, a, b)
 			give(player, Items.new("bullets", 150))
 			give(player, Items.new("shells", 100))
 			give(player, Items.new("rounds", 150))
+			Tell:FireClient(player, "held", data.held)
 			sync(player)
 			equip(player)
 			say(player, "Equipped all firearms + ammo", "green")
@@ -685,6 +831,7 @@ function DO.admin(player, data, cmd, a, b)
 				data.belt[i] = Items.new(mid, 1)
 			end
 			data.held = 1
+			Tell:FireClient(player, "held", data.held)
 			sync(player)
 			equip(player)
 			say(player, "Equipped all melee tools", "green")
@@ -699,7 +846,34 @@ function DO.admin(player, data, cmd, a, b)
 				give(player, Items.new(pair[1] :: string, pair[2] :: number))
 			end
 			say(player, "Added building materials", "green")
+		elseif a == "build" then
+			local beltLoad = {
+				Items.new("hammer", 1),
+				Items.new("sledge", 1),
+				Items.new("frame", 50),
+				Items.new("stairs", 20),
+				Items.new("door", 4),
+				Items.new("bars", 20),
+				Items.new("spikes", 20),
+				Items.new("wire", 10),
+				Items.new("crate", 4),
+				Items.new("floodlight", 4),
+			}
+			for i, st in beltLoad do
+				data.belt[i] = st
+			end
+			data.held = 3 -- start holding Wood Frame ready to place!
+			for _, pair in { { "wood", 500 }, { "stone", 500 }, { "scrap", 500 }, { "nails", 200 }, { "panel", 20 }, { "ladder", 12 }, { "campfire", 4 }, { "sandbag", 10 }, { "palisade", 8 } } do
+				give(player, Items.new(pair[1] :: string, pair[2] :: number))
+			end
+			Tell:FireClient(player, "held", data.held)
+			sync(player)
+			equip(player)
+			say(player, "Equipped Base Build Kit + 500 mats", "green")
 		end
+	elseif cmd == "clearBase" then
+		local n = Base.clearAll()
+		say(player, `Cleared {n} base blocks`)
 	elseif cmd == "refill" then
 		for _, storeList in { data.belt, data.bag } do
 			for _, stack in storeList do
@@ -858,6 +1032,15 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 task.spawn(World.scatter, workspace:WaitForChild("Harlow"))
+
+Base.setHooks(
+	function(pos: Vector3, made: string)
+		Tell:FireAllClients("collapsed", pos, made)
+	end,
+	function(pos: Vector3, radius: number, damage: number)
+		Zombies.crushArea(pos, radius, damage)
+	end
+)
 
 Zombies.start({
 	isPlaying = function(player: Player): boolean

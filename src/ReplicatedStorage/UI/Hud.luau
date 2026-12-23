@@ -313,7 +313,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		danger.Visible = horde
 		goals[1].Text = if horde then "SURVIVE THE HORDE" else if (state.kills or 0) > 0 then `Kills: {tint(tostring(state.kills), Kit.AMBER)}` else ""
 		goals[2].Text = if horde then `Infected alive: {tint(tostring(state.zombieCount or 0), rgb(232, 68, 56))}` else if (state.zombieCount or 0) > 0 then `Nearby: {tint(tostring(state.zombieCount), Kit.DIM)}` else ""
-		goals[3].Text = if horde then `Kills: {tint(tostring(state.kills or 0), Kit.AMBER)}` else ""
+		goals[3].Text = if horde then `Base: {tint(tostring(state.baseBlocks or 0), Kit.AMBER)}  ·  Spikes: {tint(tostring(state.baseSpikes or 0), Kit.AMBER)}` elseif (state.baseBlocks or 0) > 0 then `Base: {tint(tostring(state.baseBlocks), Kit.DIM)} blocks` else ""
 		devBtn.Visible = state.isAdmin == true
 		devText.Text = if touch then "DEV PANEL" else "DEV  [F2]"
 		local held = state.belt[state.held]
@@ -405,6 +405,13 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	function self.look(words: string?, note: string?)
 		prompt.Visible = words ~= nil and blockLeft <= 0
 		promptText.Text = if not words then "" elseif touch then words else `{tint("[E]", Kit.AMBER)}  {words}`
+		promptNote.Text = note or ""
+	end
+
+	-- Custom prompt without [E] prefix (for building placement & hammer upgrade prompts)
+	function self.lookRaw(words: string?, note: string?)
+		prompt.Visible = words ~= nil and blockLeft <= 0
+		promptText.Text = words or ""
 		promptNote.Text = note or ""
 	end
 

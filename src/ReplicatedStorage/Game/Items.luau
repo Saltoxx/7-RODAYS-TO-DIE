@@ -10,9 +10,11 @@ export type Item = {
 	scale: number?, tint: Color3?,
 	stack: number?, -- most in one place; tools never stack
 	-- tools and weapons
-	uses: number?, damage: number?, wood: number?, stone: number?, metal: number?, -- damage to bodies, then to each kind of thing
+	uses: number?, damage: number?, wood: number?, stone: number?, metal: number?, dig: number?, upgradePower: number?, -- damage to bodies, materials, terrain, and base repair/upgrade speed
 	seconds: number?, reach: number?, effort: number?, -- one swing or shot; stamina it costs
 	thrust: boolean?, light: Color3?,
+	-- placeable building piece id (in Building.PIECES)
+	place: string?,
 	-- guns
 	ammo: string?, clip: number?, pellets: number?, spread: number?, reload: number?, auto: boolean?, sound: string?, muzzle: Vector3?, optic: string?, aimFov: number?,
 	-- food and medicine
@@ -37,14 +39,14 @@ local UNDER = CFrame.Angles(0, 0, math.pi / 2) -- palm up under a barrel or shaf
 
 Items.ALL = {
 	-- melee and tools (each individually posed for first-person clarity, blade angle, and grip seat)
-	stoneaxe = { name = "Stone Axe", text = "A sharp rock tied to a stick. Does every job, none of them well.", model = "StoneAxe", uses = 120, damage = 14, wood = 22, stone = 20, metal = 9, seconds = 0.85, reach = 7, effort = 7, hold = pose(0.68, -0.72, -1.52, -14, 24, 12), hand = CFrame.new(0, -0.1, 0) },
+	stoneaxe = { name = "Stone Axe", text = "A sharp rock tied to a stick. Chops, digs, and upgrades frames.", model = "StoneAxe", uses = 120, damage = 14, wood = 22, stone = 20, metal = 9, dig = 42, upgradePower = 1, seconds = 0.85, reach = 7, effort = 7, hold = pose(0.68, -0.72, -1.52, -14, 24, 12), hand = CFrame.new(0, -0.1, 0) },
 	woodclub = { name = "Wooden Club", text = "A heavy branch with the bark still on it.", model = "WoodenClub", uses = 110, damage = 20, wood = 7, stone = 4, metal = 3, seconds = 0.9, reach = 7.5, effort = 8, hold = pose(0.76, -0.68, -1.6, -16, 18, 12), hand = CFrame.new(0, -0.08, 0) },
 	club = { name = "Nailed Bat", text = "Slow swing, heavy hit. Best aimed at the head.", model = "NailBat", uses = 140, damage = 32, wood = 9, stone = 4, metal = 4, seconds = 1, reach = 7.5, effort = 11, hold = pose(0.66, -0.84, -1.94, -12, 18, 28), hand = CFrame.new(0, 0.28, 0), left = pose(0, -0.22, 0, 0, -24, 0) },
-	axe = { name = "Fire Axe", text = "Cuts wood fast. Cuts other things too.", model = "FireAxe", uses = 260, damage = 36, wood = 46, stone = 12, metal = 12, seconds = 1.05, reach = 7.5, effort = 11, hold = pose(0.72, -1.04, -2.02, -14, 30, 26), hand = CFrame.new(0, 0.48, 0), left = pose(0, -0.38, 0, 0, -26, 0) },
-	sledge = { name = "Sledgehammer", text = "Breaks stone and doors. You will feel it in your back.", model = "Sledgehammer", uses = 260, damage = 46, wood = 18, stone = 50, metal = 20, seconds = 1.35, reach = 7.5, effort = 16, hold = pose(0.68, -0.88, -1.88, -14, 28, 28), hand = CFrame.new(0, 0.36, 0), left = pose(0, -0.52, 0, 0, -26, 0) },
-	hammer = { name = "Claw Hammer", text = "Repairs and upgrades anything you have built.", model = "ClawHammer", scale = 1.24, uses = 200, damage = 15, wood = 16, stone = 10, metal = 12, seconds = 0.65, reach = 6.5, effort = 5, hold = pose(0.62, -0.44, -1.26, -12, 28, 12), hand = CFrame.new(0, -0.32, 0) },
-	wrench = { name = "Wrench", text = "Takes cars and machines apart for more than a hammer will.", model = "Wrench", scale = 1.26, uses = 260, damage = 14, wood = 6, stone = 4, metal = 42, seconds = 0.8, reach = 6.5, effort = 6, hold = pose(0.62, -0.44, -1.22, -12, 34, 12), hand = CFrame.new(0, -0.28, 0) },
-	crowbar = { name = "Crowbar", text = "Opens what is locked.", model = "Crowbar", uses = 300, damage = 24, wood = 20, stone = 8, metal = 24, seconds = 0.85, reach = 7, effort = 8, hold = pose(0.68, -0.52, -1.5, -14, 28, 12), hand = CFrame.new(0, -0.58, 0) },
+	axe = { name = "Fire Axe", text = "Cuts wood fast. Cuts other things too.", model = "FireAxe", uses = 260, damage = 36, wood = 46, stone = 12, metal = 12, dig = 28, seconds = 1.05, reach = 7.5, effort = 11, hold = pose(0.72, -1.04, -2.02, -14, 30, 26), hand = CFrame.new(0, 0.48, 0), left = pose(0, -0.38, 0, 0, -26, 0) },
+	sledge = { name = "Sledgehammer", text = "Breaks stone, doors, and digs rock fast.", model = "Sledgehammer", uses = 260, damage = 46, wood = 18, stone = 50, metal = 20, dig = 95, seconds = 1.35, reach = 7.5, effort = 16, hold = pose(0.68, -0.88, -1.88, -14, 28, 28), hand = CFrame.new(0, 0.36, 0), left = pose(0, -0.52, 0, 0, -26, 0) },
+	hammer = { name = "Claw Hammer", text = "Right-click any base block to repair or upgrade it fast.", model = "ClawHammer", scale = 1.24, uses = 200, damage = 15, wood = 16, stone = 10, metal = 12, upgradePower = 2, seconds = 0.65, reach = 6.5, effort = 5, hold = pose(0.62, -0.44, -1.26, -12, 28, 12), hand = CFrame.new(0, -0.32, 0) },
+	wrench = { name = "Wrench", text = "Takes cars and machines apart for more than a hammer will.", model = "Wrench", scale = 1.26, uses = 260, damage = 14, wood = 6, stone = 4, metal = 42, upgradePower = 1, seconds = 0.8, reach = 6.5, effort = 6, hold = pose(0.62, -0.44, -1.22, -12, 34, 12), hand = CFrame.new(0, -0.28, 0) },
+	crowbar = { name = "Crowbar", text = "Pries open doors and digs stubborn dirt.", model = "Crowbar", uses = 300, damage = 24, wood = 20, stone = 8, metal = 24, dig = 36, seconds = 0.85, reach = 7, effort = 8, hold = pose(0.68, -0.52, -1.5, -14, 28, 12), hand = CFrame.new(0, -0.58, 0) },
 	knife = { name = "Hunting Knife", text = "Quick and quiet. You have to be close.", model = "HuntingKnife", scale = 1.22, uses = 160, damage = 18, wood = 4, stone = 2, metal = 2, seconds = 0.5, reach = 6, effort = 4, thrust = true, hold = pose(0.56, -0.42, -1.16, -24, 34, 18), hand = CFrame.new(0, -0.22, 0) },
 	machete = { name = "Machete", text = "Clears brush, clears a doorway.", model = "Machete", uses = 200, damage = 28, wood = 14, stone = 3, metal = 3, seconds = 0.7, reach = 7, effort = 7, hold = pose(0.66, -0.56, -1.44, -16, 36, 14), hand = CFrame.new(0, -0.06, 0) },
 	spear = { name = "Spear", text = "Keeps them a body length away.", model = "Spear", uses = 120, damage = 27, wood = 6, stone = 3, metal = 3, seconds = 0.95, reach = 10, effort = 9, thrust = true, hold = pose(0.76, -0.54, -1.36, -60, 14, 6), hand = CFrame.new(0, -0.28, 0) * CFrame.Angles(rad(18), 0, 0), left = pose(0, 0.72, 0, 0, -10, 0) * UNDER },
@@ -72,7 +74,21 @@ Items.ALL = {
 	gas = { name = "Gas Can", text = "Runs the generator for one night.", model = "FuelCan", scale = 0.7, stack = 5 },
 	tape = { name = "Duct Tape", text = "Fixes nearly everything. Use a worn tool to patch it up.", model = "TapeRoll", stack = 10 },
 	battery = { name = "Car Battery", text = "Heavy. Still holds a charge.", model = "CarBattery", scale = 0.7, stack = 1 },
-	spikes = { name = "Wood Spikes", text = "Anything that walks over them bleeds. They wear out.", model = "SpikeTrap", scale = 0.2, stack = 50 },
+	-- placeable building blocks, defences & base stations (LMB to place, R to rotate)
+	frame = { name = "Wood Frame", text = "Place on the 4-stud grid, then upgrade with a Claw Hammer or Stone Axe.", model = "WoodFrame", scale = 0.2, stack = 100, place = "frame" },
+	panel = { name = "Wood Wall Panel", text = "Thin timber cover. Upgrades to concrete.", model = "PlankPanel", scale = 0.2, stack = 50, place = "panel" },
+	stairs = { name = "Wood Stairs", text = "Walkable ramp or staircase. Upgrades to concrete.", model = "PlankStairs", scale = 0.2, stack = 50, place = "stairs" },
+	door = { name = "Wood Door", text = "Press E to open or shut. Upgrade to steel before Horde Night.", model = "WoodDoor", scale = 0.14, stack = 10, place = "door" },
+	bars = { name = "Iron Bars", text = "Fire through the grate while keeping the infected back.", model = "IronBars", scale = 0.2, stack = 25, place = "bars" },
+	barricade = { name = "Window Barricade", text = "Quick boards for sealing a breach or window.", model = "Barricade", scale = 0.2, stack = 25, place = "barricade" },
+	ladder = { name = "Wood Ladder", text = "Climb straight up walls and watchtowers.", model = "Ladder", scale = 0.2, stack = 20, place = "ladder" },
+	spikes = { name = "Wood Spikes", text = "Anything that walks over them bleeds. Lasts about 4 hits.", model = "SpikeTrap", scale = 0.2, stack = 50, place = "spikes" },
+	wire = { name = "Barbed Wire", text = "Snags and slows the horde inside your kill lane.", model = "BarbedWire", scale = 0.14, stack = 20, place = "wire" },
+	sandbag = { name = "Sandbag Wall", text = "Low heavy firing cover.", model = "SandbagWall", scale = 0.14, stack = 15, place = "sandbag" },
+	palisade = { name = "Wood Palisade", text = "Tall spiked log perimeter wall.", model = "Palisade", scale = 0.12, stack = 15, place = "palisade" },
+	crate = { name = "Storage Crate", text = "Placeable chest for stashing ammo and spare materials.", model = "StorageCrate", scale = 0.2, stack = 10, place = "crate" },
+	campfire = { name = "Campfire", text = "Warm firelight for camp and night watches.", model = "Campfire", scale = 0.18, stack = 5, place = "campfire" },
+	floodlight = { name = "Floodlight", text = "High-beam spotlight to light up the kill zone on Horde Night.", model = "Floodlight", scale = 0.14, stack = 5, place = "floodlight" },
 } :: { [string]: Item }
 
 Items.BELT, Items.BAG, Items.LOOT = 10, 45, 21
@@ -91,7 +107,20 @@ Items.RECIPES = {
 	{ id = "axe", makes = 1, seconds = 6, kind = "Basics", needs = { { "wood", 10 }, { "scrap", 45 }, { "tape", 1 } } },
 	{ id = "wrench", makes = 1, seconds = 6, kind = "Basics", needs = { { "scrap", 40 } } },
 	{ id = "machete", makes = 1, seconds = 6, kind = "Weapons", needs = { { "wood", 4 }, { "scrap", 38 }, { "tape", 1 } } },
+	{ id = "frame", makes = 2, seconds = 2, kind = "Building", needs = { { "wood", 6 } } },
+	{ id = "panel", makes = 2, seconds = 2, kind = "Building", needs = { { "wood", 6 } } },
+	{ id = "stairs", makes = 1, seconds = 3, kind = "Building", needs = { { "wood", 8 } } },
+	{ id = "door", makes = 1, seconds = 4, kind = "Building", needs = { { "wood", 12 }, { "nails", 4 } } },
+	{ id = "bars", makes = 2, seconds = 4, kind = "Building", needs = { { "scrap", 14 } } },
+	{ id = "barricade", makes = 2, seconds = 3, kind = "Building", needs = { { "wood", 8 }, { "nails", 4 } } },
+	{ id = "ladder", makes = 2, seconds = 3, kind = "Building", needs = { { "wood", 8 }, { "nails", 4 } } },
 	{ id = "spikes", makes = 2, seconds = 4, kind = "Building", needs = { { "wood", 20 }, { "nails", 6 } } },
+	{ id = "wire", makes = 1, seconds = 4, kind = "Building", needs = { { "scrap", 12 }, { "wood", 6 } } },
+	{ id = "sandbag", makes = 1, seconds = 4, kind = "Building", needs = { { "stone", 16 }, { "cloth", 4 } } },
+	{ id = "palisade", makes = 1, seconds = 5, kind = "Building", needs = { { "wood", 22 }, { "nails", 6 } } },
+	{ id = "crate", makes = 1, seconds = 4, kind = "Building", needs = { { "wood", 14 }, { "nails", 6 } } },
+	{ id = "campfire", makes = 1, seconds = 3, kind = "Building", needs = { { "stone", 10 }, { "wood", 8 } } },
+	{ id = "floodlight", makes = 1, seconds = 5, kind = "Building", needs = { { "scrap", 14 }, { "battery", 1 } } },
 	{ id = "lantern", makes = 1, seconds = 4, kind = "Building", needs = { { "scrap", 8 }, { "gas", 1 } } },
 	{ id = "bullets", makes = 10, seconds = 6, kind = "Weapons", needs = { { "scrap", 12 } }, locked = "Needs Gunsmith 2" },
 	{ id = "pistol", makes = 1, seconds = 12, kind = "Weapons", needs = { { "scrap", 60 }, { "tape", 3 } }, locked = "Needs Gunsmith 4" },

@@ -31,9 +31,10 @@ local TABS = {
 local ITEM_GROUPS: { { title: string, ids: { string } } } = {
 	{ title = "FIREARMS (SPAWNS LOADED)", ids = { "pistol", "shotgun", "ar", "rifle" } },
 	{ title = "AMMUNITION", ids = { "bullets", "shells", "rounds" } },
-	{ title = "MELEE & TOOLS", ids = { "woodclub", "club", "stoneaxe", "axe", "sledge", "machete", "knife", "spear", "hammer", "wrench", "crowbar", "torch", "lantern" } },
+	{ title = "BASE BUILDING & TRAPS", ids = { "frame", "panel", "stairs", "door", "bars", "barricade", "ladder", "spikes", "wire", "sandbag", "palisade", "crate", "campfire", "floodlight" } },
+	{ title = "MELEE, DIGGING & TOOLS", ids = { "hammer", "sledge", "stoneaxe", "axe", "crowbar", "wrench", "woodclub", "club", "machete", "knife", "spear", "torch", "lantern" } },
 	{ title = "MEDICAL & SUPPLIES", ids = { "bandage", "pills", "can", "water", "tape", "gas", "battery" } },
-	{ title = "BUILDING MATERIALS", ids = { "wood", "stone", "scrap", "nails", "cloth", "spikes" } },
+	{ title = "BUILDING MATERIALS", ids = { "wood", "stone", "scrap", "nails", "cloth" } },
 }
 
 local function tone(button: TextButton, color: Color3)
@@ -129,9 +130,9 @@ function Admin.new(root: Frame, view: any, state: any, act: any)
 	local presetH = if compact then 32 else 36
 	local presets = {
 		{ "ALL GUNS + AMMO", KEY_AMBER, "preset", "guns" },
+		{ "BUILD KIT", KEY_AMBER, "preset", "build" },
 		{ "ALL MELEE", KEY, "preset", "melee" },
 		{ "MEDS & FOOD", KEY, "preset", "meds" },
-		{ "MATS x250", KEY, "preset", "mats" },
 		{ "FIX & REFILL", KEY_GREEN, "refill", nil },
 		{ "CLEAR BAG", KEY_RED, "clearBag", nil },
 	}
@@ -182,7 +183,7 @@ function Admin.new(root: Frame, view: any, state: any, act: any)
 			local bx = 6 + c * (realCellW + 4)
 			local by = gy + rIdx * (cellH + 4)
 			local b = Kit.button(gearScroll, bx, by, realCellW, cellH, function()
-				local giveN = if item.uses then 1 elseif item.ammo == nil and (item.stack or 1) >= 100 then 50 elseif (item.stack or 1) >= 10 then 5 else 1
+				local giveN = if item.uses then 1 elseif item.place then math.min(20, item.stack or 10) elseif (item.stack or 1) >= 100 then 100 elseif (item.stack or 1) >= 10 then 5 else 1
 				act.admin("give", id, giveN)
 			end)
 			tone(b, rgb(44, 43, 40))
@@ -194,7 +195,7 @@ function Admin.new(root: Frame, view: any, state: any, act: any)
 				Size = UDim2.new(1, -46, 0, 20),
 				TextTruncate = Enum.TextTruncate.AtEnd,
 			})
-			local sub = if item.ammo then `{item.damage} DMG · {item.clip} MAG` elseif item.damage then `{item.damage} DMG` elseif item.stack and item.stack >= 100 then "+50" elseif item.stack and item.stack >= 10 then "+5" else "+1"
+			local sub = if item.ammo then `{item.damage} DMG · {item.clip} MAG` elseif item.place then `+{math.min(20, item.stack or 10)} PLACE` elseif item.dig then `{item.damage} DMG · DIG` elseif item.damage then `{item.damage} DMG` elseif item.stack and item.stack >= 100 then "+100" elseif item.stack and item.stack >= 10 then "+5" else "+1"
 			text(b, sub, 12, {
 				Body = true,
 				Position = UDim2.fromOffset(42, 24),
@@ -350,6 +351,10 @@ function Admin.new(root: Frame, view: any, state: any, act: any)
 	end, 17)
 	btn(wPage, halfW + 6, wy, innerW - halfW - 6, pBtnH, "+1 DAY (NEXT MORNING)", KEY_AMBER, function()
 		act.admin("nextDay")
+	end, 17)
+	wy += pBtnH + 8
+	btn(wPage, 0, wy, innerW, pBtnH, "CLEAR ALL PLAYER BASE BLOCKS", KEY_RED, function()
+		act.admin("clearBase")
 	end, 17)
 
 	selectTab("gear")

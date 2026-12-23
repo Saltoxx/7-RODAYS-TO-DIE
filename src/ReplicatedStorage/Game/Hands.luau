@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Items = require(script.Parent.Items)
+local Building = require(script.Parent.Building)
 local Sounds = require(script.Parent.Sounds)
 
 local props = ReplicatedStorage:WaitForChild("Props")
@@ -426,6 +427,10 @@ function Hands.new(state: any, act: any)
 		if vmModel then
 			table.insert(ignore, vmModel)
 		end
+		local bp = workspace:FindFirstChild("_BuildPreview")
+		if bp then
+			table.insert(ignore, bp)
+		end
 		params.FilterDescendantsInstances = ignore
 		local way = camera.CFrame * CFrame.Angles(0, 0, r:NextNumber(0, 2 * math.pi)) * CFrame.Angles(rad(wander * math.sqrt(r:NextNumber())), 0, 0)
 		local hit = workspace:Raycast(camera.CFrame.Position, way.LookVector * reach, params)
@@ -439,6 +444,13 @@ function Hands.new(state: any, act: any)
 		local body = part:FindFirstAncestorOfClass("Model")
 		if body and body:FindFirstChildOfClass("Humanoid") then
 			return "flesh"
+		end
+		if body and body:GetAttribute("BaseBlock") then
+			local pid = body:GetAttribute("Piece") :: string?
+			local piece = if pid then Building.PIECES[pid] else nil
+			if piece then
+				return piece.made
+			end
 		end
 		local _, def = Items.thing(part)
 		if def and def.made then

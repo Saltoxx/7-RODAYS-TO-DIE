@@ -98,6 +98,14 @@ function World.inside(thing: Instance): Items.Store?
 	return contents[thing]
 end
 
+-- Registers an empty persistent storage store for a player-placed crate.
+function World.makeContainer(thing: Instance): Items.Store
+	if not contents[thing] then
+		contents[thing] = {}
+	end
+	return contents[thing]
+end
+
 -- A bag somebody died with.
 function World.bag(store: Items.Store, at: Vector3)
 	local bag = (buildings:FindFirstChild("Backpack") :: Model):Clone()
