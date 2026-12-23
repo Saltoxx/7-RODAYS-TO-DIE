@@ -427,5 +427,5 @@ function Gen.check(limit: number): string
 	return string.format("holes %d, worst height error %.2f, most uneven lot %.2f, steepest road %.0f degrees, water %.1f%%, highest %.0f", holes, worst, uneven, math.deg(math.atan(steepest)), wet / count * 100, high)
 end
 
-Gen.TOWNS, Gen.SITES, Gen.HALF = TOWNS, SITES, HALF
+Gen.TOWNS, Gen.SITES, Gen.HALF, Gen.survey = TOWNS, SITES, HALF, survey
 return Gen

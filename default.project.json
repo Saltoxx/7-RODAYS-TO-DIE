@@ -10,7 +10,8 @@
     "ServerStorage": {
       "$className": "ServerStorage",
       "$ignoreUnknownInstances": true,
-      "TerrainGen": { "$path": "src/ServerStorage/TerrainGen.luau" }
+      "TerrainGen": { "$path": "src/ServerStorage/TerrainGen.luau" },
+      "Planting": { "$path": "src/ServerStorage/Planting.luau" }
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",
