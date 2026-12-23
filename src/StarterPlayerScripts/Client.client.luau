@@ -1,5 +1,5 @@
 --!strict
--- Runs the UI on its own, with made-up data. No game rules live here.
+-- Starts the screens and hands on this player's device, and keeps them in step with the server.
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -11,7 +11,12 @@ local UserInputService = game:GetService("UserInputService")
 
 local UI = ReplicatedStorage:WaitForChild("UI")
 local Kit = require(UI:WaitForChild("Kit"))
-local Data = require(UI:WaitForChild("PreviewData"))
+local Game = ReplicatedStorage:WaitForChild("Game")
+local Items = require(Game:WaitForChild("Items"))
+local Hands = require(Game:WaitForChild("Hands"))
+local Sounds = require(Game:WaitForChild("Sounds"))
+local Act = ReplicatedStorage:WaitForChild("Act") :: RemoteEvent
+local Tell = ReplicatedStorage:WaitForChild("Tell") :: RemoteEvent
 local Hud = require(UI:WaitForChild("Hud"))
 local Lobby = require(UI:WaitForChild("Lobby"))
 local Menus = require(UI:WaitForChild("Menus"))
@@ -21,14 +26,24 @@ local playerGui = player:WaitForChild("PlayerGui")
 local camera = workspace.CurrentCamera
 
 local state = {
-	belt = Data.belt, bag = Data.bag, loot = Data.loot,
+	belt = {}, bag = {}, loot = {}, lootName = nil, queue = {}, -- the server's, copied here
 	held = 1, horde = false, menuOpen = false,
-	health = 82, stamina = 74, food = 61, water = 48,
+	health = 100, stamina = 100, food = 80, water = 80,
 	day = 6, time = "17:42", hoursToHorde = 28, every = 7,
 	lobby = true, rules = Lobby.defaults("rules"), settings = Lobby.defaults("settings"),
 }
 
 local hud: any, menus: any, lobby: any
+local hands: any
+local COLORS = { red = Kit.RED, green = Kit.GREEN }
+local function send(...: any)
+	Act:FireServer(...)
+end
+local function say(words: string, color: any?)
+	if hud then
+		hud.say(words, COLORS[color] or color)
+	end
+end
 local screens: { ScreenGui } = {}
 
 -- Each scene recolours the place's own light; anything a scene leaves out goes back to the place's daytime value.
@@ -114,8 +129,20 @@ player.CameraMinZoomDistance = 0.5
 player.CameraMaxZoomDistance = 0.5
 local freeMouse: TextButton
 
+local opened: Instance? = nil -- the box being searched
 local function setMenu(page: string?)
+	if page ~= "loot" and opened then
+		opened = nil
+		table.clear(state.loot)
+		state.lootName = nil
+		send("close")
+	end
 	state.menuOpen = page ~= nil
+	if state.menuOpen and hands then
+		hands.press(false)
+		hands.aim(false)
+		send("sprint", false)
+	end
 	freeMouse.Visible = state.menuOpen or state.lobby
 	if page then
 		menus.open(page)
@@ -158,8 +185,74 @@ local function setHorde(on: boolean)
 	menus.refresh()
 end
 
+-- LOOKING AT THINGS ------------------------------------------------------
+local REACH = 9
+local focus: Instance?, focusIs: any = nil, nil
+local function lookAround()
+	local character = player.Character
+	local thing, def = nil, nil
+	if character and not state.lobby and not state.menuOpen then
+		local params = RaycastParams.new()
+		local ignore: { Instance } = { character }
+		local vm = workspace:FindFirstChild("_Viewmodel")
+		if vm then
+			table.insert(ignore, vm)
+		end
+		params.FilterDescendantsInstances = ignore
+		local eye = camera.CFrame
+		local hit = workspace:Raycast(eye.Position, eye.LookVector * REACH, params)
+		thing, def = Items.thing(hit and hit.Instance)
+		if not def or not (def.take or def.loot) then -- small things are easy to miss by a finger
+			hit = workspace:Spherecast(eye.Position, 0.45, eye.LookVector * REACH, params)
+			thing, def = Items.thing(hit and hit.Instance)
+		end
+	end
+	if not def or not (def.take or def.loot) then
+		thing, def = nil, nil
+	end
+	focus, focusIs = thing, def
+	if def and def.take then
+		hud.look(`Take {def.name}`, if def.take[2] > 1 then `{def.take[2]} of them` else nil)
+	elseif def and thing then
+		local note = if thing:GetAttribute("Empty") then "Empty" elseif thing:GetAttribute("Searched") then "Searched" else nil
+		hud.look(`Search {def.name}`, note)
+	else
+		hud.look(nil)
+	end
+end
+local function use()
+	if state.menuOpen then
+		setMenu(nil)
+	elseif focus and focusIs.take then
+		send("take", focus)
+	elseif focus then
+		opened = focus
+		send("open", focus)
+		Sounds.play("open", camera)
+	end
+end
+-- Shows how much of a tree, car or wall is left once the server has counted the hit.
+local function struck(part: Instance)
+	if hud then
+		hud.hit()
+	end
+	local thing, def = Items.thing(part)
+	if thing and def and def.health then
+		task.delay(0.12, function()
+			if hud then
+				hud.struck(def.name, thing:GetAttribute("Health") or def.health, def.health)
+			end
+		end)
+	end
+end
+
 local function hold(place: number)
+	if state.menuOpen then
+		menus.belt(place)
+		return
+	end
 	state.held = place
+	send("hold", place)
 	hud.refresh()
 end
 
@@ -210,9 +303,9 @@ function build()
 	freeMouse = Kit.new("TextButton", { Name = "FreeMouse", Text = "", Modal = true, Selectable = false, BackgroundTransparency = 1, Size = UDim2.fromOffset(1, 1), Visible = false }, roots[2])
 
 	hud = Hud.new(roots[1], view, state, {
-		use = function() setMenu("loot") end,
-		hit = function() hud.say("OUT OF STAMINA", Kit.RED) end,
-		reload = function() hud.say("RELOADING", Kit.WHITE) end,
+		use = function() use() end,
+		hit = function() hands.press(true) hands.press(false) end,
+		reload = function() hands.reload() end,
 		bag = function() setMenu("craft") end,
 		hold = hold,
 		toggleHorde = function() setHorde(not state.horde) end,
@@ -220,11 +313,14 @@ function build()
 	menus = Menus.new(roots[2], view, state, {
 		close = function() setMenu(nil) end,
 		changed = function() hud.refresh() end,
-		say = function(words: string, color: Color3) hud.say(words, color) end,
-		pickup = function(id: string, n: number) hud.pickup(id, n) end,
+		say = say,
+		send = send,
 	})
 	lobby = Lobby.new(roots[3], view, state, {
-		play = function(rules: any?) setLobby(false, rules) end,
+		play = function(rules: any?)
+			send("play")
+			setLobby(false, rules)
+		end,
 		settings = applySettings,
 	})
 	screens[1].Enabled, screens[3].Enabled = not state.lobby, state.lobby
@@ -247,11 +343,14 @@ local function rebuild()
 	end)
 end
 
-local keys = Kit.new("InputContext", { Name = "UIPreviewKeys" }, script)
-local function bind(name: string, codes: { Enum.KeyCode }, run: () -> ())
+local keys = Kit.new("InputContext", { Name = "Keys" }, script)
+local function bind(name: string, codes: { Enum.KeyCode }, run: () -> (), stop: (() -> ())?)
 	local action = Kit.new("InputAction", { Name = name, Type = Enum.InputActionType.Bool }, keys)
 	for _, code in codes do
 		Kit.new("InputBinding", { KeyCode = code }, action)
+	end
+	if stop then
+		action.Released:Connect(stop)
 	end
 	action.Pressed:Connect(function()
 		if not state.lobby then
@@ -265,27 +364,128 @@ local function toggle(page: string)
 	setMenu(if menus.page() == page then nil else page)
 end
 bind("Craft", { Enum.KeyCode.Tab, Enum.KeyCode.C, Enum.KeyCode.ButtonY }, function() toggle("craft") end)
-bind("Loot", { Enum.KeyCode.E, Enum.KeyCode.ButtonX }, function() toggle("loot") end)
+bind("Use", { Enum.KeyCode.E, Enum.KeyCode.ButtonX }, use)
+bind("Reload", { Enum.KeyCode.R, Enum.KeyCode.ButtonL1 }, function() hands.reload() end)
+bind("Drop", { Enum.KeyCode.G }, function()
+	if not state.menuOpen then
+		send("drop", "belt", state.held)
+	end
+end)
+bind("Swing", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, function()
+	if not state.menuOpen then
+		hands.press(true)
+	end
+end, function() hands.press(false) end)
+bind("Aim", { Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2 }, function() hands.aim(not state.menuOpen) end, function() hands.aim(false) end)
+bind("Sprint", { Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3 }, function() send("sprint", true) end, function() send("sprint", false) end)
 bind("Horde", { Enum.KeyCode.H }, function() setHorde(not state.horde) end)
 bind("Back", { Enum.KeyCode.ButtonB }, function() setMenu(nil) end)
 for place, code in { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven, Enum.KeyCode.Eight, Enum.KeyCode.Nine, Enum.KeyCode.Zero } do
 	bind(`Hold{place}`, { code }, function() hold(place) end)
 end
+UserInputService.InputChanged:Connect(function(input, processed)
+	if not processed and input.UserInputType == Enum.UserInputType.MouseWheel and not state.lobby and not state.menuOpen then
+		local dir = if input.Position.Z > 0 then -1 else 1
+		hold((state.held - 1 + dir) % Items.BELT + 1)
+	end
+end)
 
 for _, kind in { Enum.CoreGuiType.Backpack, Enum.CoreGuiType.Health, Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.EmotesMenu } do
 	StarterGui:SetCoreGuiEnabled(kind, false)
 end
+
+-- FROM THE SERVER ----------------------------------------------------------
+local function watchHealth(character: Model)
+	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	local function read()
+		state.health = humanoid.Health / humanoid.MaxHealth * 100
+		if hud then -- the first body can arrive before the screens do
+			hud.refresh()
+		end
+	end
+	humanoid.HealthChanged:Connect(read)
+	read()
+end
+hands = Hands.new(state, {
+	send = send,
+	say = say,
+	struck = struck,
+	aimed = function(amount: number)
+		if hud then
+			hud.aim(amount)
+		end
+	end,
+	changed = function()
+		if hud then
+			hud.refresh()
+		end
+	end,
+})
+local HEAR: { [string]: (...any) -> () } = {
+	bag = function(belt, bag, queue)
+		Items.unpack(belt, state.belt)
+		Items.unpack(bag, state.bag)
+		table.clear(state.queue)
+		table.move(queue, 1, #queue, 1, state.queue)
+		hud.refresh()
+		menus.refresh()
+	end,
+	loot = function(name, inside)
+		if not opened then
+			return
+		end
+		state.lootName = name
+		Items.unpack(inside, state.loot)
+		if menus.page() == "loot" then
+			menus.refresh()
+		else
+			setMenu("loot")
+		end
+	end,
+	shut = function()
+		if menus.page() == "loot" then
+			setMenu(nil)
+		end
+	end,
+	pickup = function(id, n)
+		task.defer(function() -- after the new bag has arrived, so the total is right
+			hud.pickup(id, n)
+		end)
+		Sounds.play("grab", camera)
+	end,
+	say = say,
+	used = function(id) Sounds.play(if Items.ALL[id].food or Items.ALL[id].water == 35 then "drink" else "cloth", camera) end,
+	reload = function(seconds) hands.reloading(seconds) end,
+	shot = function(character, id) hands.shot(character, id) end,
+	broke = Hands.broke,
+}
 
 setScene()
 applySettings()
 player.CharacterAdded:Connect(function(character)
 	character:WaitForChild("HumanoidRootPart")
 	settle()
+	watchHealth(character)
 end)
 while camera.ViewportSize.Y < 100 do
 	task.wait()
 end
 build()
+Tell.OnClientEvent:Connect(function(what: string, ...)
+	HEAR[what](...)
+end)
+send("sync")
+if player.Character then
+	watchHealth(player.Character)
+end
+for _, name in { "Stamina", "Food", "Water" } do
+	local function read()
+		state[name:lower()] = player:GetAttribute(name) or 100
+		hud.refresh()
+	end
+	player:GetAttributeChangedSignal(name):Connect(read)
+	read()
+end
 task.delay(1.5, dim, 1, 1.2)
 camera:GetPropertyChangedSignal("ViewportSize"):Connect(rebuild)
 GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(rebuild)
@@ -295,6 +495,7 @@ playerGui.DescendantAdded:Connect(function(added)
 		rebuild()
 	end
 end)
+local lookWait = 0
 RunService.RenderStepped:Connect(function(dt)
 	if state.lobby then
 		camera.CameraType = Enum.CameraType.Scriptable -- Roblox's own camera script takes it back when the character loads
@@ -302,6 +503,12 @@ RunService.RenderStepped:Connect(function(dt)
 		camera.CFrame = VIEW * CFrame.new(math.sin(t * 0.11) * 1.6, math.sin(t * 0.17) * 0.25, 0) * CFrame.Angles(math.sin(t * 0.13) * 0.006, math.sin(t * 0.09) * 0.02, 0)
 	end
 	local look = camera.CFrame.LookVector
+	lookWait -= dt
+	if lookWait <= 0 then
+		lookWait = 0.08
+		lookAround()
+		menus.step()
+	end
 	hud.step(dt, math.deg(math.atan2(look.X, -look.Z)) % 360)
 end)
 
@@ -309,6 +516,9 @@ end)
 player:GetAttributeChangedSignal("Preview"):Connect(function()
 	local want = player:GetAttribute("Preview")
 	if want then
+		if want ~= "lobby" then
+			send("play")
+		end
 		setLobby(want == "lobby")
 	end
 	if want == "lobby" then

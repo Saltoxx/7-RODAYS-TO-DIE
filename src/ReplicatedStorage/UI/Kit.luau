@@ -176,14 +176,15 @@ export type Slot = { button: TextButton, show: (item: any) -> (), pick: (on: boo
 
 function Kit.slot(parent: Instance, x: number, y: number, size: number, press: () -> (), shade: boolean?): Slot
 	local button = Kit.button(parent, x, y, size, size, press)
-	button:SetAttribute("Rest", if shade then rgb(34, 34, 33) else rgb(98, 98, 96))
+	button:SetAttribute("Rest", if shade then rgb(38, 38, 36) else rgb(110, 108, 103))
 	button.BackgroundColor3 = button:GetAttribute("Rest") :: Color3
-	button.BackgroundTransparency = if shade then 0.15 else 0.3
+	button.BackgroundTransparency = if shade then 0.16 else 0.25
+	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(rgb(255, 255, 255), rgb(186, 184, 178)) }, button)
 	Kit.edge(button)
-	local view = ItemModels.new(button, UDim2.fromScale(0.48, 0.46), UDim2.fromScale(0.9, 0.9))
-	local grade = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 5), Visible = false }, button)
-	local wear = new("Frame", { Size = UDim2.fromScale(1, 1) }, grade)
-	local count = Kit.text(button, "", 17, { Body = true, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -3, 1, -3), Size = UDim2.fromOffset(size, 18), TextXAlignment = Enum.TextXAlignment.Right }, true)
+	local view = ItemModels.new(button, UDim2.fromScale(0.5, 0.48), UDim2.fromScale(0.92, 0.92))
+	local grade = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 5), Visible = false, ZIndex = 3 }, button)
+	local wear = new("Frame", { Size = UDim2.fromScale(1, 1), ZIndex = 3 }, grade)
+	local count = Kit.text(button, "", 17, { Body = true, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -3, 1, -3), Size = UDim2.fromOffset(size, 18), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 }, true)
 	local ring = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 1, -2), Visible = false, ZIndex = 4 }, button)
 	Kit.edge(ring, Kit.WHITE, 2)
 	return {

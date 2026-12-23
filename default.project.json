@@ -5,18 +5,30 @@
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "$ignoreUnknownInstances": true,
+      "Game": { "$path": "src/ReplicatedStorage/Game" },
       "UI": { "$path": "src/ReplicatedStorage/UI" },
       "World": { "$path": "src/ReplicatedStorage/World" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "$ignoreUnknownInstances": true,
+      "Game": { "$path": "src/ServerScriptService/Game" }
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",
       "$ignoreUnknownInstances": true,
+      "StarterCharacterScripts": {
+        "$className": "StarterCharacterScripts",
+        "$ignoreUnknownInstances": true,
+        "Health": { "$path": "src/StarterCharacterScripts/Health.server.luau" }
+      },
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
         "$ignoreUnknownInstances": true,
-        "GroundCover": { "$path": "src/StarterPlayerScripts/GroundCover.client.luau" },
-        "UIPreview": { "$path": "src/StarterPlayerScripts/UIPreview.client.luau" }
+        "Client": { "$path": "src/StarterPlayerScripts/Client.client.luau" },
+        "GroundCover": { "$path": "src/StarterPlayerScripts/GroundCover.client.luau" }
       }
     }
   }
 }
+

@@ -4,7 +4,7 @@ local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
 local Kit = require(script.Parent.Kit)
-local Data = require(script.Parent.PreviewData)
+local Data = require(game:GetService("ReplicatedStorage"):WaitForChild("Game"):WaitForChild("Items"))
 local ItemModels = require(script.Parent.ItemModels)
 
 local new, text = Kit.new, Kit.text
@@ -14,8 +14,6 @@ local RIGHT, CENTER = Enum.TextXAlignment.Right, Enum.TextXAlignment.Center
 
 local BAG_PLACES, LIGHT_PLACES, LOOT_PLACES, QUEUE_PLACES = 45, 36, 21, 4
 local KEY, KEY_ON, KEY_GO = rgb(38, 38, 37), rgb(104, 104, 102), Kit.ACTION
-local USES: { [string]: string } = { bandage = "Patched up", can = "You ate something", water = "You drank something" }
-local TOOLS: { [string]: number } = { club = 1, hammer = 1, axe = 1, pistol = 1 } -- quality of a crafted tool; graded items never stack
 local PAGES = { { "craft", "hammer", "CRAFTING", 78 }, { "loot", "crate", "LOOTING", 72 }, { "horde", "skull", "HORDE", 58 } } -- last: width of the word
 
 local Menus = {}
@@ -60,35 +58,22 @@ local function scroller(parent: Instance, x: number, y: number, w: number, h: nu
 end
 
 local function name(id: string): string
-	return Data.ITEMS[id][1]
+	return Data.ALL[id].name
 end
 
-local function most(bag: any, recipe: any): number
+local function haveCount(state: any, id: string): number
+	return Data.count(state.bag, id) + Data.count(state.belt, id)
+end
+
+local function most(state: any, recipe: any): number
 	if recipe.locked then
 		return 0
 	end
 	local times = 99
 	for _, need in recipe.needs do
-		times = math.min(times, Data.count(bag, need[1]) // need[2])
+		times = math.min(times, haveCount(state, need[1]) // need[2])
 	end
 	return times
-end
-
-local function sort(store: any, places: number)
-	local list = {}
-	for _, stack in store do
-		table.insert(list, stack)
-	end
-	table.sort(list, function(a, b)
-		if (a.grade ~= nil) ~= (b.grade ~= nil) then
-			return a.grade ~= nil
-		end
-		return if a.id == b.id then a.n > b.n else name(a.id) < name(b.id)
-	end)
-	table.clear(store)
-	for _, stack in list do
-		Data.add(store, stack, places)
-	end
 end
 
 function Menus.new(root: Frame, view: any, state: any, act: any)
@@ -98,8 +83,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 	local recipe: any = Data.RECIPES[1]
 	local inspected: number? = nil -- bag place shown in the detail panel instead of the recipe
 	local amount = 1
-	local queue = state.queue or {}
-	state.queue = queue -- lives in state so a rebuild for another screen size keeps running jobs
+	local queue = state.queue
 	local menus = {}
 	local refresh: () -> ()
 
@@ -210,7 +194,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 	end
 	local makeKeys, itemKeys = group(), group()
 	local function step(by: number)
-		amount = math.clamp(amount + by, 1, math.max(1, most(state.bag, recipe)))
+		amount = math.clamp(amount + by, 1, math.max(1, most(state, recipe)))
 		refresh()
 	end
 	local _, minus = key(makeKeys, 0, 0, keyH + 4, keyH, "-", function() step(-1) end)
@@ -224,23 +208,10 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 
 	local function make()
 		if recipe.locked then
-			return act.say(string.upper(recipe.locked), Kit.AMBER)
+			return act.say(recipe.locked, Kit.AMBER)
 		end
-		if #queue >= QUEUE_PLACES then
-			return act.say("CRAFTING QUEUE IS FULL", Kit.RED)
-		end
-		local made = 0
-		while made < amount and Data.spend(state.bag, recipe) do
-			made += 1
-		end
-		if made == 0 then
-			return act.say("NOT ENOUGH MATERIALS", Kit.RED)
-		end
-		table.insert(queue, { recipe = recipe, left = made, ends = if #queue == 0 then os.clock() + recipe.seconds else 0 })
+		act.send("make", table.find(Data.RECIPES, recipe), amount)
 		amount = 1
-		act.changed()
-		refresh()
-		menus.run()
 	end
 	makeKey, makeText = key(makeKeys, makeX, 0, WIDE - makeX, keyH, "MAKE", make)
 	makeText.TextSize = 24
@@ -254,10 +225,8 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 	local bagPanel = bigger(Kit.panel(screen, X2, bagY, WIDE, BOTTOM - bagY, "Inventory", "bag", HEAD))
 	local bagCount = text(bagPanel.head, "", 18, { Body = true, Position = UDim2.new(1, -HEAD - 100, 0, 0), Size = UDim2.new(0, 88, 1, 0), TextXAlignment = RIGHT })
 	tone(key(bagPanel.head, WIDE - HEAD, 0, HEAD, HEAD, "", function()
-		sort(state.bag, BAG_PLACES)
 		inspected = nil
-		act.changed()
-		refresh()
+		act.send("sort", "bag")
 	end, "sort"), Kit.INK)
 	local grid = scroller(bagPanel.body, 0, 0, WIDE, BOTTOM - bagY - HEAD - 2 - STRIP, math.ceil(BAG_PLACES / COLUMNS) * SLOT)
 	local bagSlots = {}
@@ -278,79 +247,40 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		itemKeys.BackgroundTransparency = 0.25
 		stripText = text(itemKeys, "", 17, { Position = UDim2.fromOffset(10, 0), Size = UDim2.fromOffset(140, 48), TextTruncate = Enum.TextTruncate.AtEnd })
 	end
-	local function itemKey(words: string, press: (any, number) -> ()): TextButton
-		return (key(itemKeys, 0, 0, 10, keyH, words, function()
-			local place = inspected
-			if place and state.bag[place] then
-				press(state.bag[place], place)
-				if not state.bag[place] then
-					inspected = nil
-				end
-				act.changed()
-				refresh()
+	local function itemKey(words: string, ask: string): (TextButton, TextLabel)
+		return key(itemKeys, 0, 0, 10, keyH, words, function()
+			if inspected then
+				act.send(ask, "bag", inspected)
 			end
-		end))
+		end)
 	end
-	local useKey = itemKey("USE", function(stack, place)
-		stack.n -= 1
-		if stack.n <= 0 then
-			state.bag[place] = nil
-		end
-		act.say(string.upper(USES[stack.id]), Kit.GREEN)
-	end)
-	local storeKey = itemKey("STORE", function(stack, place)
-		if Data.add(state.loot, stack, LOOT_PLACES) then
-			state.bag[place] = nil
-		else
-			act.say("THE LOCKER IS FULL", Kit.RED)
-		end
-	end)
-	local dropKey = itemKey("DROP", function(stack, place)
-		state.bag[place] = nil
-		act.say(`DROPPED {string.upper(name(stack.id))}`, Kit.WHITE)
-	end)
+	local useKey, useText = itemKey("USE", "use")
+	local storeKey = itemKey("STORE", "put")
+	local dropKey = itemKey("DROP", "drop")
 
 	-- LOOT ----------------------------------------------------------------
 	local LCOL = if compact then 5 else 7
 	local LSLOT = if compact then 56 else 48
 	local lootRows = math.ceil(LOOT_PLACES / LCOL)
 	local lootH = if compact then TALL else HEAD + 2 + lootRows * LSLOT + 1 + keyH
-	local loot = bigger(Kit.panel(screen, X, TOP, LEFT, lootH, "Tool Locker", "crate", HEAD))
+	local loot = bigger(Kit.panel(screen, X, TOP, LEFT, lootH, "", "crate", HEAD))
 	tone(key(loot.head, LEFT - HEAD, 0, HEAD, HEAD, "", function()
-		sort(state.loot, LOOT_PLACES)
-		refresh()
+		act.send("sort", "loot")
 	end, "sort"), Kit.INK)
 	local lootBody = lootH - HEAD - 2
 	local lootGrid = scroller(loot.body, 0, 0, LEFT, lootBody - keyH - 1, lootRows * LSLOT)
 
-	local function move(place: number): boolean
-		local stack = state.loot[place]
-		if not Data.add(state.bag, stack, BAG_PLACES) then
-			act.say("NO ROOM IN YOUR BAG", Kit.RED)
-			return false
-		end
-		state.loot[place] = nil
-		act.pickup(stack.id, stack.n)
-		return true
-	end
 	local lootSlots = {}
 	for place = 1, LOOT_PLACES do
 		local i = place - 1
 		lootSlots[place] = Kit.slot(lootGrid, i % LCOL * LSLOT + (if compact then 2 else 0), i // LCOL * LSLOT, LSLOT, function()
-			if state.loot[place] and move(place) then
-				act.changed()
-				refresh()
+			if state.loot[place] then
+				act.send("loot", place)
 			end
 		end)
 	end
 	local takeKey, takeText = key(loot.body, 0, lootBody - keyH, LEFT, keyH, "TAKE ALL", function()
-		for place = 1, LOOT_PLACES do
-			if state.loot[place] and not move(place) then
-				break
-			end
-		end
-		act.changed()
-		refresh()
+		act.send("loot")
 	end)
 	takeText.TextSize = 23
 	worn(takeKey)
@@ -440,46 +370,20 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 	end
 
 	local function showQueue()
-		for i, spot in queueSlots do
-			local job = queue[i]
-			spot.slot.show(if job then { id = job.recipe.id, n = job.left * job.recipe.makes } else nil)
-			spot.cover.Size = UDim2.fromScale(1, if job and i == 1 then 1 - math.clamp((job.ends - os.clock()) / job.recipe.seconds, 0, 1) else 0)
+		local function recipeOf(job: any): any
+			return Data.RECIPES[job.recipe]
 		end
 		local job = queue[1]
-		local left = if job then job.ends - os.clock() else 0
-		queueText.Text = if not job then "Queue empty" elseif left <= 0 then "Bag is full" else `Making... {math.ceil(left)}s`
-		queueText.TextColor3 = if not job then DIM elseif left <= 0 then Kit.RED else Kit.WHITE
-	end
-
-	local running = false
-	function menus.run()
-		if running then
-			return
+		local left = if job then job.ends - workspace:GetServerTimeNow() else 0
+		for i, spot in queueSlots do
+			local own = queue[i]
+			spot.slot.show(if own then { id = recipeOf(own).id, n = own.left * recipeOf(own).makes } else nil)
+			spot.cover.Size = UDim2.fromScale(1, if own and i == 1 then 1 - math.clamp(left / recipeOf(own).seconds, 0, 1) else 0)
 		end
-		running = true
-		task.spawn(function()
-			while screen.Parent and queue[1] do
-				local job = queue[1]
-				-- A full bag holds the finished item here until there is room; it is never lost.
-				if os.clock() >= job.ends and Data.add(state.bag, { id = job.recipe.id, n = job.recipe.makes, grade = TOOLS[job.recipe.id] }, BAG_PLACES) then
-					act.pickup(job.recipe.id, job.recipe.makes)
-					job.left -= 1
-					if job.left == 0 then
-						table.remove(queue, 1)
-						job = queue[1]
-					end
-					if job then
-						job.ends = os.clock() + job.recipe.seconds
-					end
-					act.changed()
-					refresh()
-				end
-				showQueue()
-				task.wait(0.1)
-			end
-			running = false
-		end)
+		queueText.Text = if job then `Making... {math.max(0, math.ceil(left))}s` else "Queue empty"
+		queueText.TextColor3 = if job then Kit.WHITE else DIM
 	end
+	menus.step = showQueue
 
 	-- SHOWING -------------------------------------------------------------
 	local function showClock()
@@ -502,14 +406,14 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		end
 		local order = {}
 		for i, item in Data.RECIPES do
-			local times = most(state.bag, item)
+			local times = most(state, item)
 			local row = rows[i]
 			row.button.Visible = (kind == "All" or item.kind == kind) and (times > 0 or not makeableOnly)
 			row.note.Text = if times > 0 then `can make {times * item.makes}` else ""
 			if not item.locked then
 				local short = ""
 				for _, need in item.needs do
-					if short == "" and Data.count(state.bag, need[1]) < need[2] then
+					if short == "" and haveCount(state, need[1]) < need[2] then
 						short = `Short on {name(need[1])}`
 					end
 				end
@@ -542,13 +446,13 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		detail.title.Text = if blank then "Inspect" else name(id)
 		picture.button.Visible = not blank
 		picture.show(if blank then nil elseif stack then stack else { id = id, n = 1 })
-		about.Text = if blank then "" else Data.ITEMS[id][2]
+		about.Text = if blank then "" else Data.ALL[id].text
 		needs:ClearAllChildren()
 		makeKeys.Visible = crafting
 		itemKeys.Visible = stack ~= nil or compact
 		timeText.Text = ""
 		if blank then
-			for i, words in { if view.touch then "Tap an item to look at it." else "Click an item to look at it.", if view.touch then "Tap a stack in the locker to take it." else "Click a stack in the locker to take it.", "Items in the dark row slow you down." } do
+			for i, words in { if view.touch then "Tap an item to look at it." else "Click an item to look at it.", if view.touch then "Tap a stack on the left to take it." else "Click a stack on the left to take it.", "Pick an item, then a belt slot, to carry it in hand." } do
 				text(needs, words, BODY, { Body = true, Position = UDim2.fromOffset(18, (i - 1) * 28 + 4), Size = UDim2.new(1, -30, 0, 26), TextColor3 = Kit.WHITE })
 			end
 			needs.Position = UDim2.fromOffset(0, 12)
@@ -558,23 +462,62 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		if crafting then
 			timeText.Text = `Makes {recipe.makes * amount}   {recipe.seconds * amount} sec`
 			for i, need in recipe.needs do
-				local have, want = Data.count(state.bag, need[1]), need[2] * amount
+				local have, want = haveCount(state, need[1]), need[2] * amount
 				local row = new("Frame", { Position = UDim2.fromOffset(0, (i - 1) * NEED), Size = UDim2.fromOffset(WIDE, NEED), BackgroundTransparency = if i % 2 == 1 then 0.6 else 0.8 }, needs)
 				ItemModels.show(ItemModels.new(row, UDim2.fromOffset(24, NEED / 2), UDim2.fromOffset(NEED - 2, NEED - 2)), need[1])
 				text(row, name(need[1]), BODY + 2, { Position = UDim2.fromOffset(48, 0), Size = UDim2.new(1, -170, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd })
 				text(row, `{have}/{want}`, BODY + 1, { Body = true, Position = UDim2.new(1, -124, 0, 0), Size = UDim2.new(0, 110, 1, 0), TextXAlignment = RIGHT, TextColor3 = if have < want then rgb(238, 84, 66) else Kit.WHITE })
 			end
 			needs.CanvasSize = UDim2.fromOffset(0, #recipe.needs * NEED)
-			local able = Data.canMake(state.bag, recipe)
+			local able = most(state, recipe) > 0
 			amountText.Text = tostring(amount)
 			makeText.Text = if recipe.locked then string.upper(recipe.locked) elseif able then "MAKE" else "NOT ENOUGH"
 			makeText.TextColor3 = if able then Kit.WHITE else DIM
 			tone(makeKey, if able then KEY_GO else KEY)
+		elseif stack then
+			local info = Data.ALL[stack.id]
+			local stats: { { any } } = {}
+			if info.uses then
+				local pct = math.round((stack.wear or 1) * 100)
+				table.insert(stats, { "Condition", `{pct}%`, Kit.wear(stack.wear or 1) })
+				if info.damage then
+					local dmg = if info.pellets and info.pellets > 1 then `{info.damage} x {info.pellets}` else tostring(info.damage)
+					table.insert(stats, { "Damage", dmg, Kit.WHITE })
+				end
+				if info.ammo then
+					table.insert(stats, { "Ammo", `{name(info.ammo)} ({stack.clip or 0}/{info.clip})`, DIM })
+				elseif info.wood or info.stone or info.metal then
+					table.insert(stats, { "Harvest", `Wood {info.wood or 0}  ·  Stone {info.stone or 0}  ·  Metal {info.metal or 0}`, DIM })
+				end
+				if (stack.wear or 1) <= 0.95 then
+					table.insert(stats, { "Repair", "1 Duct Tape", Kit.AMBER })
+				end
+			else
+				if info.health then
+					table.insert(stats, { "Health", `+{info.health}`, Kit.GREEN })
+				end
+				if info.food then
+					table.insert(stats, { "Food", `+{info.food}`, Kit.GREEN })
+				end
+				if info.water then
+					table.insert(stats, { "Water", if info.water > 0 then `+{info.water}` else tostring(info.water), if info.water > 0 then Kit.GREEN else Kit.RED })
+				end
+				if info.light then
+					table.insert(stats, { "Light", "Hold in belt for light", Kit.AMBER })
+				end
+			end
+			for i, line in stats do
+				local row = new("Frame", { Position = UDim2.fromOffset(0, (i - 1) * NEED), Size = UDim2.fromOffset(WIDE, NEED), BackgroundTransparency = if i % 2 == 1 then 0.6 else 0.8 }, needs)
+				text(row, line[1] :: string, BODY + 1, { Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(120, NEED), TextColor3 = DIM })
+				text(row, line[2] :: string, BODY + 1, { Body = true, Position = UDim2.fromOffset(130, 0), Size = UDim2.new(1, -144, 1, 0), TextXAlignment = RIGHT, TextColor3 = line[3] :: Color3 })
+			end
+			needs.CanvasSize = UDim2.fromOffset(0, #stats * NEED)
 		else
 			needs.CanvasSize = UDim2.new()
 		end
+		useText.Text = if stack and Data.ALL[stack.id].uses then "FIX" else "USE"
 		local shown = {}
-		for _, pair in { { useKey, stack ~= nil and USES[stack.id] ~= nil }, { storeKey, stack ~= nil and page == "loot" }, { dropKey, stack ~= nil } } do
+		for _, pair in { { useKey, stack ~= nil and (Data.ALL[stack.id].said ~= nil or Data.ALL[stack.id].uses ~= nil) }, { storeKey, stack ~= nil and page == "loot" }, { dropKey, stack ~= nil } } do
 			local button = pair[1] :: TextButton
 			button.Visible = pair[2] :: boolean
 			if button.Visible then
@@ -601,7 +544,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		if inspected and not state.bag[inspected] then
 			inspected = nil
 		end
-		amount = math.clamp(amount, 1, math.max(1, most(state.bag, recipe)))
+		amount = math.clamp(amount, 1, math.max(1, most(state, recipe)))
 		local used = 0
 		for place, slot in bagSlots do
 			slot.show(state.bag[place])
@@ -617,12 +560,28 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		takeText.Text = if any then "TAKE ALL" else "EMPTY"
 		takeText.TextColor3 = if any then Kit.WHITE else DIM
 		tone(takeKey, if any then KEY_GO else KEY)
+		loot.title.Text = state.lootName or "Nothing open"
 		showClock()
 		showList()
 		showDetail()
 		showQueue()
 	end
 	menus.refresh = refresh
+
+	-- A belt place was pressed while a page is open: put the picked item there, or take what is there into the bag.
+	function menus.belt(place: number)
+		if inspected and state.bag[inspected] then
+			act.send("move", "bag", inspected, "belt", place)
+			inspected = nil
+		elseif state.belt[place] then
+			for spot = 1, BAG_PLACES do
+				if not state.bag[spot] then
+					return act.send("move", "belt", place, "bag", spot)
+				end
+			end
+			act.say("No room in your bag", Kit.RED)
+		end
+	end
 
 	function menus.page(): string?
 		return page
@@ -673,7 +632,6 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		end
 	end
 
-	menus.run()
 	return menus
 end
 

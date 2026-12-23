@@ -2,7 +2,7 @@
 -- Everything on screen while playing. Hugs the edges so the middle stays clear.
 local Kit = require(script.Parent.Kit)
 local ItemModels = require(script.Parent.ItemModels)
-local Data = require(script.Parent.PreviewData)
+local Data = require(game:GetService("ReplicatedStorage"):WaitForChild("Game"):WaitForChild("Items"))
 local new, text, rgb = Kit.new, Kit.text, Color3.fromRGB
 
 local RIGHT, CENTER = Enum.TextXAlignment.Right, Enum.TextXAlignment.Center
@@ -64,8 +64,6 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		table.insert(marks, { pin, degrees, 1 })
 		return pin
 	end
-	marker("house", 337, rgb(126, 176, 214))
-	marker("crate", 26, Kit.AMBER)
 	local hordePin = marker("skull", 68, rgb(226, 52, 42))
 
 	local clock = text(root, "", big, { Position = UDim2.fromOffset(middle - 200, 35), Size = UDim2.fromOffset(400, 24), TextXAlignment = CENTER }, true)
@@ -78,7 +76,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	local place = new("Frame", { Position = UDim2.fromOffset(rightEdge - placeW, 6), Size = UDim2.fromOffset(placeW, if compact then 24 else 27), BackgroundTransparency = 0.22 }, root)
 	Kit.grime(place, Enum.Material.Rock, rgb(96, 94, 90), 0.75)
 	Kit.edge(place)
-	text(place, "Harlow Feed Mill", if compact then 15 else 19, { Position = UDim2.fromOffset(9, 0), Size = UDim2.new(1, -9, 1, -1) })
+	text(place, "Harlow", if compact then 15 else 19, { Position = UDim2.fromOffset(9, 0), Size = UDim2.new(1, -9, 1, -1) })
 	for i = 1, 3 do
 		Kit.glyph(place, "skull", placeW - 68 + i * 16, if compact then 5 else 6, 14, if i < 3 then Kit.AMBER else rgb(70, 68, 64))
 	end
@@ -102,27 +100,6 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	local food = Kit.bar(root, edge, top + barH * 2 + 4, half, barH, "food", rgb(92, 118, 46), small)
 	local water = Kit.bar(root, edge + half + 2, top + barH * 2 + 4, half, barH, "water", rgb(54, 110, 142), small)
 
-	local EFFECTS = { { "blood", if compact then "0:32" else "Bleeding 0:32", rgb(216, 48, 38) }, { "cold", "Cold", rgb(170, 204, 222) } }
-	for i, effect in EFFECTS do
-		local x = if compact then edge + (i - 1) * 62 else edge
-		local ey = if compact then top + barH * 3 + 9 elseif touch then top + barH * 3 + i * 30 - 20 else top - i * 30 - 2
-		if not compact then
-			local shade = new("Frame", { Position = UDim2.fromOffset(x, ey), Size = UDim2.fromOffset(vitalsW, 27), BackgroundTransparency = 0.45 }, root)
-			new("UIGradient", { Transparency = NumberSequence.new(0, 1) }, shade)
-		end
-		local size = if compact then 17 else 21
-		Kit.glyph(root, effect[1] :: string, x + 3, ey + 3, size, effect[3] :: Color3)
-		text(root, effect[2] :: string, small + (if compact then 0 else 1), { Body = true, Position = UDim2.fromOffset(x + size + (if compact then 6 else 14), ey), Size = UDim2.fromOffset(110, if compact then 23 else 27) }, true)
-	end
-
-	local allyY = if compact then top + barH * 3 + 38 elseif touch then top + barH * 3 + 76 else 66
-	local ally = new("Frame", { Position = UDim2.fromOffset(edge, allyY), Size = UDim2.fromOffset(vitalsW, if compact then 20 else 23), BackgroundColor3 = rgb(22, 21, 20), BackgroundTransparency = 0.2 }, root)
-	Kit.edge(ally)
-	local allyFill = new("Frame", { Size = UDim2.fromScale(0.78, 1), BackgroundColor3 = rgb(130, 34, 28) }, ally)
-	Kit.grime(allyFill, Enum.Material.CorrodedMetal, rgb(130, 34, 28), 0.72)
-	text(ally, "Rook", small + 1, { Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -8, 1, -1) }, true)
-	text(root, "64 m", small, { Body = true, Position = UDim2.fromOffset(edge + vitalsW + 8, allyY), Size = UDim2.fromOffset(60, if compact then 20 else 23) }, true)
-
 	-- Belt --------------------------------------------------------------------
 	local places, cell = if compact then 5 else 10, if compact then 50 else 52
 	local beltW = places * cell
@@ -134,20 +111,23 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	for i = 1, places do
 		local slot = Kit.slot(root, beltX + (i - 1) * cell, beltY, cell, function() act.hold(i) end)
 		if not touch then
-			text(slot.button, tostring(i % 10), 16, { Body = true, Position = UDim2.fromOffset(4, 1), Size = UDim2.fromOffset(16, 17), TextTransparency = 0.35 }, true)
+			text(slot.button, tostring(i % 10), 16, { Body = true, Position = UDim2.fromOffset(4, 1), Size = UDim2.fromOffset(16, 17), TextTransparency = 0.25, ZIndex = 3 }, true)
 		end
 		slots[i] = slot
 	end
-	local xp = new("Frame", { Position = UDim2.fromOffset(beltX, beltY - 6), Size = UDim2.fromOffset(beltW, 4), BackgroundTransparency = 0.25 }, root)
-	Kit.edge(xp)
-	new("Frame", { Size = UDim2.fromScale(0.41, 1), BackgroundColor3 = rgb(188, 178, 146) }, xp)
 	if touch then
 		local bag = Kit.button(root, beltX - cell - 8, beltY, cell, cell, act.bag)
 		Kit.edge(bag)
 		Kit.glyph(bag, "bag", cell / 2 - 15, cell / 2 - 15, 30, nil, rgb(38, 37, 35))
 	end
 
-	local status = text(root, "", big, { Position = UDim2.fromOffset(w / 2 - 250, beltY - (if touch then 60 else 34)), Size = UDim2.fromOffset(500, 24), TextXAlignment = CENTER, TextTransparency = 1 }, true)
+	local heldName = text(field, "", small + 1, { Position = UDim2.fromOffset(beltX, beltY - 24), Size = UDim2.fromOffset(beltW, 20), TextXAlignment = CENTER, TextColor3 = rgb(224, 218, 204), TextTransparency = 1 }, true)
+	local heldEdge = heldName:FindFirstChildOfClass("UIStroke") :: UIStroke
+	heldEdge.Transparency = 1
+	local heldLeft = 0
+	local lastHeldId: string? = nil
+
+	local status = text(root, "", big, { Position = UDim2.fromOffset(w / 2 - 250, beltY - (if touch then 60 else 46)), Size = UDim2.fromOffset(500, 24), TextXAlignment = CENTER, TextTransparency = 1 }, true)
 	local statusEdge = status:FindFirstChildOfClass("UIStroke") :: UIStroke
 	statusEdge.Transparency = 1
 	local statusLeft = 0
@@ -157,7 +137,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	local ammoY = if touch then beltY - 38 else h - 42
 	local ammo = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(ammoRight - 160, ammoY), Size = UDim2.fromOffset(160, 32) }, field)
 	local ammoText = text(ammo, "", if compact then 19 else 25, { Size = UDim2.new(1, -32, 1, 0), TextXAlignment = RIGHT }, true)
-	ItemModels.show(ItemModels.new(ammo, UDim2.new(1, -13, 0.5, 0), UDim2.fromOffset(28, 28)), "bullets")
+	local ammoView = ItemModels.new(ammo, UDim2.new(1, -13, 0.5, 0), UDim2.fromOffset(28, 28))
 
 	local feedMost = if compact then 2 else 4
 	local feedBottom = if compact then 206 elseif touch then h - 300 else h - 52
@@ -170,22 +150,33 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 
 	-- Middle ----------------------------------------------------------------------
 	local cx, cy = w / 2, h / 2
+	local crossLines: { { any } } = {}
 	for _, l in { { -24, -1, 13, 2 }, { 11, -1, 13, 2 }, { -1, -24, 2, 13 }, { -1, 11, 2, 13 } } do
 		local line = new("Frame", { Position = UDim2.fromOffset(cx + l[1], cy + l[2]), Size = UDim2.fromOffset(l[3], l[4]), BackgroundColor3 = Kit.WHITE, BackgroundTransparency = 0.1 }, field)
-		Kit.edge(line).Transparency = 0.55
+		local edge2 = Kit.edge(line)
+		edge2.Transparency = 0.55
+		table.insert(crossLines, { line, edge2 })
 	end
+	local hitTicks: { Frame } = {}
+	for _, t in { { -9, -9, 45 }, { 9, -9, -45 }, { -9, 9, -45 }, { 9, 9, 45 } } do
+		local tick = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx + t[1], cy + t[2]), Size = UDim2.fromOffset(10, 2), Rotation = t[3], BackgroundColor3 = Kit.AMBER, BackgroundTransparency = 1 }, field)
+		table.insert(hitTicks, tick)
+	end
+	local hitLeft = 0
 
 	local prompt = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(cx - 200, cy + (if compact then 27 else 34)), Size = UDim2.fromOffset(400, 46) }, field)
-	text(prompt, if touch then "Search Tool Locker" else `{tint("[E]", Kit.AMBER)}  Search Tool Locker`, if compact then 18 else 23, { Size = UDim2.new(1, 0, 0, 24), TextXAlignment = CENTER }, true)
-	text(prompt, "not searched", small, { Position = UDim2.fromOffset(0, if compact then 20 else 25), Size = UDim2.new(1, 0, 0, 20), TextXAlignment = CENTER, TextColor3 = rgb(176, 200, 130) }, true)
+	local promptText = text(prompt, "", if compact then 18 else 23, { Size = UDim2.new(1, 0, 0, 24), TextXAlignment = CENTER }, true)
+	local promptNote = text(prompt, "", small, { Position = UDim2.fromOffset(0, if compact then 20 else 25), Size = UDim2.new(1, 0, 0, 20), TextXAlignment = CENTER, TextColor3 = rgb(176, 200, 130) }, true)
 
 	local block = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(cx - 90, cy + 34), Size = UDim2.fromOffset(180, 46) }, field)
 	Kit.glyph(block, "hammer", 14, 1, 20)
-	text(block, "Plank Wall", small, { Position = UDim2.fromOffset(40, 0), Size = UDim2.fromOffset(100, 20) }, true)
-	text(block, "310/450", small, { Body = true, Position = UDim2.fromOffset(66, 0), Size = UDim2.fromOffset(100, 20), TextXAlignment = RIGHT }, true)
+	local blockName = text(block, "", small, { Position = UDim2.fromOffset(40, 0), Size = UDim2.fromOffset(100, 20) }, true)
+	local blockCount = text(block, "", small, { Body = true, Position = UDim2.fromOffset(66, 0), Size = UDim2.fromOffset(100, 20), TextXAlignment = RIGHT }, true)
 	local blockBar = new("Frame", { Position = UDim2.fromOffset(14, 26), Size = UDim2.fromOffset(152, 5), BackgroundTransparency = 0.25 }, block)
 	Kit.edge(blockBar)
-	new("Frame", { Size = UDim2.fromScale(0.69, 1), BackgroundColor3 = rgb(214, 208, 192) }, blockBar)
+	local blockFill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(214, 208, 192) }, blockBar)
+	block.Visible, prompt.Visible = false, false
+	local blockLeft = 0
 
 	-- Touch buttons ----------------------------------------------------------------
 	local keys: { [string]: TextButton } = {}
@@ -227,26 +218,41 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 			slot.show(state.belt[i])
 			slot.pick(i == state.held)
 		end
-		stamina.set(state.stamina, 100)
-		health.set(state.health, 100)
-		food.set(state.food, 100)
-		water.set(state.water, 100)
+		stamina.set(math.floor(state.stamina), 100)
+		health.set(math.ceil(state.health), 100)
+		food.set(math.ceil(state.food), 100)
+		water.set(math.ceil(state.water), 100)
 		clock.Text = `DAY {if horde then tint(tostring(state.day), rgb(232, 48, 38)) else state.day}    {state.time}    9°C`
 		countdown.Text = if horde then "WAVE 2/5    38 LEFT" else tint(`HORDE IN {timeLeft(state.hoursToHorde)}`, rgb(206, 200, 186))
 		hordePin.Visible = horde
 		alarm.Visible = horde and not state.menuOpen
 		countdown.Position = UDim2.fromOffset(middle - 200, (if compact then 55 else 60) + (if horde then (if compact then 24 else 29) else 0))
 		danger.Visible = horde
-		goals[1].Text = if horde then "HOLD UNTIL 04:00" else "BEFORE THE HORDE"
-		goals[2].Text = if horde then `Gate: {tint("81%", Kit.AMBER)}` else `Spikes placed: {tint("18/30", Kit.AMBER)}`
-		goals[3].Text = if horde then `Spikes left: {tint("18", Kit.AMBER)}` else `Fuel the generator: {tint("0/2", Kit.AMBER)}`
-		block.Visible = horde
-		prompt.Visible = not horde
+		goals[1].Text = if horde then "HOLD UNTIL 04:00" else ""
+		goals[2].Text = if horde then `Gate: {tint("81%", Kit.AMBER)}` else ""
+		goals[3].Text = if horde then `Spikes left: {tint("18", Kit.AMBER)}` else ""
 		previewText.Text = if horde then "PREVIEW: CALM" else "PREVIEW: HORDE"
 		local held = state.belt[state.held]
-		local armed = held ~= nil and held.id == "pistol"
-		ammo.Visible = armed
-		ammoText.Text = `{state.clip or 8}{tint(" / " .. Data.count(state.bag, "bullets"), rgb(190, 186, 176))}`
+		local heldId = if held then held.id else nil
+		if heldId ~= lastHeldId then
+			lastHeldId = heldId
+			if heldId then
+				heldName.Text = string.upper(Data.ALL[heldId].name)
+				heldName.TextTransparency = 0
+				heldEdge.Transparency = 0.15
+				heldLeft = 2.2
+			else
+				heldLeft = 0
+				heldName.TextTransparency = 1
+				heldEdge.Transparency = 1
+			end
+		end
+		local kind = if held then Data.ALL[held.id].ammo else nil
+		ammo.Visible = kind ~= nil
+		if held and kind then
+			ItemModels.show(ammoView, kind)
+			ammoText.Text = `{held.clip or 0}{tint(" / " .. Data.count(state.bag, kind) + Data.count(state.belt, kind), rgb(190, 186, 176))}`
+		end
 	end
 
 	function self.step(dt: number, yaw: number)
@@ -261,6 +267,23 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 			local fade = math.clamp(1 - statusLeft / 0.4, 0, 1)
 			status.TextTransparency = fade
 			statusEdge.Transparency = 0.15 + fade * 0.85
+		end
+		if heldLeft > 0 then
+			heldLeft -= dt
+			local fade = math.clamp(1 - heldLeft / 0.45, 0, 1)
+			heldName.TextTransparency = fade
+			heldEdge.Transparency = 0.15 + fade * 0.85
+		end
+		if hitLeft > 0 then
+			hitLeft -= dt
+			local fade = math.clamp(1 - hitLeft / 0.14, 0, 1)
+			for _, tick in hitTicks do
+				tick.BackgroundTransparency = fade
+			end
+		end
+		if blockLeft > 0 then
+			blockLeft -= dt
+			block.Visible = blockLeft > 0
 		end
 		for i = #feed, 1, -1 do
 			feed[i][2] -= dt
@@ -280,9 +303,40 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		statusLeft = 3
 	end
 
+	-- What the player is looking at, and what pressing the key would do.
+	function self.look(words: string?, note: string?)
+		prompt.Visible = words ~= nil and blockLeft <= 0
+		promptText.Text = if not words then "" elseif touch then words else `{tint("[E]", Kit.AMBER)}  {words}`
+		promptNote.Text = note or ""
+	end
+
+	function self.hit()
+		hitLeft = 0.15
+		for _, tick in hitTicks do
+			tick.BackgroundTransparency = 0
+		end
+	end
+
+	function self.aim(amount: number)
+		local fade = math.clamp(amount, 0, 1)
+		for _, pair in crossLines do
+			(pair[1] :: Frame).BackgroundTransparency = 0.1 + fade * 0.9
+			;(pair[2] :: UIStroke).Transparency = 0.55 + fade * 0.45
+		end
+	end
+
+	-- How much is left of the thing just hit.
+	function self.struck(what: string, left: number, most: number)
+		blockLeft = 2.5
+		block.Visible, prompt.Visible = true, false
+		blockName.Text = what
+		blockCount.Text = `{math.ceil(left)}/{most}`
+		blockFill.Size = UDim2.fromScale(math.clamp(left / most, 0, 1), 1)
+	end
+
 	function self.pickup(id: string, n: number)
 		local row = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(240, 26) }, field)
-		text(row, `+{n} {Data.ITEMS[id][1]} {tint(`({Data.count(state.bag, id)})`, rgb(176, 172, 162))}`, small + 2, { Size = UDim2.new(1, -32, 1, 0), TextXAlignment = RIGHT }, true)
+		text(row, `+{n} {Data.ALL[id].name} {tint(`({Data.count(state.bag, id) + Data.count(state.belt, id)})`, rgb(176, 172, 162))}`, small + 2, { Size = UDim2.new(1, -32, 1, 0), TextXAlignment = RIGHT }, true)
 		ItemModels.show(ItemModels.new(row, UDim2.new(1, -13, 0.5, 0), UDim2.fromOffset(26, 26)), id)
 		table.insert(feed, { row, 4 })
 		if #feed > feedMost then

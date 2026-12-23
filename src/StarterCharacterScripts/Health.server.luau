@@ -1,0 +1,1 @@
+-- Takes the place of Roblox's own Health script: wounds stay until something heals them.

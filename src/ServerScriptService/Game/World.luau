@@ -1,0 +1,177 @@
+--!strict
+-- Things in the world: what is inside them, how broken they are, and items lying on the ground.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+local Items = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Items"))
+local Loot = require(script.Parent.Loot)
+
+local World = {}
+
+local r = Random.new()
+local contents: { [Instance]: Items.Store } = setmetatable({}, { __mode = "k" }) :: any
+local lying: { [Instance]: Items.Stack } = setmetatable({}, { __mode = "k" }) :: any
+
+local drops = Instance.new("Folder")
+drops.Name = "Drops"
+drops.Parent = workspace
+
+-- One clean copy of every item's model, where clients can reach it for pictures and hands.
+local props = Instance.new("Folder")
+props.Name = "Props"
+local buildings = ServerStorage:WaitForChild("Buildings")
+for id, item in Items.ALL do
+	local from = buildings:FindFirstChild(item.model)
+	if not from then
+		warn(`{item.model} is not imported yet, {id} borrows the fire axe`)
+		from = buildings:FindFirstChild("FireAxe")
+	end
+	local prop = from:Clone() :: Model
+	prop.Name = id
+	prop:ScaleTo(prop:GetScale() * (item.scale or 1) * (if from.Name == item.model then 1 else 0.67))
+	local savedPos = prop:GetPivot().Position
+	for _, part in prop:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery, part.Massless, part.CastShadow = true, false, false, true, true, false
+			-- Keep the Blender grip point for held tools/lights (with part's -Z forward, +Y up), or bottom-centre for loose items.
+			if item.uses or item.light then
+				part.PivotOffset = CFrame.new(part.CFrame:PointToObjectSpace(savedPos))
+			else
+				part.PivotOffset = CFrame.new(0, -part.Size.Y / 2, 0)
+			end
+			prop.PrimaryPart = part
+		elseif part:IsA("SurfaceAppearance") and item.tint then
+			part.Color = item.tint
+		end
+	end
+	prop.Parent = props
+end
+props.Parent = ReplicatedStorage
+
+function World.prop(id: string): Model
+	return (props:FindFirstChild(id) :: Model):Clone()
+end
+
+-- Studs from a point to the nearest side of a thing's box.
+function World.distance(thing: Instance, from: Vector3): number
+	local box, size = (thing :: Model):GetBoundingBox()
+	local p = box:PointToObjectSpace(from)
+	return (p - p:Min(size / 2):Max(-size / 2)).Magnitude
+end
+
+-- Lays an item down with its underside on `at`. Long things lie on their side.
+function World.drop(stack: Items.Stack, at: Vector3, parent: Instance?): Model
+	local model = World.prop(stack.id)
+	model:SetAttribute("Item", stack.id)
+	model:SetAttribute("N", stack.n)
+	local flat = if Items.ALL[stack.id].uses then CFrame.Angles(0, 0, math.pi / 2) else CFrame.identity
+	model:PivotTo(CFrame.new(at) * CFrame.Angles(0, r:NextNumber(0, 2 * math.pi), 0) * flat)
+	local box, size = model:GetBoundingBox()
+	local tall = math.abs(box.XVector.Y) * size.X + math.abs(box.YVector.Y) * size.Y + math.abs(box.ZVector.Y) * size.Z
+	model:PivotTo(model:GetPivot() + Vector3.new(at.X - box.X, at.Y - box.Y + tall / 2, at.Z - box.Z))
+	lying[model] = stack
+	model.Parent = parent or drops
+	return model
+end
+
+-- The first solid ground under a point.
+function World.ground(from: Vector3, ignore: { Instance }): Vector3
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { drops, table.unpack(ignore) }
+	local hit = workspace:Raycast(from, Vector3.new(0, -60, 0), params)
+	return if hit then hit.Position else from
+end
+
+-- What picking a thing up gives, or nothing if it is not that kind of thing.
+function World.taken(thing: Instance): Items.Stack?
+	local _, def = Items.thing(thing)
+	if not lying[thing] and def and def.take then
+		lying[thing] = Items.new(def.take[1], def.take[2], 0.6)
+	end
+	return lying[thing]
+end
+
+function World.inside(thing: Instance): Items.Store?
+	local _, def = Items.thing(thing)
+	if not contents[thing] and def and def.loot then
+		contents[thing] = Loot.fill(def.loot, def.rolls :: { number }, r)
+	end
+	return contents[thing]
+end
+
+-- A bag somebody died with.
+function World.bag(store: Items.Store, at: Vector3)
+	local bag = (buildings:FindFirstChild("Backpack") :: Model):Clone()
+	bag:SetAttribute("Dropped", true)
+	bag:PivotTo(CFrame.new(at))
+	local box, size = bag:GetBoundingBox()
+	bag:PivotTo(bag:GetPivot() + Vector3.new(at.X - box.X, at.Y - box.Y + size.Y / 2, at.Z - box.Z))
+	contents[bag] = store
+	bag.Parent = drops
+end
+
+function World.mark(thing: Instance)
+	local store = contents[thing]
+	if store then
+		thing:SetAttribute("Searched", true)
+		thing:SetAttribute("Empty", next(store) == nil)
+	end
+end
+
+function World.emptied(thing: Instance)
+	World.mark(thing)
+	if thing:GetAttribute("Dropped") and contents[thing] and next(contents[thing]) == nil then
+		thing:Destroy()
+	end
+end
+
+-- Breaks a thing down a little. Returns how much material came off and whether that was the end of it.
+function World.hurt(thing: Instance, def: Items.Thing, amount: number): (number, boolean)
+	local most = def.health :: number
+	local was = thing:GetAttribute("Health") or most
+	if was <= 0 then
+		return 0, false
+	end
+	local now = math.max(0, was - (amount or 1))
+	thing:SetAttribute("Health", now)
+	local total = (def.gives :: { any })[2]
+	local came = math.floor(total * (1 - now / most)) - math.floor(total * (1 - was / most))
+	if now > 0 then
+		return came, false
+	end
+	local spilled = World.inside(thing)
+	if spilled then
+		contents[thing] = nil
+		local box = (thing :: Model):GetBoundingBox()
+		local low = World.ground(box.Position, { thing })
+		for _, stack in spilled do
+			World.drop(stack, low + Vector3.new(r:NextNumber(-1.5, 1.5), 0, r:NextNumber(-1.5, 1.5)))
+		end
+	end
+	for _, part in thing:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CanCollide, part.CanQuery = false, false
+		end
+	end
+	task.delay(if def.falls then 3.2 else 0, thing.Destroy, thing)
+	return came, true
+end
+
+-- Leaves tools and weapons on some of the town's tables, desks and benches.
+function World.scatter(town: Instance)
+	for _, model in town:GetDescendants() do
+		local share = if model.Name == "Workbench" then 1 elseif model.Name == "TableWood" then 0.6 elseif model.Name == "Desk" then 0.4 else 0
+		if share > 0 and model:IsA("Model") and r:NextNumber() < share then
+			local box, size = model:GetBoundingBox()
+			local spot = (box * CFrame.new(size.X * 0.18, 0, 0)).Position + Vector3.new(0, size.Y / 2 + 0.6, 0)
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Include
+			params.FilterDescendantsInstances = { model }
+			local hit = workspace:Raycast(spot, Vector3.new(0, -3, 0), params)
+			if hit then
+				World.drop(Loot.one("lying", r), hit.Position)
+			end
+		end
+	end
+end
+
+return World
