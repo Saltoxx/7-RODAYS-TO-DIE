@@ -6,22 +6,14 @@ local Data = require(script.Parent.PreviewData)
 local new, text, rgb = Kit.new, Kit.text, Color3.fromRGB
 
 local RIGHT, CENTER = Enum.TextXAlignment.Right, Enum.TextXAlignment.Center
-local HORDE_HOUR = 22
 
 local Hud = {}
 
 export type View = { w: number, h: number, compact: boolean, touch: boolean, topLeft: number, topRight: number }
 
--- Time left until 22:00 on the next seventh day.
-function Hud.untilHorde(day: number, clock: string): string
-	local hour, minute = string.match(clock, "(%d+):(%d+)")
-	local now = day * 1440 + tonumber(hour) :: number * 60 + tonumber(minute) :: number
-	local left = math.ceil(day / 7) * 7 * 1440 + HORDE_HOUR * 60 - now
-	if left <= 0 then
-		left += 7 * 1440
-	end
-	local days, hours = left // 1440, left % 1440 // 60
-	return if days > 0 then `{days}D {hours}H` else `{hours}H {left % 60}M`
+local function timeLeft(hours: number): string
+	local days, rest = hours // 24, hours % 24
+	return if days > 0 then `{days}D {rest}H` else `{rest}H`
 end
 
 local function tint(words: string, color: Color3): string
@@ -240,7 +232,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		food.set(state.food, 100)
 		water.set(state.water, 100)
 		clock.Text = `DAY {if horde then tint(tostring(state.day), rgb(232, 48, 38)) else state.day}    {state.time}    9°C`
-		countdown.Text = if horde then "WAVE 2/5    38 LEFT" else tint(`HORDE IN {Hud.untilHorde(state.day, state.time)}`, rgb(206, 200, 186))
+		countdown.Text = if horde then "WAVE 2/5    38 LEFT" else tint(`HORDE IN {timeLeft(state.hoursToHorde)}`, rgb(206, 200, 186))
 		hordePin.Visible = horde
 		alarm.Visible = horde and not state.menuOpen
 		countdown.Position = UDim2.fromOffset(middle - 200, (if compact then 55 else 60) + (if horde then (if compact then 24 else 29) else 0))

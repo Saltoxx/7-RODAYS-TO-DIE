@@ -5,7 +5,7 @@ local Planting = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("P
 local templates = ReplicatedStorage:WaitForChild("GroundPlants")
 
 local SQUARE = 40 -- a multiple of the ground layer's cell
-local RADIUS = 150 -- shortcut: same on every device, lower it on phones if they struggle
+local player = game:GetService("Players").LocalPlayer
 local root = Instance.new("Folder")
 root.Name = "GroundCover"
 root.Parent = workspace
@@ -33,14 +33,15 @@ local grown: { [Vector3]: Folder } = {} -- Vector3 keys match by value, Vector2 
 local HALF = Vector3.new(SQUARE / 2, 0, SQUARE / 2)
 while true do
 	local eye = (workspace.CurrentCamera :: Camera).CFrame.Position * Vector3.new(1, 0, 1)
+	local radius = player:GetAttribute("GrassDistance") or 150 -- set on the settings page
 	for at, folder in grown do
-		if (at + HALF - eye).Magnitude > RADIUS + SQUARE then
+		if (at + HALF - eye).Magnitude > radius + SQUARE or radius == 0 then
 			folder:Destroy()
 			grown[at] = nil
 		end
 	end
-	local best: Vector3?, nearest = nil, RADIUS
-	local reach = math.ceil(RADIUS / SQUARE)
+	local best: Vector3?, nearest = nil, radius
+	local reach = math.ceil(radius / SQUARE)
 	local cx, cz = math.floor(eye.X / SQUARE), math.floor(eye.Z / SQUARE)
 	for i = cx - reach, cx + reach do
 		for k = cz - reach, cz + reach do

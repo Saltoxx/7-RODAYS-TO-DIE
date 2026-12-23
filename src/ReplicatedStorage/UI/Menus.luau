@@ -357,29 +357,32 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 
 	-- HORDE ---------------------------------------------------------------
 	local hours = state.hoursToHorde or 62
-	local today = 7 - math.min(6, hours // 24)
+	local every = state.every -- days from one horde to the next
+	local today = math.max(1, every - hours // 24)
 	local big: TextLabel, under: TextLabel
 	local SLASH = { { -38, 36, 3 }, { -52, 30, 2 }, { -30, 40, 3 }, { -44, 33, 4 }, { -35, 38, 2 }, { -48, 34, 3 } } -- turn, length, thickness: crossed off by hand
 	local function countdown(parent: Instance, w: number)
-		local cell = w / 7
-		for day = 1, 7 do
+		local cell = w / every
+		for day = 1, every do
 			local x = math.round((day - 1) * cell)
 			local box = new("Frame", {
 				Position = UDim2.fromOffset(x, 0),
 				Size = UDim2.fromOffset(math.round(day * cell) - x, 44),
-				BackgroundColor3 = if day == today then KEY_ON elseif day == 7 then rgb(94, 20, 16) else rgb(20, 20, 19),
+				BackgroundColor3 = if day == today then KEY_ON elseif day == every then rgb(94, 20, 16) else rgb(20, 20, 19),
 				BackgroundTransparency = if day < today then 0.55 else 0.15,
 			}, parent)
 			Kit.edge(box)
 			if day == today then
 				Kit.edge(new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(2, 2), Size = UDim2.new(1, -4, 1, -4), ZIndex = 3 }, box), Kit.WHITE, 2)
 			end
-			if day == 7 then
-				Kit.glyph(box, "skull", math.floor(cell / 2 - 13), 9, 26, nil, rgb(60, 12, 10))
+			if day == every then
+				local size = math.min(26, math.floor(cell) - 4)
+				Kit.glyph(box, "skull", math.floor((cell - size) / 2), math.floor((44 - size) / 2), size, nil, rgb(60, 12, 10))
 			else
-				text(box, tostring(day), 21, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = if day < today then DIM else Kit.WHITE })
+				text(box, tostring(day), if every > 10 then 17 else 21, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = if day < today then DIM else Kit.WHITE })
 				if day < today then
-					new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(SLASH[day][2], SLASH[day][3]), Rotation = SLASH[day][1], BackgroundColor3 = rgb(168, 38, 30) }, box)
+					local slash = SLASH[(day - 1) % #SLASH + 1]
+					new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(math.min(slash[2], cell), slash[3]), Rotation = slash[1], BackgroundColor3 = rgb(168, 38, 30) }, box)
 				end
 			end
 		end
