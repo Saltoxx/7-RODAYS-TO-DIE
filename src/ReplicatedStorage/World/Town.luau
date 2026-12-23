@@ -113,7 +113,7 @@ local function house(group: string, x: number, y: number, turn: number, bays: nu
 	put("HouseCorner", half, 12, 1.5, 180)
 	put("HouseCorner", -half, 12, 1.5, 270)
 	put("Porch", mid(door), -12)
-	put("FrontDoor", mid(door) - 1.8, -11.75, 1.62, r:NextInteger(40, 95))
+	put("FrontDoor", mid(door) - 1.8, -11.75, 1.62, r:NextInteger(95, 115))
 	local stack = if chance(0.5) then 1 else -1
 	put("Chimney", half * stack, 4 * stack, 0, 90 * stack)
 
@@ -269,10 +269,10 @@ local function shop(group: string, x: number, y: number, turn: number, spec: Sho
 		end
 	end
 	local door = (spec.door - 0.5) * 12 - half
-	put("ShopMetalDoor", door - 1.75, -11.85, 0.27, r:NextInteger(50, 100))
+	put("ShopMetalDoor", door - 1.75, -11.85, 0.27, r:NextInteger(85, 90))
 	if spec.stock == "shelves" then
 		local side = if spec.door == 1 then 1 else -1
-		counter(put, door + 3.4 * side, -6.4, -90 * side)
+		counter(put, door + 3.9 * side, -6.4, -90 * side)
 	end
 	if spec.sign then
 		put(spec.sign, 0, -12.78, 9.7)
@@ -474,7 +474,8 @@ function Town.prepare(from: Instance): { string }
 		end
 		local piece = Instance.new("Model")
 		piece.Name = mesh.Name
-		local part = mesh:Clone()
+		local part = mesh
+		local wrapper = mesh.Parent
 		part.Anchored = true
 		local longest = math.max(part.Size.X, part.Size.Y, part.Size.Z)
 		part.CanCollide = longest > 1.4 and part.Name ~= "Rug" and part.Name ~= "Curtains"
@@ -486,6 +487,9 @@ function Town.prepare(from: Instance): { string }
 		-- the importer turns every mesh half a turn about its own centre
 		part.CFrame = CFrame.Angles(0, math.pi, 0) * CFrame.new(-box[1].X, box[1].Y, -box[1].Z)
 		part.Parent = piece
+		if wrapper and wrapper:IsA("Model") and #wrapper:GetChildren() == 0 then
+			wrapper:Destroy() -- the importer's empty "Scene"
+		end
 		piece.WorldPivot = CFrame.identity
 		piece.Parent = store
 	end
@@ -497,15 +501,44 @@ function Town.prepare(from: Instance): { string }
 	return wrong
 end
 
--- Replaces workspace.Harlow. `y` is the height of the street. Yields. The town as designed: Town.prepare(workspace), then Town.place(0, 112, 0, 7).
-function Town.place(x: number, y: number, z: number, seed: number)
+-- Swaps the soil inside a flat rectangle (x0, z0, x1, z1) for another of TerrainGen's ground slots.
+local function pave(rect: { number }, y: number, slot: number)
+	local terrain = workspace.Terrain
+	local low = Vector3.new(math.round(rect[1] / 4) * 4, math.floor(y / 4) * 4 - 8, math.round(rect[2] / 4) * 4)
+	local high = Vector3.new(math.round(rect[3] / 4) * 4, low.Y + 16, math.round(rect[4] / 4) * 4)
+	local region = Region3.new(low, high)
+	local soil = terrain:ReadVoxelChannels(region, 4, { "SolidMaterialIndex", "SolidOccupancy", "LiquidOccupancy" })
+	soil.Size = nil -- reading adds it, writing rejects it
+	for i, sheet in soil.SolidMaterialIndex do
+		for j, row in sheet do
+			for k in row do
+				if soil.SolidOccupancy[i][j][k] > 0 then
+					row[k] = slot
+				end
+			end
+		end
+	end
+	terrain:WriteVoxelChannels(region, 4, soil)
+end
+
+-- Replaces workspace.Harlow and returns the names of models it had to leave out. `y` is the height of the street. Yields. The town as designed: Town.prepare(workspace), then Town.place(0, 112, 0, 7).
+function Town.place(x: number, y: number, z: number, seed: number): { string }
+	local SOIL = (require(script.Parent.TerrainGen) :: any).SLOTS
 	local store = game:GetService("ServerStorage"):FindFirstChild("Buildings")
 	assert(store, "Import the building models into ServerStorage.Buildings first")
 	local plan = Town.plan(seed)
 	local leafy = game:GetService("ServerStorage"):FindFirstChild("Foliage")
 	local templates: { [string]: Model } = {}
-	for _, item in plan do -- check every name before touching the map
-		templates[item.model] = templates[item.model] or store:FindFirstChild(item.model) or (leafy and leafy:FindFirstChild(item.model)) or error("Missing model " .. item.model)
+	local missing: { string } = {}
+	for _, item in plan do
+		if not templates[item.model] and not table.find(missing, item.model) then
+			local found = store:FindFirstChild(item.model) or (leafy and leafy:FindFirstChild(item.model))
+			if found then
+				templates[item.model] = found :: Model
+			else
+				table.insert(missing, item.model)
+			end
+		end
 	end
 	local old = workspace:FindFirstChild("Harlow")
 	if old then
@@ -515,7 +548,11 @@ function Town.place(x: number, y: number, z: number, seed: number)
 	root.Name = "Harlow"
 	root.Parent = workspace
 	local groups: { [string]: Model } = {}
+	local floors = { { x - 134, z + 14, x - 88, z + 46 } } -- the garage forecourt, then every indoor floor and porch
 	for i, item in plan do
+		if not templates[item.model] then
+			continue
+		end
 		local group = groups[item.group]
 		if not group then
 			group = Instance.new("Model")
@@ -528,6 +565,12 @@ function Town.place(x: number, y: number, z: number, seed: number)
 			piece:ScaleTo(piece:GetScale() * item.scale)
 		end
 		piece:PivotTo(CFrame.new(x + item.x, y + item.z, z - item.y) * CFrame.Angles(0, math.rad(item.turn), 0) * CFrame.Angles(math.rad(item.tilt), 0, 0))
+		if item.model == "HouseFloor" or item.model == "ShopFloor" or item.model == "Porch" then
+			local box, size = piece:GetBoundingBox()
+			local half = (box - box.Position):VectorToWorldSpace(size / 2)
+			local dx, dz = math.abs(half.X), math.abs(half.Z)
+			table.insert(floors, { math.round(box.X - dx), math.round(box.Z - dz), math.round(box.X + dx), math.round(box.Z + dz) })
+		end
 		if item.tint > 1 then
 			for _, skin in piece:GetDescendants() do
 				if skin:IsA("SurfaceAppearance") then
@@ -540,6 +583,11 @@ function Town.place(x: number, y: number, z: number, seed: number)
 			task.wait()
 		end
 	end
+	for i, rect in floors do
+		pave(rect, y, if i == 1 then SOIL.worn[1] else SOIL.dirt[1])
+	end
+	root:SetAttribute("Floors", game:GetService("HttpService"):JSONEncode(floors)) -- GroundCover keeps grass off these
+	return missing
 end
 
 return Town

@@ -16,9 +16,23 @@ for _, model in templates:GetChildren() do
 	plants[model.Name] = { part = part, offset = model:GetPivot():ToObjectSpace(part.CFrame) }
 end
 
+-- floors Town.place marked: { x0, z0, x1, z1 }
+local floors: { { number } } = game:GetService("HttpService"):JSONDecode(workspace:WaitForChild("Harlow"):GetAttribute("Floors"))
+local function indoors(at: Vector3): boolean
+	for _, f in floors do
+		if at.X > f[1] - 1 and at.X < f[3] + 1 and at.Z > f[2] - 1 and at.Z < f[4] + 1 then
+			return true
+		end
+	end
+	return false
+end
+
 local function grow(x: number, z: number): Folder
 	local folder = Instance.new("Folder")
 	for _, s in Planting.spots("ground", x, z, SQUARE) do
+		if indoors(s.cframe.Position) then
+			continue
+		end
 		local plant = plants[s.name]
 		local part = plant.part:Clone()
 		part.Size *= s.scale

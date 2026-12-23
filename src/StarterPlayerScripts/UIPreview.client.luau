@@ -38,11 +38,11 @@ local rgb = Color3.fromRGB
 local SCENES: { [string]: { [Instance]: { [string]: any } } } = {
 	day = {},
 	horde = {
-		[Lighting] = { ClockTime = 0, Brightness = 1.6, OutdoorAmbient = rgb(128, 70, 62) },
+		[Lighting] = { ClockTime = 0, Brightness = 1.6, Ambient = rgb(66, 44, 40), OutdoorAmbient = rgb(128, 70, 62) },
 		[sky] = { Color = rgb(110, 26, 20), Decay = rgb(60, 10, 8) },
 	},
 	lobby = {
-		[Lighting] = { ClockTime = 17.66, Brightness = 3.2, OutdoorAmbient = rgb(108, 94, 84), ExposureCompensation = 0.35 },
+		[Lighting] = { ClockTime = 17.66, Brightness = 3.2, Ambient = rgb(66, 65, 60), OutdoorAmbient = rgb(108, 94, 84), ExposureCompensation = 0.35 },
 		[sky] = { Density = 0.38, Haze = 2.2, Glare = 0.5, Color = rgb(214, 156, 100), Decay = rgb(150, 82, 42) },
 		[grade] = { TintColor = rgb(255, 232, 206), Saturation = -0.3 },
 	},

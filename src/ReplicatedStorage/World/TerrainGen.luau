@@ -48,7 +48,7 @@ local SLOTS: { [string]: { any } } = {
 	gravel = { 28, M.Ground, Color3.fromRGB(116, 110, 100) },
 	road = { 29, M.Asphalt, Color3.fromRGB(38, 38, 38) },
 	worn = { 30, M.Asphalt, Color3.fromRGB(47, 46, 44) },
-	walk = { 31, M.Asphalt, Color3.fromRGB(78, 75, 69) },
+	walk = { 31, M.Asphalt, Color3.fromRGB(64, 61, 55) },
 	rock = { 32, M.Rock, Color3.fromRGB(98, 95, 88) },
 	snow = { 33, M.Snow, Color3.fromRGB(196, 201, 206) },
 	slush = { 34, M.Snow, Color3.fromRGB(158, 158, 154) },
@@ -427,5 +427,5 @@ function Gen.check(limit: number): string
 	return string.format("holes %d, worst height error %.2f, most uneven lot %.2f, steepest road %.0f degrees, water %.1f%%, highest %.0f", holes, worst, uneven, math.deg(math.atan(steepest)), wet / count * 100, high)
 end
 
-Gen.TOWNS, Gen.SITES, Gen.HALF, Gen.survey = TOWNS, SITES, HALF, survey
+Gen.TOWNS, Gen.SITES, Gen.HALF, Gen.survey, Gen.SLOTS = TOWNS, SITES, HALF, survey, SLOTS
 return Gen
