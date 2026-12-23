@@ -19,23 +19,37 @@ local function turn(x: number, y: number, z: number, pitch: number, yaw: number,
 	return CFrame.new(x, y, z) * CFrame.fromOrientation(rad(pitch), rad(yaw), rad(roll))
 end
 -- time (share of the swing), offset from the resting hold
-local SWING = {
+local SWING_LIGHT = {
 	{ 0, CFrame.identity },
-	{ 0.28, turn(0.26, 0.42, 0.26, 36, -18, -26) },
-	{ 0.46, turn(-0.34, -0.02, -0.42, -56, 24, 30) },
-	{ 0.62, turn(-0.56, -0.34, -0.22, -74, 30, 40) },
+	{ 0.25, turn(0.18, 0.26, 0.18, 28, -14, -22) },
+	{ 0.44, turn(-0.32, -0.08, -0.36, -52, 22, 28) },
+	{ 0.60, turn(-0.46, -0.28, -0.22, -66, 28, 36) },
+	{ 1, CFrame.identity },
+}
+local SWING_HEAVY = {
+	{ 0, CFrame.identity },
+	{ 0.30, turn(0.28, 0.38, 0.28, 38, -22, -32) },
+	{ 0.46, turn(-0.38, -0.10, -0.44, -60, 26, 34) },
+	{ 0.64, turn(-0.58, -0.36, -0.26, -78, 32, 42) },
 	{ 1, CFrame.identity },
 }
 local THRUST = {
 	{ 0, CFrame.identity },
-	{ 0.3, turn(0.06, 0.04, 0.48, 4, 0, 0) },
-	{ 0.46, turn(-0.24, 0.1, -0.88, -6, 4, 0) },
-	{ 0.64, turn(-0.22, 0.08, -0.68, -6, 4, 0) },
+	{ 0.28, turn(0.08, -0.04, 0.42, 6, -4, 0) },
+	{ 0.46, turn(-0.24, 0.10, -0.82, -10, 6, -4) },
+	{ 0.64, turn(-0.20, 0.08, -0.62, -8, 4, -2) },
 	{ 1, CFrame.identity },
 }
+local SPRINT_TOOL = turn(-0.14, -0.18, 0.06, -14, 18, 16)
+local SPRINT_GUN = turn(-0.10, -0.14, 0.04, -12, 28, 10)
 local CONTACT = 0.42 -- share of a swing at which it lands
 local AWAY = turn(0, -1.25, 0.28, -28, 0, 0)
 local PALM = CFrame.new(0.02, 0.14, 0.04) * CFrame.Angles(0, 0, -math.pi / 2) -- loose items sit in hand
+-- True-to-tool human first-person arm proportions (keeps blocky Roblox hands from swallowing realistic Blender tools).
+local ARM_SCALE = Vector3.new(0.66, 0.92, 0.66)
+local HAND_SCALE = Vector3.new(0.60, 0.62, 0.60)
+-- Seats the tool handle deeper inside the palm rather than on the outer rim of the grip attachment.
+local GRIP_SEAT = CFrame.new(0, 0, -0.08)
 
 local function along(keys: { { any } }, t: number): CFrame
 	for i = 2, #keys do
@@ -183,11 +197,18 @@ type ArmRig = {
 	L2: number,
 }
 
-local function makeLimbClone(src: BasePart, parent: Instance): BasePart
+local function makeLimbClone(src: BasePart, parent: Instance, scaleVec: Vector3): BasePart
 	local clone = src:Clone()
 	for _, child in clone:GetChildren() do
 		if not child:IsA("Attachment") and not child:IsA("SpecialMesh") and not child:IsA("SurfaceAppearance") and not child:IsA("WrapTarget") then
 			child:Destroy()
+		end
+	end
+	clone.Size = src.Size * scaleVec
+	for _, child in clone:GetChildren() do
+		if child:IsA("Attachment") then
+			local p = child.CFrame.Position * scaleVec
+			child.CFrame = CFrame.new(p) * child.CFrame.Rotation
 		end
 	end
 	clone.Anchored = true
@@ -209,15 +230,15 @@ local function buildArmRig(character: Model, parent: Instance, side: string): Ar
 	if not uSrc or not lSrc or not hSrc then
 		return nil
 	end
-	local upper = makeLimbClone(uSrc, parent)
-	local lower = makeLimbClone(lSrc, parent)
-	local hand = makeLimbClone(hSrc, parent)
+	local upper = makeLimbClone(uSrc, parent, ARM_SCALE)
+	local lower = makeLimbClone(lSrc, parent, ARM_SCALE)
+	local hand = makeLimbClone(hSrc, parent, HAND_SCALE)
 	local uSh = (upper:FindFirstChild(side .. "ShoulderRigAttachment") :: Attachment).CFrame.Position
 	local uEl = (upper:FindFirstChild(side .. "ElbowRigAttachment") :: Attachment).CFrame.Position
 	local lEl = (lower:FindFirstChild(side .. "ElbowRigAttachment") :: Attachment).CFrame.Position
 	local lWr = (lower:FindFirstChild(side .. "WristRigAttachment") :: Attachment).CFrame.Position
 	local hWr = (hand:FindFirstChild(side .. "WristRigAttachment") :: Attachment).CFrame.Position
-	local hGr = (hand:FindFirstChild(side .. "GripAttachment") :: Attachment).CFrame
+	local hGr = (hand:FindFirstChild(side .. "GripAttachment") :: Attachment).CFrame * GRIP_SEAT
 	local uVec = uEl - uSh
 	local lVec = lWr - lEl
 	local uFrame = CFrame.lookAlong(uSh, uVec.Unit, Vector3.zAxis)
@@ -278,7 +299,7 @@ function Hands.new(state: any, act: any)
 	local camera = workspace.CurrentCamera :: Camera
 	local self = {}
 	local swingAt, landed, busy = -9, true, 0 -- the swing in progress, and when the next one may start
-	local kick, sway, aim, step = 0, Vector2.zero, 0, 0
+	local kick, sway, aim, step, sprintBlend = 0, Vector2.zero, 0, 0, 0
 	local reloadFrom, reloadFor = -9, 1
 	local down, aiming = false, false
 	local last = camera.CFrame
@@ -532,7 +553,7 @@ function Hands.new(state: any, act: any)
 			local item = Items.ALL[id]
 			local mine = player == me
 			local rest = item.hold or turn(0.65, -0.78, -1.45, 0, 10, 0)
-			local moves = if item.thrust then THRUST else SWING
+			local moves = if item.thrust then THRUST elseif item.left then SWING_HEAVY else SWING_LIGHT
 			local rise = math.clamp((server - (held:GetAttribute("Since") :: number)) / 0.28, 0, 1)
 			if not mine then
 				local t = if item.effort then (server - (held:GetAttribute("Swing") or 0)) / (item.seconds :: number) else 2
@@ -557,7 +578,12 @@ function Hands.new(state: any, act: any)
 			local speed = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
 			step += dt * math.min(speed, 22) * 0.62
 			local bob = math.min(speed / 16, 1.3) * (1 - 0.8 * aim)
-			local pose = rest:Lerp(item.aim or rest, aim)
+			local swinging = item.effort ~= nil and (now - swingAt) < (item.seconds :: number)
+			local reloadingNow = now < reloadFrom + reloadFor
+			local wantSprint = speed > 15 and aim < 0.05 and not swinging and not reloadingNow
+			sprintBlend += ((if wantSprint then 1 else 0) - sprintBlend) * settle
+			local sprintCF = CFrame.identity:Lerp(if item.ammo then SPRINT_GUN else SPRINT_TOOL, sprintBlend)
+			local pose = rest:Lerp(item.aim or rest, aim) * sprintCF
 			local swayScale = 1 - 0.85 * aim
 			local offset = CFrame.new(
 				-sway.X * swayScale + math.cos(step) * 0.03 * bob,
@@ -597,14 +623,14 @@ function Hands.new(state: any, act: any)
 					vmLamp.Brightness = 2.4 + math.sin(now * 13.7) * 0.16 + math.sin(now * 23.3) * 0.11
 				end
 				if vmRight and vmLeft then
-					local rShoulder = camera.CFrame:PointToWorldSpace(Vector3.new(0.86, -1.04, 0.25))
-					local rPole = camera.CFrame:PointToWorldSpace(Vector3.new(1.85, -1.55, 0.35))
+					local rShoulder = camera.CFrame:PointToWorldSpace(Vector3.new(0.76, -0.92, 0.22))
+					local rPole = camera.CFrame:PointToWorldSpace(Vector3.new(1.65, -1.45, 0.35))
 					local rightGrip = gripWorld * (if item.uses or item.light then item.hand or CFrame.identity else PALM)
 					setArmVisible(vmRight, true)
 					poseArm(vmRight, rShoulder, rPole, rightGrip)
 					if item.left then
-						local lShoulder = camera.CFrame:PointToWorldSpace(Vector3.new(-0.86, -1.04, 0.25))
-						local lPole = camera.CFrame:PointToWorldSpace(Vector3.new(-1.85, -1.55, 0.35))
+						local lShoulder = camera.CFrame:PointToWorldSpace(Vector3.new(-0.76, -0.92, 0.22))
+						local lPole = camera.CFrame:PointToWorldSpace(Vector3.new(-1.65, -1.45, 0.35))
 						setArmVisible(vmLeft, true)
 						poseArm(vmLeft, lShoulder, lPole, gripWorld * item.left)
 					else
