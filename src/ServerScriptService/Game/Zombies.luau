@@ -119,13 +119,36 @@ local function syncAttrs()
 end
 
 -- MODEL TEMPLATES -----------------------------------------------------------------------------------------
+local function unwrapModel(inst: Instance): Model?
+	if inst:IsA("Model") then
+		-- 3D Importer sometimes wraps a GLB inside an outer Model -> Scene Model
+		local scene = inst:FindFirstChild("Scene")
+		if scene and scene:IsA("Model") and #inst:GetChildren() == 1 then
+			return scene
+		end
+		return inst
+	elseif inst:IsA("Folder") then
+		local m = inst:FindFirstChildOfClass("Model")
+		if m then
+			return unwrapModel(m)
+		end
+	end
+	return nil
+end
+
 local function findImportedModel(modelName: string): Model?
 	local zFolder = ServerStorage:FindFirstChild("Zombies")
 	local found = (zFolder and zFolder:FindFirstChild(modelName)) or ServerStorage:FindFirstChild(modelName)
-	if found and found:IsA("Model") then
-		return found
+	if not found and zFolder then
+		local lower = modelName:lower()
+		for _, child in zFolder:GetChildren() do
+			if child.Name:lower() == lower or child.Name:lower():find(lower, 1, true) then
+				found = child
+				break
+			end
+		end
 	end
-	return nil
+	return if found then unwrapModel(found) else nil
 end
 
 local function buildFallbackTemplate(spec: ZData.Spec): Model
@@ -141,6 +164,8 @@ local function buildFallbackTemplate(spec: ZData.Spec): Model
 	desc.WidthScale = p.width
 	desc.DepthScale = p.depth
 	desc.HeadScale = p.head
+	desc.BodyTypeScale = 0.85
+	desc.ProportionScale = 0.85
 
 	local model = Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
 	desc:Destroy()
@@ -184,10 +209,10 @@ local function buildFallbackTemplate(spec: ZData.Spec): Model
 				d.Material = Enum.Material.Sand
 			end
 			if d.Name == "Head" then
+				-- Remove the cheerful default Roblox smile decal so fallback zombies look grim until GLBs are imported
 				local face = d:FindFirstChildOfClass("Decal")
 				if face then
-					face.Color3 = Color3.fromRGB(46, 28, 26)
-					face.Transparency = 0.2
+					face:Destroy()
 				end
 			end
 		end
@@ -216,7 +241,7 @@ local function prepareRig(model: Model, spec: ZData.Spec)
 	hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
 	hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
 
-	-- Ensure HumanoidRootPart exists (Blender R15 GLBs sometimes import with LowerTorso_Geo as root)
+	-- Ensure HumanoidRootPart exists (Blender R15 GLBs import with LowerTorso_Geo / Armature)
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root then
 		local torso = (model:FindFirstChild("LowerTorso") or model:FindFirstChild("LowerTorso_Geo") or model:FindFirstChild("UpperTorso") or model:FindFirstChild("UpperTorso_Geo")) :: BasePart?
@@ -225,7 +250,7 @@ local function prepareRig(model: Model, spec: ZData.Spec)
 		root.Name = "HumanoidRootPart"
 		root.Size = Vector3.new(2, 2, 1)
 		root.Transparency = 1
-		root.CanCollide = false
+		root.CanCollide = true
 		root.CanQuery = false
 		root.CFrame = CFrame.new(box.Position)
 		root.Parent = model
@@ -236,6 +261,18 @@ local function prepareRig(model: Model, spec: ZData.Spec)
 			m6.Part1 = torso
 			m6.C0 = root.CFrame:ToObjectSpace(torso.CFrame)
 			m6.Parent = torso
+		end
+		-- Ensure every sibling MeshPart in a skinned Blender GLB is welded to root if it has no joint yet
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") and d ~= root and d ~= torso then
+				local hasJoint = d:FindFirstChildOfClass("Motor6D") or d:FindFirstChildOfClass("AnimationConstraint") or d:FindFirstChildOfClass("WeldConstraint") or d:FindFirstChildOfClass("Weld")
+				if not hasJoint then
+					local wc = Instance.new("WeldConstraint")
+					wc.Part0 = torso or root
+					wc.Part1 = d
+					wc.Parent = d
+				end
+			end
 		end
 		hum.HipHeight = math.max(1.8, size.Y * 0.42)
 	end

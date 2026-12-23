@@ -128,6 +128,19 @@ local function flashOn(model: Model, item: Items.Item)
 	task.delay(0.05, light.Destroy, light)
 	Debris:AddItem(spot, 1.2)
 	Sounds.play(item.sound :: string, part)
+	if item.sound == "shotgun" then
+		-- Tactile 12-gauge pump-action rack right after the blast
+		task.delay(0.28, function()
+			if part.Parent then
+				Sounds.play("pumpBack", part)
+			end
+		end)
+		task.delay(0.46, function()
+			if part.Parent then
+				Sounds.play("pumpFwd", part)
+			end
+		end)
+	end
 end
 
 local function addLightFX(model: Model, id: string, item: Items.Item)

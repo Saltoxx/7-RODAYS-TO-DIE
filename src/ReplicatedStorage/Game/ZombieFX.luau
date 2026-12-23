@@ -29,6 +29,8 @@ type Entry = {
 	lastAlert: number,
 	lastAttack: number,
 	lastHit: number,
+	nextHurtSfx: number,
+	voice: Sound?,
 	deadPlayed: boolean,
 }
 
@@ -87,8 +89,18 @@ local function track(model: Instance)
 		lastAlert = (model:GetAttribute("AlertAt") or 0) :: number,
 		lastAttack = (model:GetAttribute("AttackAt") or 0) :: number,
 		lastHit = (model:GetAttribute("HitAt") or 0) :: number,
+		nextHurtSfx = 0,
+		voice = nil,
 		deadPlayed = model:GetAttribute("State") == "dead",
 	}
+end
+
+local function speak(entry: Entry, soundName: string, pitch: number?)
+	if entry.voice and entry.voice.Parent then
+		entry.voice:Stop()
+		entry.voice:Destroy()
+	end
+	entry.voice = Sounds.play(soundName, entry.head, pitch or entry.spec.pitch)
 end
 
 local function untrack(model: Instance)
@@ -150,42 +162,44 @@ function ZombieFX.start()
 				if not entry.deadPlayed then
 					entry.deadPlayed = true
 					if dist < 130 then
-						Sounds.play("zDeath", entry.head, entry.spec.pitch)
+						speak(entry, if entry.spec.id == "bloater" then "zDeathHeavy" else "zDeath")
 					end
 				end
 				continue
 			end
 
-			-- Trigger spatial vocals from server event timestamps
+			-- Trigger spatial vocals from server event timestamps (one voice per zombie, rate-limited)
 			local alertAt = (model:GetAttribute("AlertAt") or 0) :: number
 			if alertAt > entry.lastAlert then
 				entry.lastAlert = alertAt
-				if dist < 120 then
-					Sounds.play("zAlert", entry.head, entry.spec.pitch)
+				if dist < 115 then
+					speak(entry, "zAlert")
+					entry.nextGroan = now + 8 + math.random() * 8
 				end
 			end
 
 			local attackAt = (model:GetAttribute("AttackAt") or 0) :: number
 			if attackAt > entry.lastAttack then
 				entry.lastAttack = attackAt
-				if dist < 90 then
-					Sounds.play("zAttack", entry.head, entry.spec.pitch)
+				if dist < 85 then
+					speak(entry, "zAttack")
 				end
 			end
 
 			local hitAt = (model:GetAttribute("HitAt") or 0) :: number
 			if hitAt > entry.lastHit then
 				entry.lastHit = hitAt
-				if dist < 100 then
-					Sounds.play("zHurt", entry.head, entry.spec.pitch)
+				if dist < 85 and now >= entry.nextHurtSfx then
+					entry.nextHurtSfx = now + 0.95
+					speak(entry, "zHurt")
 				end
 			end
 
-			-- Periodic eerie groans when nearby
+			-- Periodic eerie groans when nearby (never interrupts an active vocal)
 			if now >= entry.nextGroan then
-				entry.nextGroan = now + 7 + math.random() * 9
-				if dist < 85 and state ~= "idle" then
-					Sounds.play("zIdle", entry.head, entry.spec.pitch)
+				entry.nextGroan = now + 9 + math.random() * 11
+				if dist < 78 and state ~= "idle" and (not entry.voice or not entry.voice.IsPlaying) then
+					speak(entry, if entry.spec.id == "neighbor" then "zIdleF" else "zIdle")
 				end
 			end
 
