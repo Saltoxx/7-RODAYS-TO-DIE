@@ -24,6 +24,7 @@ local RULES: { Choice } = {
 local SETTINGS: { Choice } = {
 	{ key = "fov", name = "Field of view", values = { 60, 70, 80, 90, 100 }, words = { "60", "70", "80", "90", "100" }, start = 2, help = "Wider shows more to each side. You will see it once you are in the world." },
 	{ key = "grass", name = "Undergrowth", values = { 0, 60, 100, 150, 200 }, words = { "Off", "Near", "Medium", "Far", "Very far" }, start = 4, help = "Tall grass, ferns and weeds around you. Bring this down first if the game runs slowly." },
+	{ key = "music", name = "Menu music", values = { 0, 0.15, 0.3, 0.5, 0.8 }, words = { "Off", "Quiet", "Low", "Normal", "Loud" }, start = 4, help = "How loud the song on this menu plays." },
 	{ key = "mouse", name = "Mouse speed", values = { 0.4, 0.7, 1, 1.4, 2 }, words = { "Slowest", "Slow", "Normal", "Fast", "Fastest" }, start = 3, help = "How far you turn when the mouse moves." },
 }
 local NOTES = {

@@ -77,9 +77,28 @@ local function settle()
 	camera.CameraType = if state.lobby then Enum.CameraType.Scriptable else Enum.CameraType.Custom
 	camera.FieldOfView = if state.lobby then 62 else state.settings.fov
 end
+
+-- blender/cut_intro.py makes this song: its opening plays once, then the loop region repeats without a seam.
+local MUSIC_ID = 0 -- the uploaded HarlowMenuMusic.ogg; 0 keeps the menu silent
+local music = Kit.new("Sound", { Name = "MenuMusic", SoundId = if MUSIC_ID > 0 then `rbxassetid://{MUSIC_ID}` else "", Volume = 0, Looped = true, PlaybackRegionsEnabled = true, LoopRegion = NumberRange.new(57.132, 183.8) }, game:GetService("SoundService"))
+local function playMusic(seconds: number)
+	if state.lobby and MUSIC_ID > 0 and not music.Playing then
+		music.TimePosition = 0
+		music:Play()
+	end
+	local fade = TweenService:Create(music, TweenInfo.new(seconds), { Volume = if state.lobby then state.settings.music else 0 })
+	fade.Completed:Connect(function(how)
+		if how == Enum.PlaybackState.Completed and not state.lobby then
+			music:Stop()
+		end
+	end)
+	fade:Play()
+end
+
 local function applySettings()
 	player:SetAttribute("GrassDistance", state.settings.grass)
 	UserInputService.MouseDeltaSensitivity = state.settings.mouse
+	playMusic(0.4)
 	settle()
 end
 
@@ -116,6 +135,7 @@ local function setLobby(on: boolean, rules: any?)
 	moving = true
 	dim(0, 0.45)
 	state.lobby = on
+	playMusic(2.5)
 	if rules then -- a new world opens on the first morning
 		state.day, state.time, state.every, state.hoursToHorde = 1, "07:00", rules.every, rules.every * 24 - 9
 	end
