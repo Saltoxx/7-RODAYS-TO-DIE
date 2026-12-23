@@ -25,7 +25,7 @@ local LAYERS: { [string]: Layer } = {
 		waste = { 0.35, "BushDead", 5, "BoulderA", 1, "BoulderB", 2 },
 	} },
 	ground = { cell = 5, road = 1, town = -400, slope = 0.9, sizes = { 0.65, 1.2 }, plants = {
-		forest = { 0.6, "GrassTall", 8, "GrassDry", 2, "WeedFlower", 1, "Fern", 2 },
+		forest = { 0.6, "GrassTall", 9, "GrassDry", 1, "WeedFlower", 1, "Fern", 2 },
 		snow = { 0.1, "GrassDry", 2, "WeedDead", 1 },
 		burnt = { 0.25, "GrassBurnt", 4, "WeedDead", 1 },
 		desert = { 0.2, "DesertScrub", 4, "GrassDry", 1 },
