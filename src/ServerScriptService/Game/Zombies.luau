@@ -1030,6 +1030,24 @@ function Zombies.start(config: Hooks)
 	hooks = config
 	syncAttrs()
 
+	-- Share one clean template per archetype with clients (used by the main menu diorama).
+	task.spawn(function()
+		local shared = ReplicatedStorage:FindFirstChild("ZombieModels")
+		if not shared then
+			shared = Instance.new("Folder")
+			shared.Name = "ZombieModels"
+			shared.Parent = ReplicatedStorage
+		end
+		for _, id in ZData.ORDER do
+			if not shared:FindFirstChild(id) then
+				local copy = getTemplate(id):Clone()
+				copy.Name = id
+				prepareRig(copy, ZData.ALL[id])
+				copy.Parent = shared
+			end
+		end
+	end)
+
 	local acc = 0
 	RunService.Heartbeat:Connect(function(dt)
 		acc += dt

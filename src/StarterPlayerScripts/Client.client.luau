@@ -18,6 +18,7 @@ local BuildPreview = require(Game:WaitForChild("BuildPreview"))
 local Hands = require(Game:WaitForChild("Hands"))
 local Sounds = require(Game:WaitForChild("Sounds"))
 local ZombieFX = require(Game:WaitForChild("ZombieFX"))
+local LobbyZombies = require(Game:WaitForChild("LobbyZombies"))
 local Act = ReplicatedStorage:WaitForChild("Act") :: RemoteEvent
 local Tell = ReplicatedStorage:WaitForChild("Tell") :: RemoteEvent
 local Hud = require(UI:WaitForChild("Hud"))
@@ -218,6 +219,7 @@ local function setLobby(on: boolean, rules: any?)
 	moving = true
 	dim(0, 0.45)
 	state.lobby = on
+	LobbyZombies.setActive(on)
 	playMusic(2.5)
 	if rules then -- a new world opens on the first morning
 		state.day, state.time, state.every, state.hoursToHorde = 1, "07:00", rules.every, rules.every * 24 - 9
@@ -800,6 +802,7 @@ for _, attr in { "Day", "ClockHour", "HordeEvery", "Horde", "HordeWave", "HordeW
 end
 readWorldAttrs()
 ZombieFX.start()
+LobbyZombies.setActive(state.lobby)
 task.delay(1.5, dim, 1, 1.2)
 camera:GetPropertyChangedSignal("ViewportSize"):Connect(rebuild)
 GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(rebuild)
