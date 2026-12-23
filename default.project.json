@@ -5,13 +5,8 @@
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "$ignoreUnknownInstances": true,
-      "UI": { "$path": "src/ReplicatedStorage/UI" }
-    },
-    "ServerStorage": {
-      "$className": "ServerStorage",
-      "$ignoreUnknownInstances": true,
-      "TerrainGen": { "$path": "src/ServerStorage/TerrainGen.luau" },
-      "Planting": { "$path": "src/ServerStorage/Planting.luau" }
+      "UI": { "$path": "src/ReplicatedStorage/UI" },
+      "World": { "$path": "src/ReplicatedStorage/World" }
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",
@@ -19,6 +14,7 @@
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
         "$ignoreUnknownInstances": true,
+        "GroundCover": { "$path": "src/StarterPlayerScripts/GroundCover.client.luau" },
         "UIPreview": { "$path": "src/StarterPlayerScripts/UIPreview.client.luau" }
       }
     }

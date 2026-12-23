@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Decides which plant stands where. The same square always gives the same plants, so nothing about them needs saving.
--- Edit-time: run() places trees, bushes and rocks from ServerStorage.Foliage. "ground" is too many to place; it is meant to be drawn around each player.
+-- Edit-time: run() places trees, bushes and rocks from ServerStorage.Foliage. "ground" is too many to place: GroundCover.client draws it around each player.
 local Gen = require(script.Parent:WaitForChild("TerrainGen")) :: any
 local Planting = {}
 
@@ -27,9 +27,9 @@ local LAYERS: { [string]: Layer } = {
 	ground = { cell = 5, road = 1, town = -400, slope = 0.9, sizes = { 0.65, 1.2 }, plants = {
 		forest = { 0.6, "GrassTall", 9, "GrassDry", 1, "WeedFlower", 1, "Fern", 2 },
 		snow = { 0.1, "GrassDry", 2, "WeedDead", 1 },
-		burnt = { 0.25, "GrassBurnt", 4, "WeedDead", 1 },
+		burnt = { 0.4, "GrassBurnt", 4, "WeedDead", 1 },
 		desert = { 0.2, "DesertScrub", 4, "GrassDry", 1 },
-		waste = { 0.3, "GrassSick", 3, "WeedDead", 2 },
+		waste = { 0.55, "GrassSick", 3, "WeedDead", 2 },
 	} },
 }
 local SITE_CLEAR, WATER_CLEAR = 60, 3
@@ -62,9 +62,9 @@ function Planting.spots(kind: string, x0: number, z0: number, size: number): { S
 			if r:NextNumber() > share or blocked(x, z, layer) then
 				continue
 			end
-			local h, near = Gen.survey(x, z)
+			local h, near, _, pavement = Gen.survey(x, z)
 			local slope = math.max(math.abs(Gen.height(x + 4, z) - h), math.abs(Gen.height(x, z + 4) - h)) / 4
-			if near < layer.road or h < WATER_CLEAR or slope > layer.slope then
+			if pavement or near < layer.road or h < WATER_CLEAR or slope > layer.slope then
 				continue
 			end
 			local total = 0

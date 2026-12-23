@@ -6,4 +6,4 @@ Roblox zombie survival game. This repo holds the game's scripts. The map, models
 2. `rojo serve` in this folder.
 3. In Studio, open the Rojo plugin and press Connect.
 
-`ServerStorage.TerrainGen` builds the map ground: `require(game.ServerStorage.TerrainGen:Clone()).run(5120)` replaces all terrain (about a minute).
+`ReplicatedStorage.World.TerrainGen` builds the map ground: `require(game.ReplicatedStorage.World.TerrainGen:Clone()).run(5120)` replaces all terrain (about a minute).

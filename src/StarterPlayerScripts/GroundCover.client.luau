@@ -1,0 +1,60 @@
+--!strict
+-- Draws grass, ferns and weeds around the camera on this player's device only.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Planting = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Planting")) :: any
+local templates = ReplicatedStorage:WaitForChild("GroundPlants")
+
+local SQUARE = 40 -- a multiple of the ground layer's cell
+local RADIUS = 150 -- shortcut: same on every device, lower it on phones if they struggle
+local root = Instance.new("Folder")
+root.Name = "GroundCover"
+root.Parent = workspace
+
+local plants: { [string]: { part: MeshPart, offset: CFrame } } = {}
+for _, model in templates:GetChildren() do
+	local part = model:FindFirstChildWhichIsA("MeshPart") :: MeshPart
+	plants[model.Name] = { part = part, offset = model:GetPivot():ToObjectSpace(part.CFrame) }
+end
+
+local function grow(x: number, z: number): Folder
+	local folder = Instance.new("Folder")
+	for _, s in Planting.spots("ground", x, z, SQUARE) do
+		local plant = plants[s.name]
+		local part = plant.part:Clone()
+		part.Size *= s.scale
+		part.CFrame = s.cframe * CFrame.new(plant.offset.Position * s.scale) * plant.offset.Rotation
+		part.Parent = folder
+	end
+	folder.Parent = root
+	return folder
+end
+
+local grown: { [Vector3]: Folder } = {} -- Vector3 keys match by value, Vector2 keys do not
+local HALF = Vector3.new(SQUARE / 2, 0, SQUARE / 2)
+while true do
+	local eye = (workspace.CurrentCamera :: Camera).CFrame.Position * Vector3.new(1, 0, 1)
+	for at, folder in grown do
+		if (at + HALF - eye).Magnitude > RADIUS + SQUARE then
+			folder:Destroy()
+			grown[at] = nil
+		end
+	end
+	local best: Vector3?, nearest = nil, RADIUS
+	local reach = math.ceil(RADIUS / SQUARE)
+	local cx, cz = math.floor(eye.X / SQUARE), math.floor(eye.Z / SQUARE)
+	for i = cx - reach, cx + reach do
+		for k = cz - reach, cz + reach do
+			local at = Vector3.new(i, 0, k) * SQUARE
+			local d = (at + HALF - eye).Magnitude
+			if d < nearest and not grown[at] then
+				best, nearest = at, d
+			end
+		end
+	end
+	if best then
+		grown[best] = grow(best.X, best.Z)
+		task.wait() -- one square a frame, nearest first
+	else
+		task.wait(0.25)
+	end
+end
