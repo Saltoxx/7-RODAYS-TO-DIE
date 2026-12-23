@@ -1,0 +1,25 @@
+{
+  "name": "7-RODAYS-TO-DIE",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "$ignoreUnknownInstances": true,
+      "UI": { "$path": "src/ReplicatedStorage/UI" }
+    },
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "$ignoreUnknownInstances": true,
+      "TerrainGen": { "$path": "src/ServerStorage/TerrainGen.luau" }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "$ignoreUnknownInstances": true,
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "$ignoreUnknownInstances": true,
+        "UIPreview": { "$path": "src/StarterPlayerScripts/UIPreview.client.luau" }
+      }
+    }
+  }
+}

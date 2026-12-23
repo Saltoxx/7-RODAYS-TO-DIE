@@ -1,0 +1,5 @@
+# place files and big binaries stay out of Git
+*.rbxl
+*.rbxlx
+*.lock
+sourcemap.json
