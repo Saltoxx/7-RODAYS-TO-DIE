@@ -15,11 +15,13 @@ local Game = ReplicatedStorage:WaitForChild("Game")
 local Items = require(Game:WaitForChild("Items"))
 local Hands = require(Game:WaitForChild("Hands"))
 local Sounds = require(Game:WaitForChild("Sounds"))
+local ZombieFX = require(Game:WaitForChild("ZombieFX"))
 local Act = ReplicatedStorage:WaitForChild("Act") :: RemoteEvent
 local Tell = ReplicatedStorage:WaitForChild("Tell") :: RemoteEvent
 local Hud = require(UI:WaitForChild("Hud"))
 local Lobby = require(UI:WaitForChild("Lobby"))
 local Menus = require(UI:WaitForChild("Menus"))
+local Admin = require(UI:WaitForChild("Admin"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -27,13 +29,17 @@ local camera = workspace.CurrentCamera
 
 local state = {
 	belt = {}, bag = {}, loot = {}, lootName = nil, queue = {}, -- the server's, copied here
-	held = 1, horde = false, menuOpen = false,
+	held = 1, horde = false, hordeWave = 0, hordeWaves = 5, hordeLeft = 0,
+	zombieCount = 0, kills = 0,
+	menuOpen = false, adminOpen = false,
+	isAdmin = false, godMode = false, infAmmo = false, speedMult = 1,
+	autoSpawn = true, freezeAI = false, pauseClock = false,
 	health = 100, stamina = 100, food = 80, water = 80,
-	day = 6, time = "17:42", hoursToHorde = 28, every = 7,
+	day = 1, clockHour = 9.0, time = "09:00", hoursToHorde = 158, every = 7,
 	lobby = true, rules = Lobby.defaults("rules"), settings = Lobby.defaults("settings"),
 }
 
-local hud: any, menus: any, lobby: any
+local hud: any, menus: any, lobby: any, admin: any
 local hands: any
 local COLORS = { red = Kit.RED, green = Kit.GREEN }
 local function send(...: any)
@@ -52,6 +58,10 @@ local grade = Lighting:WaitForChild("Grade") :: ColorCorrectionEffect
 local rgb = Color3.fromRGB
 local SCENES: { [string]: { [Instance]: { [string]: any } } } = {
 	day = {},
+	night = {
+		[Lighting] = { Brightness = 1.15, Ambient = rgb(28, 32, 42), OutdoorAmbient = rgb(52, 58, 74) },
+		[sky] = { Density = 0.44, Color = rgb(58, 66, 86), Decay = rgb(24, 28, 40) },
+	},
 	horde = {
 		[Lighting] = { ClockTime = 0, Brightness = 1.6, Ambient = rgb(66, 44, 40), OutdoorAmbient = rgb(128, 70, 62) },
 		[sky] = { Color = rgb(110, 26, 20), Decay = rgb(60, 10, 8) },
@@ -72,12 +82,16 @@ for _, scene in SCENES do
 	end
 end
 local function setScene()
-	local scene = SCENES[if state.lobby then "lobby" elseif state.horde then "horde" else "day"]
+	local isNight = state.clockHour >= 20 or state.clockHour < 5.5
+	local scene = SCENES[if state.lobby then "lobby" elseif state.horde then "horde" elseif isNight then "night" else "day"]
 	for object, values in day do
 		for name, value in values do
 			local own = scene[object]
 			;(object :: any)[name] = if own and own[name] ~= nil then own[name] else value
 		end
+	end
+	if not state.lobby and not state.horde then
+		Lighting.ClockTime = state.clockHour
 	end
 end
 
@@ -130,7 +144,47 @@ player.CameraMaxZoomDistance = 0.5
 local freeMouse: TextButton
 
 local opened: Instance? = nil -- the box being searched
+local function updateMouse()
+	if freeMouse then
+		freeMouse.Visible = state.menuOpen or state.adminOpen or state.lobby
+	end
+end
+
+local function setAdmin(open: boolean)
+	if open and not state.isAdmin then
+		return
+	end
+	if open and state.menuOpen then
+		if opened then
+			opened = nil
+			table.clear(state.loot)
+			state.lootName = nil
+			send("close")
+		end
+		state.menuOpen = false
+		if menus and menus.page() then
+			menus.close()
+		end
+	end
+	state.adminOpen = open
+	if open and hands then
+		hands.press(false)
+		hands.aim(false)
+		send("sprint", false)
+	end
+	if admin then
+		admin.setOpen(open)
+	end
+	if hud then
+		hud.setHidden(state.menuOpen)
+	end
+	updateMouse()
+end
+
 local function setMenu(page: string?)
+	if page and state.adminOpen then
+		setAdmin(false)
+	end
 	if page ~= "loot" and opened then
 		opened = nil
 		table.clear(state.loot)
@@ -143,7 +197,7 @@ local function setMenu(page: string?)
 		hands.aim(false)
 		send("sprint", false)
 	end
-	freeMouse.Visible = state.menuOpen or state.lobby
+	updateMouse()
 	if page then
 		menus.open(page)
 	elseif menus.page() then
@@ -176,13 +230,18 @@ local function setLobby(on: boolean, rules: any?)
 end
 
 local function setHorde(on: boolean)
+	if state.isAdmin then
+		send("admin", "horde", on)
+		return
+	end
 	state.horde = on
-	state.day, state.every = if on then 7 else 6, 7
-	state.time = if on then "23:06" else "17:42"
-	state.hoursToHorde = if on then 0 else 28
 	setScene()
-	hud.refresh()
-	menus.refresh()
+	if hud then
+		hud.refresh()
+	end
+	if menus then
+		menus.refresh()
+	end
 end
 
 -- LOOKING AT THINGS ------------------------------------------------------
@@ -191,7 +250,7 @@ local focus: Instance?, focusIs: any = nil, nil
 local function lookAround()
 	local character = player.Character
 	local thing, def = nil, nil
-	if character and not state.lobby and not state.menuOpen then
+	if character and not state.lobby and not state.menuOpen and not state.adminOpen then
 		local params = RaycastParams.new()
 		local ignore: { Instance } = { character }
 		local vm = workspace:FindFirstChild("_Viewmodel")
@@ -221,7 +280,9 @@ local function lookAround()
 	end
 end
 local function use()
-	if state.menuOpen then
+	if state.adminOpen then
+		setAdmin(false)
+	elseif state.menuOpen then
 		setMenu(nil)
 	elseif focus and focusIs.take then
 		send("take", focus)
@@ -275,9 +336,9 @@ function build()
 
 	local roots: { Frame } = {}
 	local scale, view
-	for order, name in { "HUD", "Menu", "Lobby" } do
+	for order, name in { "HUD", "Menu", "Lobby", "Admin" } do
 		local gui = Kit.new("ScreenGui", {
-			Name = name, DisplayOrder = order * 10, ResetOnSpawn = false,
+			Name = name, DisplayOrder = if name == "Admin" then 25 else order * 10, ResetOnSpawn = false,
 			ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, SafeAreaCompatibility = Enum.SafeAreaCompatibility.None,
 			ZIndexBehavior = Enum.ZIndexBehavior.Sibling, ClipToDeviceSafeArea = false,
 		}, playerGui)
@@ -310,6 +371,7 @@ function build()
 		bag = function() setMenu("craft") end,
 		hold = hold,
 		toggleHorde = function() setHorde(not state.horde) end,
+		toggleAdmin = function() setAdmin(not state.adminOpen) end,
 	})
 	menus = Menus.new(roots[2], view, state, {
 		close = function() setMenu(nil) end,
@@ -324,12 +386,22 @@ function build()
 		end,
 		settings = applySettings,
 	})
-	screens[1].Enabled, screens[3].Enabled = not state.lobby, state.lobby
+	admin = Admin.new(roots[4], view, state, {
+		close = function() setAdmin(false) end,
+		admin = function(cmd: string, a: any?, b: any?)
+			send("admin", cmd, a, b)
+		end,
+	})
+	screens[1].Enabled, screens[3].Enabled, screens[4].Enabled = not state.lobby, state.lobby, not state.lobby
 	hud.refresh()
+	if state.adminOpen then
+		admin.setOpen(true)
+	end
 	task.defer(function()
 		hud.placeTouch(jumpRect(roots[1], scale))
 	end)
 	setMenu(page)
+	updateMouse()
 end
 
 local pending = false
@@ -366,26 +438,41 @@ local function toggle(page: string)
 end
 bind("Craft", { Enum.KeyCode.Tab, Enum.KeyCode.C, Enum.KeyCode.ButtonY }, function() toggle("craft") end)
 bind("Use", { Enum.KeyCode.E, Enum.KeyCode.ButtonX }, use)
-bind("Reload", { Enum.KeyCode.R, Enum.KeyCode.ButtonL1 }, function() hands.reload() end)
+bind("Reload", { Enum.KeyCode.R, Enum.KeyCode.ButtonL1 }, function()
+	if not state.menuOpen and not state.adminOpen then
+		hands.reload()
+	end
+end)
 bind("Drop", { Enum.KeyCode.G }, function()
-	if not state.menuOpen then
+	if not state.menuOpen and not state.adminOpen then
 		send("drop", "belt", state.held)
 	end
 end)
 bind("Swing", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, function()
-	if not state.menuOpen then
+	if not state.menuOpen and not state.adminOpen then
 		hands.press(true)
 	end
 end, function() hands.press(false) end)
-bind("Aim", { Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2 }, function() hands.aim(not state.menuOpen) end, function() hands.aim(false) end)
+bind("Aim", { Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2 }, function() hands.aim(not state.menuOpen and not state.adminOpen) end, function() hands.aim(false) end)
 bind("Sprint", { Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3 }, function() send("sprint", true) end, function() send("sprint", false) end)
 bind("Horde", { Enum.KeyCode.H }, function() setHorde(not state.horde) end)
-bind("Back", { Enum.KeyCode.ButtonB }, function() setMenu(nil) end)
+bind("DevPanel", { Enum.KeyCode.F2 }, function()
+	if state.isAdmin then
+		setAdmin(not state.adminOpen)
+	end
+end)
+bind("Back", { Enum.KeyCode.ButtonB }, function()
+	if state.adminOpen then
+		setAdmin(false)
+	else
+		setMenu(nil)
+	end
+end)
 for place, code in { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven, Enum.KeyCode.Eight, Enum.KeyCode.Nine, Enum.KeyCode.Zero } do
 	bind(`Hold{place}`, { code }, function() hold(place) end)
 end
 UserInputService.InputChanged:Connect(function(input, processed)
-	if not processed and input.UserInputType == Enum.UserInputType.MouseWheel and not state.lobby and not state.menuOpen then
+	if not processed and input.UserInputType == Enum.UserInputType.MouseWheel and not state.lobby and not state.menuOpen and not state.adminOpen then
 		local dir = if input.Position.Z > 0 then -1 else 1
 		hold((state.held - 1 + dir) % Items.BELT + 1)
 	end
@@ -459,6 +546,21 @@ local HEAR: { [string]: (...any) -> () } = {
 	reload = function(seconds) hands.reloading(seconds) end,
 	shot = function(character, id) hands.shot(character, id) end,
 	broke = Hands.broke,
+	zHit = function(zName: string, hp: number, maxHp: number, headshot: boolean, killed: boolean)
+		if hud then
+			hud.hit(headshot)
+			hud.struck(zName, hp, maxHp, true, headshot)
+			if killed then
+				hud.say(if headshot then `HEADSHOT KILL — {zName}` else `KILLED {zName}`, if headshot then Kit.AMBER else Kit.WHITE)
+			end
+		end
+	end,
+	hurt = function(_damage: number, _fromPos: Vector3?)
+		if hud then
+			hud.hurt()
+		end
+		Sounds.play("flesh", camera)
+	end,
 }
 
 setScene()
@@ -487,6 +589,67 @@ for _, name in { "Stamina", "Food", "Water" } do
 	player:GetAttributeChangedSignal(name):Connect(read)
 	read()
 end
+
+local function readPlayerAdminAttrs()
+	state.isAdmin = player:GetAttribute("IsAdmin") == true
+	state.godMode = player:GetAttribute("GodMode") == true
+	state.infAmmo = player:GetAttribute("InfAmmo") == true
+	state.speedMult = (player:GetAttribute("SpeedMult") or 1) :: number
+	state.kills = (player:GetAttribute("Kills") or 0) :: number
+	if hud then
+		hud.refresh()
+	end
+	if admin then
+		admin.refresh()
+	end
+end
+for _, attr in { "IsAdmin", "GodMode", "InfAmmo", "SpeedMult", "Kills" } do
+	player:GetAttributeChangedSignal(attr):Connect(readPlayerAdminAttrs)
+end
+readPlayerAdminAttrs()
+
+local function readWorldAttrs()
+	state.day = (ReplicatedStorage:GetAttribute("Day") or 1) :: number
+	state.clockHour = (ReplicatedStorage:GetAttribute("ClockHour") or 9.0) :: number
+	state.every = (ReplicatedStorage:GetAttribute("HordeEvery") or 7) :: number
+	state.horde = ReplicatedStorage:GetAttribute("Horde") == true
+	state.hordeWave = (ReplicatedStorage:GetAttribute("HordeWave") or 0) :: number
+	state.hordeWaves = (ReplicatedStorage:GetAttribute("HordeWaves") or 5) :: number
+	state.hordeLeft = (ReplicatedStorage:GetAttribute("HordeLeft") or 0) :: number
+	state.zombieCount = (ReplicatedStorage:GetAttribute("ZombieCount") or 0) :: number
+	state.autoSpawn = ReplicatedStorage:GetAttribute("AutoSpawn") ~= false
+	state.freezeAI = ReplicatedStorage:GetAttribute("FreezeAI") == true
+	state.pauseClock = ReplicatedStorage:GetAttribute("PauseClock") == true
+
+	local hh = math.floor(state.clockHour) % 24
+	local mm = math.floor((state.clockHour % 1) * 60)
+	state.time = string.format("%02d:%02d", hh, mm)
+	if state.horde then
+		state.hoursToHorde = 0
+	else
+		local daysUntil = (state.every - (state.day % state.every)) % state.every
+		local hLeft = daysUntil * 24 + (22 - state.clockHour)
+		if hLeft < 0 then
+			hLeft += state.every * 24
+		end
+		state.hoursToHorde = math.max(0, math.floor(hLeft))
+	end
+	setScene()
+	if hud then
+		hud.refresh()
+	end
+	if menus then
+		menus.refresh()
+	end
+	if admin then
+		admin.refresh()
+	end
+end
+for _, attr in { "Day", "ClockHour", "HordeEvery", "Horde", "HordeWave", "HordeWaves", "HordeLeft", "ZombieCount", "AutoSpawn", "FreezeAI", "PauseClock" } do
+	ReplicatedStorage:GetAttributeChangedSignal(attr):Connect(readWorldAttrs)
+end
+readWorldAttrs()
+ZombieFX.start()
 task.delay(1.5, dim, 1, 1.2)
 camera:GetPropertyChangedSignal("ViewportSize"):Connect(rebuild)
 GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(rebuild)
@@ -510,7 +673,9 @@ RunService.RenderStepped:Connect(function(dt)
 		lookAround()
 		menus.step()
 	end
-	hud.step(dt, math.deg(math.atan2(look.X, -look.Z)) % 360)
+	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local zBearing = if state.horde and myRoot then ZombieFX.nearestBearing(myRoot.Position) else nil
+	hud.step(dt, math.deg(math.atan2(look.X, -look.Z)) % 360, zBearing)
 end)
 
 -- Lets a test jump to a screen: set Preview to lobby, hud, horde, craft, loot or ready.
@@ -527,9 +692,13 @@ player:GetAttributeChangedSignal("Preview"):Connect(function()
 	end
 	if want == "hud" or want == "horde" then
 		setMenu(nil)
-		setHorde(want == "horde")
+		if (want == "horde") ~= state.horde then
+			setHorde(want == "horde")
+		end
 	elseif want then
-		setHorde(false)
+		if state.horde then
+			setHorde(false)
+		end
 		setMenu(if want == "ready" then "horde" else want :: string)
 	end
 end)

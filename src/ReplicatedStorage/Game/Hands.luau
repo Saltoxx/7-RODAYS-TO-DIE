@@ -435,14 +435,16 @@ function Hands.new(state: any, act: any)
 	end
 
 	local function shoot(stack: Items.Stack, item: Items.Item, held: Model)
-		if (stack.clip or 0) < 1 then
+		if not state.infAmmo and (stack.clip or 0) < 1 then
 			Sounds.play("dry", (vmProp and vmProp.PrimaryPart or held.PrimaryPart) :: BasePart)
 			busy = os.clock() + 0.35
 			down = false
 			return self.reload()
 		end
 		busy = os.clock() + item.seconds :: number
-		stack.clip = (stack.clip :: number) - 1 -- shown at once; the server's count follows
+		if not state.infAmmo then
+			stack.clip = (stack.clip :: number) - 1 -- shown at once; the server's count follows
+		end
 		kick = math.min(1.4, kick + 1)
 		flashOn(vmProp or held, item)
 		local hits = {}
@@ -451,7 +453,11 @@ function Hands.new(state: any, act: any)
 			local hit = look(item.reach :: number, (item.spread :: number) * spreadScale)
 			table.insert(hits, if hit then { hit.Instance, hit.Position } else false :: any)
 			if hit then
-				puff(hit.Position, hit.Normal, kindOf(hit.Instance))
+				local kind = kindOf(hit.Instance)
+				puff(hit.Position, hit.Normal, kind)
+				if kind == "flesh" and hit.Instance.Name:find("^Head") then
+					Sounds.play("headshot", camera)
+				end
 				act.struck(hit.Instance)
 			end
 		end
@@ -584,7 +590,8 @@ function Hands.new(state: any, act: any)
 			local settle = 1 - math.exp(-12 * dt)
 			sway = sway:Lerp(Vector2.new(math.clamp(dy * 1.4, -0.1, 0.1), math.clamp(dx * 1.4, -0.1, 0.1)), settle)
 			kick *= math.exp(-11 * dt)
-			local want = aiming and not state.menuOpen and item.aim ~= nil and now > reloadFrom + reloadFor
+			local uiOpen = state.menuOpen or state.adminOpen
+			local want = aiming and not uiOpen and item.aim ~= nil and now > reloadFrom + reloadFor
 			if want ~= sentAim then
 				sentAim = want
 				act.send("aim", want)
@@ -614,7 +621,11 @@ function Hands.new(state: any, act: any)
 					landed = true
 					local hit = look(item.reach :: number, 0, true)
 					if hit then
-						puff(hit.Position, hit.Normal, kindOf(hit.Instance))
+						local kind = kindOf(hit.Instance)
+						puff(hit.Position, hit.Normal, kind)
+						if kind == "flesh" and hit.Instance.Name:find("^Head") then
+							Sounds.play("headshot", camera)
+						end
 						act.send("hit", hit.Instance, hit.Position)
 						act.struck(hit.Instance)
 					end
@@ -669,12 +680,12 @@ function Hands.new(state: any, act: any)
 
 			local fovFactor = 1 - aim * (1 - (item.aimFov or 0.78))
 			camera.FieldOfView = state.settings.fov * fovFactor
-			UserInputService.MouseDeltaSensitivity = if state.menuOpen then state.settings.mouse else state.settings.mouse * fovFactor
+			UserInputService.MouseDeltaSensitivity = if uiOpen then state.settings.mouse else state.settings.mouse * fovFactor
 			if act.aimed then
 				act.aimed(aim, item.optic)
 			end
 			if down and item.auto or down and item.effort then
-				if state.menuOpen then
+				if uiOpen then
 					down = false
 				else
 					start()

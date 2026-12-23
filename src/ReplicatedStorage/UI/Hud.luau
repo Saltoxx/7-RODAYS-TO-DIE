@@ -38,6 +38,18 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		new("UIGradient", { Rotation = turn, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(0.5, 0.72), NumberSequenceKeypoint.new(1, 1) }) }, side)
 	end
 
+	-- Blood damage vignette when a zombie hits the player
+	local hurtFlash = new("Frame", { Name = "HurtFlash", BackgroundTransparency = 1, Position = UDim2.fromOffset(-90, -90), Size = UDim2.new(1, 180, 1, 180), ZIndex = -4, Visible = false }, root)
+	local hurtSides: { Frame } = {}
+	local hurtDeep, hurtTall = 90 + w * 0.19, 90 + h * 0.21
+	for turn, size in { [0] = UDim2.new(0, hurtDeep, 1, 0), [180] = UDim2.new(0, hurtDeep, 1, 0), [90] = UDim2.new(1, 0, 0, hurtTall), [270] = UDim2.new(1, 0, 0, hurtTall) } do
+		local far = if turn == 180 or turn == 270 then 1 else 0
+		local side = new("Frame", { AnchorPoint = Vector2.new(far, far), Position = UDim2.fromScale(far, far), Size = size, BackgroundColor3 = rgb(146, 12, 8), BackgroundTransparency = 1 }, hurtFlash)
+		new("UIGradient", { Rotation = turn, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(0.55, 0.65), NumberSequenceKeypoint.new(1, 1) }) }, side)
+		table.insert(hurtSides, side)
+	end
+	local hurtLeft = 0
+
 	-- Compass -------------------------------------------------------------
 	local compassW = if compact then math.min(230, view.topRight - view.topLeft - 190) else 300
 	local PER_DEGREE = if compact then 2.1 else 2.5
@@ -65,6 +77,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		return pin
 	end
 	local hordePin = marker("skull", 68, rgb(226, 52, 42))
+	local hordePinEntry = marks[#marks]
 
 	local clock = text(root, "", big, { Position = UDim2.fromOffset(middle - 200, 35), Size = UDim2.fromOffset(400, 24), TextXAlignment = CENTER }, true)
 	local alarm = text(root, "HORDE NIGHT", if compact then 20 else 26, { Position = UDim2.fromOffset(middle - 200, if compact then 54 else 60), Size = UDim2.fromOffset(400, 28), TextXAlignment = CENTER, TextColor3 = rgb(232, 52, 40) }, true)
@@ -226,11 +239,13 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	local promptText = text(prompt, "", if compact then 18 else 23, { Size = UDim2.new(1, 0, 0, 24), TextXAlignment = CENTER }, true)
 	local promptNote = text(prompt, "", small, { Position = UDim2.fromOffset(0, if compact then 20 else 25), Size = UDim2.new(1, 0, 0, 20), TextXAlignment = CENTER, TextColor3 = rgb(176, 200, 130) }, true)
 
-	local block = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(cx - 90, cy + 34), Size = UDim2.fromOffset(180, 46) }, field)
-	Kit.glyph(block, "hammer", 14, 1, 20)
-	local blockName = text(block, "", small, { Position = UDim2.fromOffset(40, 0), Size = UDim2.fromOffset(100, 20) }, true)
-	local blockCount = text(block, "", small, { Body = true, Position = UDim2.fromOffset(66, 0), Size = UDim2.fromOffset(100, 20), TextXAlignment = RIGHT }, true)
-	local blockBar = new("Frame", { Position = UDim2.fromOffset(14, 26), Size = UDim2.fromOffset(152, 5), BackgroundTransparency = 0.25 }, block)
+	local block = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(cx - 105, cy + 34), Size = UDim2.fromOffset(210, 48) }, field)
+	local blockGlyph = Kit.glyph(block, "hammer", 14, 1, 20)
+	local blockSkull = Kit.glyph(block, "skull", 14, 1, 20, rgb(232, 62, 50))
+	blockSkull.Visible = false
+	local blockName = text(block, "", small, { Position = UDim2.fromOffset(40, 0), Size = UDim2.fromOffset(122, 20) }, true)
+	local blockCount = text(block, "", small, { Body = true, Position = UDim2.fromOffset(102, 0), Size = UDim2.fromOffset(94, 20), TextXAlignment = RIGHT }, true)
+	local blockBar = new("Frame", { Position = UDim2.fromOffset(14, 26), Size = UDim2.fromOffset(182, 5), BackgroundTransparency = 0.25 }, block)
 	Kit.edge(blockBar)
 	local blockFill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(214, 208, 192) }, blockBar)
 	block.Visible, prompt.Visible = false, false
@@ -261,13 +276,19 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	end
 	placeTouch(nil)
 
-	-- Preview only: lets the horde look be switched on without a game behind it
-	local previewH = if touch then 50 else 28
-	local preview = Kit.button(field, rightEdge - 128, y + 10, 128, previewH, act.toggleHorde)
-	preview.BackgroundColor3 = Kit.INK
-	preview:SetAttribute("Rest", Kit.INK)
-	preview.BackgroundTransparency = 0.5
-	local previewText = text(preview, "", small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.DIM })
+	-- Dev / Admin panel shortcut (only visible for Studio / place owner)
+	local devH = if touch then 44 else 28
+	local devBtn = Kit.button(field, rightEdge - 118, y + 6, 118, devH, function()
+		if act.toggleAdmin then
+			act.toggleAdmin()
+		end
+	end)
+	devBtn.BackgroundColor3 = rgb(36, 34, 30)
+	devBtn:SetAttribute("Rest", rgb(36, 34, 30))
+	devBtn.BackgroundTransparency = 0.25
+	Kit.edge(devBtn, Kit.AMBER, 1)
+	local devText = text(devBtn, if touch then "DEV PANEL" else "DEV  [F2]", small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.AMBER })
+	devBtn.Visible = state.isAdmin == true
 
 	local self = {}
 
@@ -282,15 +303,19 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		food.set(math.ceil(state.food), 100)
 		water.set(math.ceil(state.water), 100)
 		clock.Text = `DAY {if horde then tint(tostring(state.day), rgb(232, 48, 38)) else state.day}    {state.time}    9°C`
-		countdown.Text = if horde then "WAVE 2/5    38 LEFT" else tint(`HORDE IN {timeLeft(state.hoursToHorde)}`, rgb(206, 200, 186))
+		local waveNum = math.max(1, state.hordeWave or 1)
+		local waveTotal = math.max(1, state.hordeWaves or 5)
+		local hordeLeft = state.hordeLeft or 0
+		countdown.Text = if horde then `WAVE {waveNum}/{waveTotal}    {hordeLeft} LEFT` else tint(`HORDE IN {timeLeft(state.hoursToHorde)}`, rgb(206, 200, 186))
 		hordePin.Visible = horde
 		alarm.Visible = horde and not state.menuOpen
 		countdown.Position = UDim2.fromOffset(middle - 200, (if compact then 55 else 60) + (if horde then (if compact then 24 else 29) else 0))
 		danger.Visible = horde
-		goals[1].Text = if horde then "HOLD UNTIL 04:00" else ""
-		goals[2].Text = if horde then `Gate: {tint("81%", Kit.AMBER)}` else ""
-		goals[3].Text = if horde then `Spikes left: {tint("18", Kit.AMBER)}` else ""
-		previewText.Text = if horde then "PREVIEW: CALM" else "PREVIEW: HORDE"
+		goals[1].Text = if horde then "SURVIVE THE HORDE" else if (state.kills or 0) > 0 then `Kills: {tint(tostring(state.kills), Kit.AMBER)}` else ""
+		goals[2].Text = if horde then `Infected alive: {tint(tostring(state.zombieCount or 0), rgb(232, 68, 56))}` else if (state.zombieCount or 0) > 0 then `Nearby: {tint(tostring(state.zombieCount), Kit.DIM)}` else ""
+		goals[3].Text = if horde then `Kills: {tint(tostring(state.kills or 0), Kit.AMBER)}` else ""
+		devBtn.Visible = state.isAdmin == true
+		devText.Text = if touch then "DEV PANEL" else "DEV  [F2]"
 		local held = state.belt[state.held]
 		local heldId = if held then held.id else nil
 		if heldId ~= lastHeldId then
@@ -317,12 +342,23 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		end
 	end
 
-	function self.step(dt: number, yaw: number)
+	function self.step(dt: number, yaw: number, hordeBearing: number?)
+		if hordeBearing then
+			hordePinEntry[2] = hordeBearing
+		end
 		for _, mark in marks do
 			local off = (mark[2] - yaw + 180) % 360 - 180
 			local x = off * PER_DEGREE
 			mark[1].Visible = math.abs(x) < compassW / 2 - (if mark[3] == 1 then 11 else 2) and (mark[1] ~= hordePin or state.horde)
 			mark[1].Position = UDim2.fromOffset(compassW / 2 + x, mark[3])
+		end
+		if hurtLeft > 0 then
+			hurtLeft -= dt
+			local a = math.clamp(hurtLeft / 0.55, 0, 1)
+			hurtFlash.Visible = a > 0.01
+			for _, side in hurtSides do
+				side.BackgroundTransparency = 1 - a * 0.72
+			end
 		end
 		if statusLeft > 0 then
 			statusLeft -= dt
@@ -372,10 +408,22 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		promptNote.Text = note or ""
 	end
 
-	function self.hit()
-		hitLeft = 0.15
+	function self.hit(headshot: boolean?)
+		hitLeft = if headshot then 0.22 else 0.15
+		local col = if headshot then rgb(240, 44, 34) else Kit.AMBER
+		local len = if headshot then 13 else 10
 		for _, tick in hitTicks do
+			tick.BackgroundColor3 = col
+			tick.Size = UDim2.fromOffset(len, if headshot then 3 else 2)
 			tick.BackgroundTransparency = 0
+		end
+	end
+
+	function self.hurt()
+		hurtLeft = 0.55
+		hurtFlash.Visible = true
+		for _, side in hurtSides do
+			side.BackgroundTransparency = 0.28
 		end
 	end
 
@@ -408,13 +456,16 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		end
 	end
 
-	-- How much is left of the thing just hit.
-	function self.struck(what: string, left: number, most: number)
+	-- How much is left of the thing or zombie just hit.
+	function self.struck(what: string, left: number, most: number, isZombie: boolean?, headshot: boolean?)
 		blockLeft = 2.5
 		block.Visible, prompt.Visible = true, false
-		blockName.Text = what
-		blockCount.Text = `{math.ceil(left)}/{most}`
-		blockFill.Size = UDim2.fromScale(math.clamp(left / most, 0, 1), 1)
+		blockGlyph.Visible = not isZombie
+		blockSkull.Visible = isZombie == true
+		blockName.Text = if headshot then `{what}  {tint("CRIT", rgb(238, 66, 52))}` else what
+		blockCount.Text = `{math.ceil(math.max(0, left))}/{most}`
+		blockFill.BackgroundColor3 = if isZombie then rgb(208, 46, 38) else rgb(214, 208, 192)
+		blockFill.Size = UDim2.fromScale(math.clamp(left / math.max(1, most), 0, 1), 1)
 	end
 
 	function self.pickup(id: string, n: number)

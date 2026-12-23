@@ -3,8 +3,10 @@
 -- Clients ask through Remotes.Act and are told through Remotes.Tell.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Items = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Items"))
 local World = require(script.Parent.World)
+local Zombies = require(script.Parent.Zombies)
 
 local Tell = Instance.new("RemoteEvent")
 Tell.Name = "Tell"
@@ -22,8 +24,28 @@ type Job = { recipe: number, left: number, ends: number }
 type Data = {
 	belt: Items.Store, bag: Items.Store, held: number, queue: { Job }, open: Instance?,
 	playing: boolean, sprint: boolean, aim: boolean, tired: number, ready: number, swing: Items.Stack?, reloading: number, tokens: number, dirty: boolean,
+	god: boolean, infAmmo: boolean, speedMult: number,
 }
 local all: { [Player]: Data } = {}
+
+local function isAdmin(player: Player): boolean
+	return RunService:IsStudio() or (game.CreatorId > 0 and player.UserId == game.CreatorId)
+end
+
+-- World clock state (replicated via ReplicatedStorage attributes)
+local worldDay = 1
+local clockHour = 9.0 -- 0..24
+local hordeEvery = 7
+local pauseClock = false
+local HOURS_PER_SEC = 24 / (16 * 60) -- 16 real minutes per full 24h game day
+
+local function syncClock()
+	ReplicatedStorage:SetAttribute("Day", worldDay)
+	ReplicatedStorage:SetAttribute("ClockHour", math.floor(clockHour * 60 + 0.5) / 60)
+	ReplicatedStorage:SetAttribute("HordeEvery", hordeEvery)
+	ReplicatedStorage:SetAttribute("PauseClock", pauseClock)
+end
+syncClock()
 
 local function say(player: Player, words: string, color: string?)
 	Tell:FireClient(player, "say", words, color)
@@ -223,6 +245,10 @@ end
 
 -- Uses up a tool a little. False once it is broken.
 local function wearDown(player: Player, stack: Items.Stack)
+	local data = all[player]
+	if data and data.infAmmo then
+		return
+	end
 	stack.wear = math.max(0, (stack.wear or 1) - 1 / (Items.ALL[stack.id].uses :: number))
 	if stack.wear == 0 then
 		say(player, `Your {Items.ALL[stack.id].name} broke. Fix it with duct tape`, "red")
@@ -263,7 +289,14 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any)
 	end
 	if humanoid and body then
 		if not Players:GetPlayerFromCharacter(body) then
-			humanoid:TakeDamage((item.damage :: number) * (if part.Name:find("^Head") then 2.5 else 1))
+			local headshot = part.Name:find("^Head") ~= nil
+			local dmg = (item.damage :: number) * (if headshot then 2.5 else 1)
+			if Zombies.isZombie(body) then
+				local killed, hp, maxHp, zName = Zombies.hurt(body, player, dmg, headshot, part, at, gap)
+				Tell:FireClient(player, "zHit", zName, hp, maxHp, headshot, killed)
+			else
+				humanoid:TakeDamage(dmg)
+			end
 		end
 		return
 	end
@@ -543,23 +576,33 @@ function DO.hit(player, data, part, at)
 		data.swing = nil
 		wearDown(player, stack)
 		strike(player, stack, part, at)
+		if typeof(at) == "Vector3" then
+			Zombies.alert(at, 24, player)
+		end
 	end
 end
 
 function DO.shoot(player, data, hits)
 	local stack, now = data.belt[data.held], os.clock()
 	local item = stack and Items.ALL[stack.id]
-	if not stack or not item or not item.ammo or (stack.clip or 0) < 1 or stack.wear == 0 or now < data.ready or data.reloading > 0 or type(hits) ~= "table" then
+	if not stack or not item or not item.ammo or (not data.infAmmo and (stack.clip or 0) < 1) or stack.wear == 0 or now < data.ready or data.reloading > 0 or type(hits) ~= "table" then
 		return
 	end
 	data.ready = now + (item.seconds :: number) * 0.8
-	stack.clip = (stack.clip :: number) - 1
+	if not data.infAmmo then
+		stack.clip = (stack.clip :: number) - 1
+	end
 	wearDown(player, stack)
 	for i = 1, item.pellets :: number do
 		local hit = hits[i]
 		if type(hit) == "table" then
 			strike(player, stack, hit[1], hit[2])
 		end
+	end
+	local head = player.Character and player.Character:FindFirstChild("Head") :: BasePart?
+	if head then
+		local noise = if stack.id == "pistol" then 110 elseif stack.id == "shotgun" then 145 else 175
+		Zombies.alert(head.Position, noise, player)
 	end
 	for other in all do
 		if other ~= player then
@@ -592,6 +635,169 @@ function DO.reload(player, data)
 	sync(player)
 end
 
+-- ADMIN / DEV TESTING PANEL ACTIONS (strictly validated on server) ----------------------------------------
+local TELEPORTS: { [string]: Vector3 } = {
+	spawn = Vector3.new(3, 114, 60),
+	street = Vector3.new(0, 114, -12),
+	garage = Vector3.new(-108, 114, 28),
+	tower = Vector3.new(124, 114, -140),
+}
+
+local function makeLoaded(id: string, n: number): Items.Stack
+	local s = Items.new(id, n)
+	local item = Items.ALL[id]
+	if item and item.clip then
+		s.clip = item.clip
+	end
+	return s
+end
+
+function DO.admin(player, data, cmd, a, b)
+	if not isAdmin(player) or type(cmd) ~= "string" then
+		return
+	end
+	if cmd == "give" and type(a) == "string" and Items.ALL[a] then
+		local count = if type(b) == "number" then math.clamp(math.floor(b), 1, 500) else 1
+		local item = Items.ALL[a]
+		local stack = makeLoaded(a, if item.uses then 1 else count)
+		local left = give(player, stack)
+		if left > 0 then
+			say(player, "Inventory full", "red")
+		else
+			say(player, `Spawned {item.name}`, "green")
+		end
+	elseif cmd == "preset" and type(a) == "string" then
+		if a == "guns" then
+			local guns = { "pistol", "shotgun", "ar", "rifle" }
+			for i, gid in guns do
+				data.belt[i] = makeLoaded(gid, 1)
+			end
+			data.held = 1
+			give(player, Items.new("bullets", 150))
+			give(player, Items.new("shells", 100))
+			give(player, Items.new("rounds", 150))
+			sync(player)
+			equip(player)
+			say(player, "Equipped all firearms + ammo", "green")
+		elseif a == "melee" then
+			local list = { "axe", "sledge", "machete", "knife", "spear", "club", "crowbar", "torch" }
+			for i, mid in list do
+				data.belt[i] = Items.new(mid, 1)
+			end
+			data.held = 1
+			sync(player)
+			equip(player)
+			say(player, "Equipped all melee tools", "green")
+		elseif a == "meds" then
+			give(player, Items.new("bandage", 5))
+			give(player, Items.new("pills", 5))
+			give(player, Items.new("can", 5))
+			give(player, Items.new("water", 5))
+			say(player, "Added meds & food", "green")
+		elseif a == "mats" then
+			for _, pair in { { "wood", 250 }, { "stone", 250 }, { "scrap", 250 }, { "nails", 100 }, { "cloth", 50 }, { "tape", 10 }, { "gas", 5 }, { "spikes", 20 } } do
+				give(player, Items.new(pair[1] :: string, pair[2] :: number))
+			end
+			say(player, "Added building materials", "green")
+		end
+	elseif cmd == "refill" then
+		for _, storeList in { data.belt, data.bag } do
+			for _, stack in storeList do
+				local item = Items.ALL[stack.id]
+				if item.uses then
+					stack.wear = 1
+				end
+				if item.clip then
+					stack.clip = item.clip
+				end
+			end
+		end
+		sync(player)
+		say(player, "All gear repaired & magazines topped off", "green")
+	elseif cmd == "clearBag" then
+		table.clear(data.bag)
+		sync(player)
+		say(player, "Bag cleared")
+	elseif cmd == "spawn" then
+		local kind = if type(a) == "string" then a else "mixed"
+		local count = if type(b) == "number" then math.clamp(math.floor(b), 1, 15) else 1
+		local made = Zombies.spawnNear(player, kind, count, 28)
+		say(player, `Spawned {made} zombie{if made == 1 then "" else "s"}`, "green")
+	elseif cmd == "clearZombies" then
+		local n = Zombies.clear()
+		say(player, `Cleared {n} zombies`)
+	elseif cmd == "freezeAI" then
+		local nextState = not Zombies.isFrozen()
+		Zombies.setFrozen(nextState)
+		say(player, if nextState then "Zombie AI frozen (Target Dummy mode)" else "Zombie AI resumed", "green")
+	elseif cmd == "autoSpawn" then
+		local nextState = not Zombies.setAutoSpawnState()
+		Zombies.setAutoSpawn(nextState)
+		say(player, if nextState then "Ambient zombie spawning ON" else "Ambient zombie spawning OFF")
+	elseif cmd == "horde" then
+		local on = if type(a) == "boolean" then a else not Zombies.isHorde()
+		if on then
+			clockHour = 22.25
+			syncClock()
+		end
+		Zombies.setHorde(on)
+	elseif cmd == "god" then
+		data.god = not data.god
+		player:SetAttribute("GodMode", data.god)
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if data.god and hum then
+			hum.Health = hum.MaxHealth
+		end
+		say(player, if data.god then "God Mode ON" else "God Mode OFF", "green")
+	elseif cmd == "infAmmo" then
+		data.infAmmo = not data.infAmmo
+		player:SetAttribute("InfAmmo", data.infAmmo)
+		say(player, if data.infAmmo then "Infinite Ammo & Durability ON" else "Infinite Ammo & Durability OFF", "green")
+	elseif cmd == "heal" then
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.Health = hum.MaxHealth
+		end
+		player:SetAttribute("Food", 100)
+		player:SetAttribute("Water", 100)
+		player:SetAttribute("Stamina", 100)
+		say(player, "Vitals restored to 100%", "green")
+	elseif cmd == "speed" then
+		data.speedMult = if data.speedMult < 1.5 then 1.8 elseif data.speedMult < 2.5 then 3 else 1
+		player:SetAttribute("SpeedMult", data.speedMult)
+		say(player, `Speed boost: {data.speedMult}x`)
+	elseif cmd == "tp" and type(a) == "string" and TELEPORTS[a] then
+		local char = player.Character
+		if char then
+			local dest = World.ground(TELEPORTS[a] + Vector3.new(0, 25, 0), { char }) + Vector3.new(0, 4, 0)
+			char:PivotTo(CFrame.new(dest))
+			say(player, `Teleported to {a}`)
+		end
+	elseif cmd == "time" and type(a) == "number" then
+		clockHour = a % 24
+		syncClock()
+		say(player, string.format("Time set to %02d:%02d", math.floor(clockHour), math.floor((clockHour % 1) * 60)))
+	elseif cmd == "addHour" then
+		clockHour = (clockHour + (if type(a) == "number" then a else 1)) % 24
+		if clockHour < 1 then
+			worldDay += 1
+		end
+		syncClock()
+	elseif cmd == "nextDay" then
+		worldDay += 1
+		clockHour = 7.0
+		if Zombies.isHorde() then
+			Zombies.setHorde(false)
+		end
+		syncClock()
+		say(player, `Advanced to Day {worldDay}`)
+	elseif cmd == "pauseClock" then
+		pauseClock = not pauseClock
+		syncClock()
+		say(player, if pauseClock then "Day clock paused" else "Day clock running")
+	end
+end
+
 Act.OnServerEvent:Connect(function(player, what, ...)
 	local data = all[player]
 	local run = type(what) == "string" and DO[what]
@@ -600,7 +806,7 @@ Act.OnServerEvent:Connect(function(player, what, ...)
 	end
 	data.tokens -= 1
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if what == "play" or what == "sync" or humanoid and humanoid.Health > 0 then
+	if what == "play" or what == "sync" or what == "admin" or (humanoid and humanoid.Health > 0) then
 		run(player, data, ...)
 	end
 end)
@@ -611,7 +817,13 @@ local function join(player: Player)
 		belt = { Items.new("woodclub", 1), Items.new("torch", 1), Items.new("bandage", 2), Items.new("can", 1), Items.new("water", 2) },
 		bag = { Items.new("cloth", 4) }, held = 1, queue = {}, open = nil,
 		playing = false, sprint = false, aim = false, tired = 0, ready = 0, swing = nil, reloading = 0, tokens = 40, dirty = false,
+		god = false, infAmmo = false, speedMult = 1,
 	}
+	player:SetAttribute("IsAdmin", isAdmin(player))
+	player:SetAttribute("GodMode", false)
+	player:SetAttribute("InfAmmo", false)
+	player:SetAttribute("SpeedMult", 1)
+	player:SetAttribute("Kills", 0)
 	local function spawned(character: Model)
 		local data = all[player]
 		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
@@ -647,10 +859,59 @@ end)
 
 task.spawn(World.scatter, workspace:WaitForChild("Harlow"))
 
+Zombies.start({
+	isPlaying = function(player: Player): boolean
+		local d = all[player]
+		return d ~= nil and d.playing
+	end,
+	isGod = function(player: Player): boolean
+		local d = all[player]
+		return d ~= nil and d.god
+	end,
+	isNight = function(): boolean
+		return clockHour >= 20 or clockHour < 5
+	end,
+	onPlayerHit = function(player: Player, damage: number, fromPos: Vector3)
+		Tell:FireClient(player, "hurt", damage, fromPos)
+	end,
+	onSayAll = function(words: string, color: string?)
+		Tell:FireAllClients("say", words, color)
+	end,
+})
+
 local FOOD, WATER = 100 / (40 * 60), 100 / (28 * 60) -- a full stomach lasts 40 minutes, a full drink 28
+local clockSync = 0
 while true do
 	local dt = task.wait(0.2)
 	local now = os.clock()
+
+	-- Advance day/night clock when at least one player is in-world and clock isn't paused
+	local anyPlaying = false
+	for _, d in all do
+		if d.playing then
+			anyPlaying = true
+			break
+		end
+	end
+	if anyPlaying and not pauseClock then
+		local prev = clockHour
+		clockHour += HOURS_PER_SEC * dt
+		if clockHour >= 24 then
+			clockHour -= 24
+			worldDay += 1
+		end
+		if worldDay % hordeEvery == 0 and prev < 22 and clockHour >= 22 and not Zombies.isHorde() then
+			Zombies.setHorde(true)
+		elseif prev < 4 and clockHour >= 4 and Zombies.isHorde() then
+			Zombies.setHorde(false)
+			Tell:FireAllClients("say", "DAWN BREAKS — THE HORDE RETREATS", "green")
+		end
+		clockSync += dt
+		if clockSync >= 1.0 then
+			clockSync = 0
+			syncClock()
+		end
+	end
 	for player, data in all do
 		data.tokens = math.min(40, data.tokens + 30 * dt)
 		local job = data.queue[1]
@@ -701,13 +962,20 @@ while true do
 			used += 1
 		end
 		local baseSpeed = if running then SPRINT elseif data.aim then AIM_WALK else WALK
-		humanoid.WalkSpeed = baseSpeed * (if used > LIGHT then 0.7 else 1)
-		feed(player, "Food", -FOOD * dt)
-		feed(player, "Water", -WATER * dt)
-		if player:GetAttribute("Food") == 0 or player:GetAttribute("Water") == 0 then
-			humanoid:TakeDamage(0.6 * dt)
-		elseif (player:GetAttribute("Food") :: number) > 50 then
-			humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + 0.15 * dt)
+		humanoid.WalkSpeed = baseSpeed * data.speedMult * (if used > LIGHT then 0.7 else 1)
+		if data.god then
+			humanoid.Health = humanoid.MaxHealth
+			player:SetAttribute("Food", 100)
+			player:SetAttribute("Water", 100)
+			player:SetAttribute("Stamina", 100)
+		else
+			feed(player, "Food", -FOOD * dt)
+			feed(player, "Water", -WATER * dt)
+			if player:GetAttribute("Food") == 0 or player:GetAttribute("Water") == 0 then
+				humanoid:TakeDamage(0.6 * dt)
+			elseif (player:GetAttribute("Food") :: number) > 50 then
+				humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + 0.15 * dt)
+			end
 		end
 	end
 end
