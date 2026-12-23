@@ -5,6 +5,7 @@ local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Items = require(script.Parent.Items)
 local Sounds = require(script.Parent.Sounds)
 
@@ -45,8 +46,9 @@ local SPRINT_GUN = turn(-0.10, -0.14, 0.04, -12, 28, 10)
 local CONTACT = 0.42 -- share of a swing at which it lands
 local AWAY = turn(0, -1.25, 0.28, -28, 0, 0)
 local PALM = CFrame.new(0.02, 0.14, 0.04) * CFrame.Angles(0, 0, -math.pi / 2) -- loose items sit in hand
--- True-to-tool human first-person arm proportions (keeps blocky Roblox hands from swallowing realistic Blender tools).
-local ARM_SCALE = Vector3.new(0.66, 0.92, 0.66)
+-- True-to-tool human first-person arm proportions (keeps blocky Roblox hands from swallowing realistic Blender tools
+-- while giving natural forearm length so elbows stay comfortably tucked instead of stretching forward).
+local ARM_SCALE = Vector3.new(0.64, 1.18, 0.64)
 local HAND_SCALE = Vector3.new(0.60, 0.62, 0.60)
 -- Seats the tool handle deeper inside the palm rather than on the outer rim of the grip attachment.
 local GRIP_SEAT = CFrame.new(0, 0, -0.08)
@@ -301,7 +303,7 @@ function Hands.new(state: any, act: any)
 	local swingAt, landed, busy = -9, true, 0 -- the swing in progress, and when the next one may start
 	local kick, sway, aim, step, sprintBlend = 0, Vector2.zero, 0, 0, 0
 	local reloadFrom, reloadFor = -9, 1
-	local down, aiming = false, false
+	local down, aiming, sentAim = false, false, false
 	local last = camera.CFrame
 	local lastHeld: Model? = nil
 
@@ -445,7 +447,8 @@ function Hands.new(state: any, act: any)
 		flashOn(vmProp or held, item)
 		local hits = {}
 		for _ = 1, item.pellets :: number do
-			local hit = look(item.reach :: number, (item.spread :: number) * (if (item.pellets :: number) > 1 then 1 else 1 - 0.8 * aim))
+			local spreadScale = if (item.pellets :: number) > 1 then (1 - 0.25 * aim) else (1 - 0.85 * aim)
+			local hit = look(item.reach :: number, (item.spread :: number) * spreadScale)
 			table.insert(hits, if hit then { hit.Instance, hit.Position } else false :: any)
 			if hit then
 				puff(hit.Position, hit.Normal, kindOf(hit.Instance))
@@ -492,6 +495,9 @@ function Hands.new(state: any, act: any)
 	function self.aim(on: boolean)
 		aiming = on
 	end
+	function self.isAiming(): boolean
+		return aiming
+	end
 	function self.reload()
 		local stack, item = holding()
 		if stack and item and item.ammo and stack.clip ~= item.clip and os.clock() > reloadFrom + reloadFor then
@@ -531,11 +537,16 @@ function Hands.new(state: any, act: any)
 				setArmVisible(vmRight, false)
 				setArmVisible(vmLeft, false)
 			end
+			if sentAim then
+				sentAim = false
+				act.send("aim", false)
+			end
 			aim += (0 - aim) * (1 - math.exp(-12 * dt))
 			if not state.lobby then
 				camera.FieldOfView = state.settings.fov * (1 - 0.22 * aim)
+				UserInputService.MouseDeltaSensitivity = state.settings.mouse
 				if act.aimed then
-					act.aimed(aim)
+					act.aimed(0, nil)
 				end
 			end
 		end
@@ -573,18 +584,23 @@ function Hands.new(state: any, act: any)
 			local settle = 1 - math.exp(-12 * dt)
 			sway = sway:Lerp(Vector2.new(math.clamp(dy * 1.4, -0.1, 0.1), math.clamp(dx * 1.4, -0.1, 0.1)), settle)
 			kick *= math.exp(-11 * dt)
-			local want = aiming and item.aim ~= nil and now > reloadFrom + reloadFor
-			aim += ((if want then 1 else 0) - aim) * settle
+			local want = aiming and not state.menuOpen and item.aim ~= nil and now > reloadFrom + reloadFor
+			if want ~= sentAim then
+				sentAim = want
+				act.send("aim", want)
+			end
+			local aimRate = if item.optic == "scope" then 10 else 14
+			aim += ((if want then 1 else 0) - aim) * (1 - math.exp(-aimRate * dt))
 			local speed = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
 			step += dt * math.min(speed, 22) * 0.62
-			local bob = math.min(speed / 16, 1.3) * (1 - 0.8 * aim)
+			local bob = math.min(speed / 16, 1.3) * (1 - 0.88 * aim)
 			local swinging = item.effort ~= nil and (now - swingAt) < (item.seconds :: number)
 			local reloadingNow = now < reloadFrom + reloadFor
 			local wantSprint = speed > 15 and aim < 0.05 and not swinging and not reloadingNow
 			sprintBlend += ((if wantSprint then 1 else 0) - sprintBlend) * settle
 			local sprintCF = CFrame.identity:Lerp(if item.ammo then SPRINT_GUN else SPRINT_TOOL, sprintBlend)
 			local pose = rest:Lerp(item.aim or rest, aim) * sprintCF
-			local swayScale = 1 - 0.85 * aim
+			local swayScale = 1 - 0.92 * aim
 			local offset = CFrame.new(
 				-sway.X * swayScale + math.cos(step) * 0.03 * bob,
 				sway.Y * swayScale - math.abs(math.sin(step)) * 0.045 * bob + math.sin(now * 1.6) * 0.007 * swayScale,
@@ -604,7 +620,8 @@ function Hands.new(state: any, act: any)
 					end
 				end
 			elseif item.ammo then
-				act2 = CFrame.new(0, 0.02 * kick, 0.16 * kick) * CFrame.Angles(rad(7 * kick), 0, 0)
+				local adsKick = 1 - 0.5 * aim
+				act2 = CFrame.new(0, 0.018 * kick * adsKick, 0.13 * kick * adsKick) * CFrame.Angles(rad(6 * kick * adsKick), 0, 0)
 				local t = (now - reloadFrom) / reloadFor
 				if t < 1 then
 					local dip = math.sin(math.pi * math.clamp(t, 0, 1)) ^ 0.5
@@ -612,36 +629,49 @@ function Hands.new(state: any, act: any)
 				end
 			end
 
+			local scopedIn = item.optic == "scope" and aim > 0.78
 			local gripWorld = camera.CFrame * offset * AWAY:Lerp(CFrame.identity, rise) * pose * act2
 			if ensureViewmodel(character) then
 				setViewProp(id)
 				if vmProp then
 					vmProp:PivotTo(gripWorld)
+					for _, d in vmProp:GetDescendants() do
+						if d:IsA("BasePart") then
+							d.LocalTransparencyModifier = if scopedIn then 1 else 0
+						end
+					end
 				end
 				if vmLamp then
 					-- Subtle organic flame flicker for torches and oil lanterns.
 					vmLamp.Brightness = 2.4 + math.sin(now * 13.7) * 0.16 + math.sin(now * 23.3) * 0.11
 				end
 				if vmRight and vmLeft then
-					local rShoulder = camera.CFrame:PointToWorldSpace(Vector3.new(0.76, -0.92, 0.22))
-					local rPole = camera.CFrame:PointToWorldSpace(Vector3.new(1.65, -1.45, 0.35))
-					local rightGrip = gripWorld * (if item.uses or item.light then item.hand or CFrame.identity else PALM)
-					setArmVisible(vmRight, true)
-					poseArm(vmRight, rShoulder, rPole, rightGrip)
-					if item.left then
-						local lShoulder = camera.CFrame:PointToWorldSpace(Vector3.new(-0.76, -0.92, 0.22))
-						local lPole = camera.CFrame:PointToWorldSpace(Vector3.new(-1.65, -1.45, 0.35))
-						setArmVisible(vmLeft, true)
-						poseArm(vmLeft, lShoulder, lPole, gripWorld * item.left)
-					else
+					if scopedIn then
+						setArmVisible(vmRight, false)
 						setArmVisible(vmLeft, false)
+					else
+						local rShoulder = camera.CFrame:PointToWorldSpace(Vector3.new(0.72, -0.94, 0.18))
+						local rPole = camera.CFrame:PointToWorldSpace(Vector3.new(1.65, -1.55, 0.35))
+						local rightGrip = gripWorld * (if item.uses or item.light then item.hand or CFrame.identity else PALM)
+						setArmVisible(vmRight, true)
+						poseArm(vmRight, rShoulder, rPole, rightGrip)
+						if item.left then
+							local lShoulder = camera.CFrame:PointToWorldSpace(Vector3.new(-0.68, -0.94, 0.12))
+							local lPole = camera.CFrame:PointToWorldSpace(Vector3.new(-1.65, -1.55, 0.35))
+							setArmVisible(vmLeft, true)
+							poseArm(vmLeft, lShoulder, lPole, gripWorld * item.left)
+						else
+							setArmVisible(vmLeft, false)
+						end
 					end
 				end
 			end
 
-			camera.FieldOfView = state.settings.fov * (1 - 0.22 * aim)
+			local fovFactor = 1 - aim * (1 - (item.aimFov or 0.78))
+			camera.FieldOfView = state.settings.fov * fovFactor
+			UserInputService.MouseDeltaSensitivity = if state.menuOpen then state.settings.mouse else state.settings.mouse * fovFactor
 			if act.aimed then
-				act.aimed(aim)
+				act.aimed(aim, item.optic)
 			end
 			if down and item.auto or down and item.effort then
 				if state.menuOpen then

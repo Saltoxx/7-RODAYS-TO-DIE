@@ -306,6 +306,7 @@ function build()
 		use = function() use() end,
 		hit = function() hands.press(true) hands.press(false) end,
 		reload = function() hands.reload() end,
+		aim = function() hands.aim(not hands.isAiming()) end,
 		bag = function() setMenu("craft") end,
 		hold = hold,
 		toggleHorde = function() setHorde(not state.horde) end,
@@ -410,9 +411,9 @@ hands = Hands.new(state, {
 	send = send,
 	say = say,
 	struck = struck,
-	aimed = function(amount: number)
+	aimed = function(amount: number, optic: string?)
 		if hud then
-			hud.aim(amount)
+			hud.aim(amount, optic)
 		end
 	end,
 	changed = function()

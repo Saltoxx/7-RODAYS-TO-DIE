@@ -159,10 +159,68 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	end
 	local hitTicks: { Frame } = {}
 	for _, t in { { -9, -9, 45 }, { 9, -9, -45 }, { -9, 9, -45 }, { 9, 9, 45 } } do
-		local tick = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx + t[1], cy + t[2]), Size = UDim2.fromOffset(10, 2), Rotation = t[3], BackgroundColor3 = Kit.AMBER, BackgroundTransparency = 1 }, field)
+		local tick = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx + t[1], cy + t[2]), Size = UDim2.fromOffset(10, 2), Rotation = t[3], BackgroundColor3 = Kit.AMBER, BackgroundTransparency = 1, ZIndex = 6 }, field)
 		table.insert(hitTicks, tick)
 	end
 	local hitLeft = 0
+
+	-- Holographic red-dot reticle for the Assault Rifle optic window
+	local holo = new("Frame", { Name = "Holo", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy), Size = UDim2.fromOffset(24, 24), BackgroundTransparency = 1, Visible = false, ZIndex = 5 }, field)
+	local holoRing = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(18, 18), BackgroundTransparency = 1 }, holo)
+	new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, holoRing)
+	local holoStroke = new("UIStroke", { Color = rgb(245, 44, 34), Thickness = 1.4, Transparency = 0.4 }, holoRing)
+	local holoDot = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(4, 4), BackgroundColor3 = rgb(255, 52, 38) }, holo)
+	new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, holoDot)
+	local holoDotEdge = new("UIStroke", { Color = Color3.new(), Thickness = 0.8, Transparency = 0.55 }, holoDot)
+	local holoTicks: { Frame } = {}
+	for _, t in { { 0, -11, 1.5, 4 }, { 0, 11, 1.5, 4 }, { -11, 0, 4, 1.5 }, { 11, 0, 4, 1.5 } } do
+		table.insert(holoTicks, new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, t[1], 0.5, t[2]), Size = UDim2.fromOffset(t[3], t[4]), BackgroundColor3 = rgb(245, 44, 34) }, holo))
+	end
+
+	-- Gritty mil-dot sniper scope overlay for the Hunting Rifle (replaces opaque scope lens at full ADS)
+	local scope = new("Frame", { Name = "Scope", BackgroundTransparency = 1, Position = UDim2.fromOffset(-160, -160), Size = UDim2.new(1, 320, 1, 320), Visible = false, ZIndex = -2 }, field)
+	local lens = math.floor(math.min(w, h) * 0.84)
+	local scx, scy = cx + 160, cy + 160
+	local halfL = math.floor(lens / 2)
+	local scopeParts: { { any } } = {}
+	local function addMask(px: number, py: number, sw: number, sh: number)
+		local f = new("Frame", { Position = UDim2.fromOffset(px, py), Size = UDim2.fromOffset(sw, sh), BackgroundColor3 = Color3.new() }, scope)
+		table.insert(scopeParts, { f, 0 })
+	end
+	-- Solid black outer mask around the square bounding the circular lens
+	local totalW, totalH = w + 320, h + 320
+	addMask(0, 0, totalW, math.max(0, scy - halfL + 1))
+	addMask(0, scy + halfL - 1, totalW, math.max(0, totalH - (scy + halfL) + 2))
+	addMask(0, scy - halfL, math.max(0, scx - halfL + 1), lens + 2)
+	addMask(scx + halfL - 1, scy - halfL, math.max(0, totalW - (scx + halfL) + 2), lens + 2)
+	-- Circular aperture with thick black border filling the 4 corners inside the bounding square
+	local circle = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(scx, scy), Size = UDim2.fromOffset(lens, lens), BackgroundTransparency = 1, ClipsDescendants = true }, scope)
+	new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, circle)
+	local circleMask = new("UIStroke", { Color = Color3.new(), Thickness = math.ceil(lens * 0.28), ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, circle)
+	-- Inner scope glass bezel ring
+	local bezel = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -2, 1, -2), BackgroundTransparency = 1 }, circle)
+	new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, bezel)
+	local bezelStroke = new("UIStroke", { Color = rgb(24, 24, 22), Thickness = 5, Transparency = 0.2 }, bezel)
+	-- Crisp 2px crosshairs + heavy outer duplex posts + mil-dot rangefinder ticks
+	local function scopeLine(ax: number, ay: number, lw: number, lh: number, alpha: number)
+		local f = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, ax, 0.5, ay), Size = UDim2.fromOffset(lw, lh), BackgroundColor3 = rgb(10, 10, 10) }, circle)
+		table.insert(scopeParts, { f, alpha })
+	end
+	scopeLine(0, 0, lens, 2, 0.12)
+	scopeLine(0, 0, 2, lens, 0.12)
+	local post = math.floor(halfL * 0.46)
+	local postOff = halfL - math.floor(post / 2)
+	scopeLine(-postOff, 0, post, 5, 0.02)
+	scopeLine(postOff, 0, post, 5, 0.02)
+	scopeLine(0, postOff, 5, post, 0.02)
+	local stepPx = math.max(20, math.floor(halfL * 0.12))
+	for i = 1, 4 do
+		local d = i * stepPx
+		scopeLine(d, 0, 2, if i % 2 == 0 then 12 else 7, 0.12)
+		scopeLine(-d, 0, 2, if i % 2 == 0 then 12 else 7, 0.12)
+		scopeLine(0, d, if i % 2 == 0 then 14 else 8, 2, 0.12)
+		scopeLine(0, -d, 7, 2, 0.2)
+	end
 
 	local prompt = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(cx - 200, cy + (if compact then 27 else 34)), Size = UDim2.fromOffset(400, 46) }, field)
 	local promptText = text(prompt, "", if compact then 18 else 23, { Size = UDim2.new(1, 0, 0, 24), TextXAlignment = CENTER }, true)
@@ -181,7 +239,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	-- Touch buttons ----------------------------------------------------------------
 	local keys: { [string]: TextButton } = {}
 	if touch then
-		for name, spec in { hit = { 60, "fist", act.hit }, reload = { 52, "reload", act.reload }, use = { 52, "look", act.use } } :: { [string]: { any } } do
+		for name, spec in { hit = { 60, "fist", act.hit }, reload = { 52, "reload", act.reload }, use = { 52, "look", act.use }, aim = { 52, "look", act.aim } } :: { [string]: { any } } do
 			local size = spec[1]
 			local key = Kit.button(field, 0, 0, size, size, spec[3])
 			key.BackgroundTransparency = 0.35
@@ -199,6 +257,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		keys.hit.Position = UDim2.fromOffset(low.X - 68, high.Y - 60)
 		keys.use.Position = UDim2.fromOffset(low.X - 60, high.Y - 120)
 		keys.reload.Position = UDim2.fromOffset(math.max((low.X + high.X) / 2 - 26, low.X), low.Y - 60)
+		keys.aim.Position = UDim2.fromOffset(low.X - 124, high.Y - 60)
 	end
 	placeTouch(nil)
 
@@ -249,6 +308,9 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		end
 		local kind = if held then Data.ALL[held.id].ammo else nil
 		ammo.Visible = kind ~= nil
+		if touch and keys.aim then
+			keys.aim.Visible = held ~= nil and Data.ALL[held.id].aim ~= nil
+		end
 		if held and kind then
 			ItemModels.show(ammoView, kind)
 			ammoText.Text = `{held.clip or 0}{tint(" / " .. Data.count(state.bag, kind) + Data.count(state.belt, kind), rgb(190, 186, 176))}`
@@ -317,11 +379,32 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		end
 	end
 
-	function self.aim(amount: number)
+	function self.aim(amount: number, optic: string?)
 		local fade = math.clamp(amount, 0, 1)
 		for _, pair in crossLines do
 			(pair[1] :: Frame).BackgroundTransparency = 0.1 + fade * 0.9
 			;(pair[2] :: UIStroke).Transparency = 0.55 + fade * 0.45
+		end
+		local holoAlpha = if optic == "holo" then math.clamp((fade - 0.55) / 0.35, 0, 1) else 0
+		holo.Visible = holoAlpha > 0.01
+		if holo.Visible then
+			holoDot.BackgroundTransparency = 1 - holoAlpha
+			holoDotEdge.Transparency = 0.55 + (1 - holoAlpha) * 0.45
+			holoStroke.Transparency = 1 - holoAlpha * 0.6
+			for _, tick in holoTicks do
+				tick.BackgroundTransparency = 1 - holoAlpha * 0.7
+			end
+		end
+		local scopeAlpha = if optic == "scope" then math.clamp((fade - 0.62) / 0.18, 0, 1) else 0
+		scope.Visible = scopeAlpha > 0.01
+		if scope.Visible then
+			local inv = 1 - scopeAlpha
+			circleMask.Transparency = inv
+			bezelStroke.Transparency = 0.2 + inv * 0.8
+			for _, pair in scopeParts do
+				local base = pair[2] :: number
+				;(pair[1] :: Frame).BackgroundTransparency = base + inv * (1 - base)
+			end
 		end
 	end
 

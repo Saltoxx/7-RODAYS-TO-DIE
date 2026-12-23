@@ -14,14 +14,14 @@ Act.Name = "Act"
 Act.Parent = ReplicatedStorage
 
 local REACH = 12 -- how far away a thing may be used from; a little more than the client allows
-local WALK, SPRINT = 13, 20
+local WALK, SPRINT, AIM_WALK = 13, 20, 9.5
 local LIGHT = 36 -- bag places that can be filled before the load slows you down
 local QUEUE = 4
 
 type Job = { recipe: number, left: number, ends: number }
 type Data = {
 	belt: Items.Store, bag: Items.Store, held: number, queue: { Job }, open: Instance?,
-	playing: boolean, sprint: boolean, tired: number, ready: number, swing: Items.Stack?, reloading: number, tokens: number, dirty: boolean,
+	playing: boolean, sprint: boolean, aim: boolean, tired: number, ready: number, swing: Items.Stack?, reloading: number, tokens: number, dirty: boolean,
 }
 local all: { [Player]: Data } = {}
 
@@ -70,7 +70,7 @@ local function equip(player: Player)
 	if old and stack and old:GetAttribute("Item") == stack.id then
 		return
 	end
-	data.reloading, data.swing = 0, nil
+	data.reloading, data.swing, data.aim = 0, nil, false
 	if old then
 		old:Destroy()
 	end
@@ -311,6 +311,16 @@ end
 
 function DO.sprint(_, data, on)
 	data.sprint = on == true
+	if data.sprint then
+		data.aim = false
+	end
+end
+
+function DO.aim(_, data, on)
+	data.aim = on == true
+	if data.aim then
+		data.sprint = false
+	end
 end
 
 function DO.take(player, _, thing)
@@ -600,7 +610,7 @@ local function join(player: Player)
 	all[player] = {
 		belt = { Items.new("woodclub", 1), Items.new("torch", 1), Items.new("bandage", 2), Items.new("can", 1), Items.new("water", 2) },
 		bag = { Items.new("cloth", 4) }, held = 1, queue = {}, open = nil,
-		playing = false, sprint = false, tired = 0, ready = 0, swing = nil, reloading = 0, tokens = 40, dirty = false,
+		playing = false, sprint = false, aim = false, tired = 0, ready = 0, swing = nil, reloading = 0, tokens = 40, dirty = false,
 	}
 	local function spawned(character: Model)
 		local data = all[player]
@@ -614,7 +624,7 @@ local function join(player: Player)
 		sync(player)
 		humanoid.Died:Once(function()
 			local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
-			data.open, data.swing, data.reloading = nil, nil, 0
+			data.open, data.swing, data.reloading, data.aim = nil, nil, 0, false
 			if root and next(data.bag) then -- the belt stays with you, the bag stays where you fell
 				World.bag(data.bag, World.ground(root.Position, { character }))
 				data.bag = {}
@@ -690,7 +700,8 @@ while true do
 		for _ in data.bag do
 			used += 1
 		end
-		humanoid.WalkSpeed = (if running then SPRINT else WALK) * (if used > LIGHT then 0.7 else 1)
+		local baseSpeed = if running then SPRINT elseif data.aim then AIM_WALK else WALK
+		humanoid.WalkSpeed = baseSpeed * (if used > LIGHT then 0.7 else 1)
 		feed(player, "Food", -FOOD * dt)
 		feed(player, "Water", -WATER * dt)
 		if player:GetAttribute("Food") == 0 or player:GetAttribute("Water") == 0 then
