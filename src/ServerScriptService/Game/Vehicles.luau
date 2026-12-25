@@ -450,6 +450,16 @@ function Vehicles.getEntry(inst: Instance?): Entry?
 	return nil
 end
 
+-- A vehicle on the move close by carries or shoves whoever is beside it.
+function Vehicles.movingNear(at: Vector3): boolean
+	for _, e in active do
+		if (e.chassis.Position - at).Magnitude < 16 and e.chassis.AssemblyLinearVelocity.Magnitude > 3 then
+			return true
+		end
+	end
+	return false
+end
+
 function Vehicles.findDrivenBy(player: Player): Entry?
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not hum or not hum.SeatPart then

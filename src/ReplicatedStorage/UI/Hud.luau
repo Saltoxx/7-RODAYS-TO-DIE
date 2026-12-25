@@ -94,6 +94,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	local clock = text(root, "", big, { Position = UDim2.fromOffset(middle - 200, 35), Size = UDim2.fromOffset(400, 24), TextXAlignment = CENTER }, true)
 	local alarm = text(root, "HORDE NIGHT", if compact then 20 else 26, { Position = UDim2.fromOffset(middle - 200, if compact then 54 else 60), Size = UDim2.fromOffset(400, 28), TextXAlignment = CENTER, TextColor3 = rgb(232, 52, 40) }, true)
 	local countdown = text(root, "", small, { Position = UDim2.fromOffset(middle - 200, if compact then 55 else 60), Size = UDim2.fromOffset(400, 20), TextXAlignment = CENTER }, true)
+	local saveNote = text(root, "SAVING IS DOWN. IT KEEPS TRYING, SO STAY IN THE GAME IF YOU CAN", small, { Position = UDim2.fromOffset(middle - 260, if compact then 100 else 112), Size = UDim2.fromOffset(520, 20), TextXAlignment = CENTER, TextColor3 = Kit.AMBER, Visible = false }, true)
 
 	-- Place and goal --------------------------------------------------------
 	local rightEdge = math.min(view.topRight, w) - edge
@@ -464,6 +465,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		local waveTotal = math.max(1, state.hordeWaves or 5)
 		local hordeLeft = state.hordeLeft or 0
 		countdown.Text = if horde then `WAVE {waveNum}/{waveTotal}    {hordeLeft} LEFT` else tint(`HORDE IN {timeLeft(state.hoursToHorde)}`, rgb(206, 200, 186))
+		saveNote.Visible = state.saveTrouble == true
 		hordePin.Visible = horde
 		alarm.Visible = horde and not state.menuOpen
 		countdown.Position = UDim2.fromOffset(middle - 200, (if compact then 55 else 60) + (if horde then (if compact then 24 else 29) else 0))

@@ -85,6 +85,43 @@ function World.distance(thing: Instance, from: Vector3): number
 	return (p - p:Min(size / 2):Max(-size / 2)).Magnitude
 end
 
+-- Whether a body can see any side of a thing. Half a step to either side counts, for reaching round a corner.
+function World.sees(character: Model, thing: Instance): boolean
+	local head = character:FindFirstChild("Head") :: BasePart?
+	if not head then
+		return false
+	end
+	local params = RaycastParams.new()
+	params.RespectCanCollide = true
+	local ignore: { Instance } = { character, thing }
+	for _, body in workspace:GetPartBoundsInRadius(head.Position, 14) do -- nobody blocks a cupboard by standing at it
+		local model = body:FindFirstAncestorOfClass("Model")
+		if model and model:FindFirstChildOfClass("Humanoid") then
+			table.insert(ignore, model)
+		end
+	end
+	params.FilterDescendantsInstances = ignore
+	local box, size = (thing :: Model):GetBoundingBox()
+	local side = (box.Position - head.Position):Cross(Vector3.yAxis)
+	side = if side.Magnitude > 0.1 then side.Unit * 1.5 else Vector3.xAxis * 1.5
+	for _, step in { Vector3.zero, side, -side } do
+		if step ~= Vector3.zero and workspace:Raycast(head.Position, step, params) then
+			continue
+		end
+		local eye = head.Position + step
+		for x = -1, 1 do
+			for y = -1, 1 do
+				for z = -1, 1 do
+					if not workspace:Raycast(eye, box:PointToWorldSpace(size * Vector3.new(x, y, z) * 0.47) - eye, params) then
+						return true
+					end
+				end
+			end
+		end
+	end
+	return false
+end
+
 -- Lays an item down with its underside on `at`. Long things lie on their side.
 function World.drop(stack: Items.Stack, at: Vector3, parent: Instance?): Model
 	local model = World.prop(stack.id)

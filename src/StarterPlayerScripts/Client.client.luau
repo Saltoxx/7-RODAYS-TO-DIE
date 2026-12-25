@@ -1223,6 +1223,16 @@ for what, name in { look = "Look", settings = "Settings" } do
 	player:GetAttributeChangedSignal(name):Connect(read)
 	read()
 end
+player:GetAttributeChangedSignal("SaveTrouble"):Connect(function()
+	local before = state.saveTrouble
+	state.saveTrouble = player:GetAttribute("SaveTrouble") == true
+	if before and not state.saveTrouble then
+		say("Saving works again. Your progress is safe", "green")
+	end
+	if hud then
+		hud.refresh()
+	end
+end)
 for _, attr in { "SaveState", "SavedDay", "SavedHours", "SavedRules" } do
 	player:GetAttributeChangedSignal(attr):Connect(readSaveAttrs)
 end

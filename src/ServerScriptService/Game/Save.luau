@@ -12,10 +12,10 @@ local SCHEMA = 1
 local LEASE = 120 -- seconds a crashed server keeps its keys
 Save.EVERY = 40 -- seconds between saves; three chances before the lease runs out
 Save.mocked = false
+Save.closing = false -- the server is shutting down
 
 type Record = { schema: number, token: string?, ends: number?, data: any }
 local tokens: { [string]: string } = {} -- keys this server owns
-local writing = 0
 local store: any = nil
 
 -- Stands in for the real store in Studio when API access is off. Text in ServerStorage, so a test can read it or put it there.
@@ -26,11 +26,19 @@ local function mock(): any
 	return {
 		UpdateAsync = function(_, key: string, change: (any) -> any)
 			local at = folder:FindFirstChild(key) :: StringValue?
+			local failing = ServerStorage:GetAttribute("TestFail") -- "User", "World" or "." for both, in a test
+			local fails = failing ~= nil and key:find(failing) ~= nil
+			if fails and not ServerStorage:GetAttribute("TestFailLate") then
+				error("test outage")
+			end
 			local new = change(if at then HttpService:JSONDecode(at.Value) else nil)
 			if new ~= nil then
 				local value = at or Instance.new("StringValue")
 				value.Name, value.Value = key, HttpService:JSONEncode(new)
 				value.Parent = folder
+			end
+			if fails then -- written, but the answer got lost
+				error("test outage after writing")
 			end
 			return new
 		end,
@@ -44,6 +52,7 @@ local function open(): any
 	if RunService:IsStudio() then -- never the live saves
 		local ok, real = pcall(function()
 			-- A test sets this attribute before Play and clears it after, so it cannot touch the world the owner plays in Studio
+			assert(ServerStorage:GetAttribute("TestSaves") ~= "mock", "test store")
 			local s = DataStoreService:GetDataStore(if ServerStorage:GetAttribute("TestSaves") then "TestSaves" else "StudioSaves")
 			s:GetAsync("probe")
 			return s
@@ -117,10 +126,6 @@ function Save.write(key: string, data: any, release: boolean?): boolean
 	if not token then
 		return false
 	end
-	if release then
-		tokens[key] = nil
-	end
-	writing += 1
 	local kept = false
 	local reached = update(key, 4, function(old)
 		kept = old ~= nil and old.token == token
@@ -134,7 +139,9 @@ function Save.write(key: string, data: any, release: boolean?): boolean
 			data = if data == nil then old.data else data,
 		}
 	end)
-	writing -= 1
+	if release and reached and kept and tokens[key] == token then
+		tokens[key] = nil
+	end
 	if reached and not kept and tokens[key] == token then
 		tokens[key] = nil -- another server has it now
 		warn(`Save: lost {key} to another server`)
@@ -144,10 +151,6 @@ end
 
 function Save.owns(key: string): boolean
 	return tokens[key] ~= nil
-end
-
-function Save.busy(): boolean
-	return writing > 0
 end
 
 return Save
