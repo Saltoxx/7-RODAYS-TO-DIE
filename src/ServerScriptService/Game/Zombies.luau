@@ -1013,6 +1013,10 @@ local function hasClearPath(from: Vector3, to: Vector3, ignoreModel: Model, targ
 	if targetChar then
 		table.insert(ignore, targetChar)
 	end
+	local cars = workspace:FindFirstChild("Vehicles")
+	if cars and dist < 12 then
+		table.insert(ignore, cars) -- they reach in and drag at whoever sits there
+	end
 	params.FilterDescendantsInstances = ignore
 	local hit = workspace:Raycast(from + Vector3.new(0, 1.5, 0), diff, params)
 	return hit == nil
@@ -1374,7 +1378,8 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 			end
 		end
 
-		if bestDist <= agent.spec.attackRange and now >= agent.nextAttack then
+		local inReach = bestDist <= agent.spec.attackRange
+		if inReach and now >= agent.nextAttack and hasClearPath(pos, bestRoot.Position, agent.model, agent.target.Character) then
 			agent.state = "attack"
 			agent.attackTarget = agent.target
 			agent.attackBlock = nil
@@ -1409,7 +1414,7 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 				end
 			end
 			-- Also attack nearby supports/walls if player is perched high above us or we are stuck against a base
-			if not blockTarget and (bestRoot.Position.Y > pos.Y + 4.5 or agent.stuckTime > 0.7) then
+			if not blockTarget and (inReach or bestRoot.Position.Y > pos.Y + 4.5 or agent.stuckTime > 0.7) then
 				local nearBlk = Base.nearestTo(pos, 6.0)
 				if nearBlk then
 					blockTarget = nearBlk
