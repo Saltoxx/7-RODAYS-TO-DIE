@@ -89,13 +89,14 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	local shade = new("Frame", { Position = UDim2.fromOffset(-300, -100), Size = UDim2.new(0, 300 + W * 2.3, 1, 200), BackgroundColor3 = rgb(6, 5, 4) }, root)
 	new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(0.45, 0.35), NumberSequenceKeypoint.new(1, 1) }) }, shade)
 
-	for line, words in { "7 RODAYS", "TO DIE" } do
-		local y = top + (line - 1) * TITLE * 0.72 - TITLE * 0.32
+	for line, words in { "7 DAYS", "TO SURVIVE" } do
+		local scale = TITLE / 100 * (if line == 2 then 0.83 else 1) -- the longer line is set smaller, to end where the scratches do
+		local y = top + (line - 1) * TITLE * 0.76 - TITLE * 0.32
 		local label = text(root, words, 100, { Position = UDim2.fromOffset(X - 2, y), Size = UDim2.fromOffset(600, 115) }, true)
-		new("UIScale", { Scale = TITLE / 100 }, label) -- Roblox draws no text above size 100
+		new("UIScale", { Scale = scale }, label) -- Roblox draws no text above size 100
 		weather(label, rgb(226, 219, 203))
 	end
-	tally(root, X + TITLE * 1.84, top + TITLE * 0.72, TITLE * 0.55)
+	tally(root, X + TITLE * 1.87, top, TITLE * 0.55)
 
 	function lobby.refresh()
 		local day = if state.running then state.day else state.savedDay
