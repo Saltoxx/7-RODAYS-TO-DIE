@@ -63,7 +63,7 @@ Progression.PERKS = {
 		name = "Adv. Engineering",
 		attr = "INT",
 		maxRank = 5,
-		desc = "+15% crafting speed, +10% XP, and bonus magazine drops.",
+		desc = "+15% crafting speed, +10% XP, and +4% chance of an extra magazine in each box, per rank.",
 	},
 } :: { [string]: PerkDef }
 
@@ -75,9 +75,12 @@ Progression.MAGS = {
 		name = "Forge Ahead",
 		color = rgb(224, 134, 62),
 		milestones = {
-			{ rank = 1, label = "Forge & Forged Iron" },
+			{ rank = 1, label = "Forge" },
+			{ rank = 2, label = "Scavenger Armor" },
 			{ rank = 3, label = "Workbench" },
-			{ rank = 5, label = "Forged Steel & Steel Door" },
+			{ rank = 4, label = "Miner Armor" },
+			{ rank = 5, label = "Forged Steel" },
+			{ rank = 6, label = "Commando Armor" },
 		},
 	},
 	guns = {
@@ -86,8 +89,10 @@ Progression.MAGS = {
 		name = "Gunsmith Weekly",
 		color = rgb(214, 78, 66),
 		milestones = {
-			{ rank = 2, label = "Ammo & Crossbow" },
+			{ rank = 2, label = "Ammo, Crossbow & Pipe Bomb" },
+			{ rank = 3, label = "Silencer & Extended Mag" },
 			{ rank = 4, label = "Old Pistol" },
+			{ rank = 5, label = "Frag Grenade & Rad Remover" },
 			{ rank = 6, label = "Shotgun & Hunting Rifle" },
 			{ rank = 8, label = "Assault Rifle" },
 		},
@@ -110,9 +115,9 @@ Progression.MAGS = {
 		name = "Home Cooking",
 		color = rgb(138, 198, 86),
 		milestones = {
-			{ rank = 1, label = "Boiled Water & Coffee" },
-			{ rank = 2, label = "Goldenrod Tea & Yucca Juice" },
-			{ rank = 4, label = "Hearty Meat Stew" },
+			{ rank = 1, label = "Black Coffee" },
+			{ rank = 2, label = "Yucca Juice" },
+			{ rank = 4, label = "Meat Stew" },
 		},
 	},
 	medical = {
@@ -121,9 +126,9 @@ Progression.MAGS = {
 		name = "Medical Journal",
 		color = rgb(232, 108, 146),
 		milestones = {
-			{ rank = 1, label = "Splint & First Aid Bandage" },
 			{ rank = 2, label = "Herbal Antibiotics" },
-			{ rank = 4, label = "Antibiotics & First Aid Kit" },
+			{ rank = 3, label = "First Aid Kit" },
+			{ rank = 4, label = "Antibiotics" },
 		},
 	},
 	traps = {
@@ -134,7 +139,7 @@ Progression.MAGS = {
 		milestones = {
 			{ rank = 2, label = "Generator & Wire Tool" },
 			{ rank = 3, label = "Electric Fence Post" },
-			{ rank = 5, label = "Blade Trap" },
+			{ rank = 5, label = "Blade & Dart Traps" },
 			{ rank = 7, label = "Auto Turret" },
 		},
 	},

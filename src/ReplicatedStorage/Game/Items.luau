@@ -272,11 +272,15 @@ Items.RECIPES = {
 	{ id = "mod_radremover", makes = 1, seconds = 12, kind = "Weapons", needs = { { "forgedsteel", 10 }, { "battery", 1 }, { "tape", 4 } }, station = "workbench", magReq = { "guns", 5 } },
 } :: { Recipe }
 
--- shortcut: made-up progress for the horde page, replace when hordes exist. Text, done, how far.
+-- The horde page's checklist: what it says, how many are enough, and which carried items or base counts add up to it.
 Items.READY = {
-	{ "Walls standing", true, "24/24" }, { "Spikes placed", false, "18/30" }, { "Rounds stocked", false, "43/150" },
-	{ "Bandages packed", true, "5/4" }, { "Generator fuelled", false, "0/2" }, { "Back exit clear", true, "" },
-} :: { { any } }
+	{ words = "Base pieces built", want = 24, stat = "baseBlocks" },
+	{ words = "Spikes placed", want = 12, stat = "baseSpikes" },
+	{ words = "Ammo carried", want = 100, ids = { "bullets", "rounds", "shells", "arrows", "bolts" } },
+	{ words = "Bandages carried", want = 4, ids = { "bandage", "firstaid" } },
+	{ words = "Food and water carried", want = 6, ids = { "can", "stew", "water", "yucca", "coffee", "honey" } },
+	{ words = "Fire bombs and grenades", want = 3, ids = { "molotov", "pipebomb", "grenade" } },
+} :: { { words: string, want: number, stat: string?, ids: { string }? } }
 
 -- WORLD: a model's name decides what can be done with it. --------------------------------------------------------------------------------
 local THINGS: { [string]: Thing } = {}

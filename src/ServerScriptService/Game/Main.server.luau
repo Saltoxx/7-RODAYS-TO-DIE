@@ -896,9 +896,13 @@ function DO.open(player, data, thing)
 	if not near(player, thing) then
 		return
 	end
-	local fresh = not thing:GetAttribute("Searched")
+	local yours = thing:GetAttribute("Dropped") or thing:GetAttribute("BaseBlock") or thing:GetAttribute("Vehicle")
+	local fresh = not yours and not thing:GetAttribute("Searched")
 	local stage = playerLootStage(player, data)
 	if World.inside(thing, stage) then
+		if fresh then
+			World.bonusMag(thing, (data.prog.perks.engineer or 0) * 0.04)
+		end
 		data.open = thing
 		show(thing, stage)
 		if fresh then

@@ -536,27 +536,38 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 	local above = if compact then 0 else 124
 	local hordeH = if compact then TALL else math.min(TALL, HEAD + 2 + above + #Data.READY * READY)
 	local horde = bigger(Kit.panel(screen, X, TOP, LEFT, hordeH, "Before the horde", "skull", HEAD))
-	local done = 0
-	for _, item in Data.READY do
-		done += if item[2] then 1 else 0
-	end
-	text(horde.head, `{done} of {#Data.READY}`, 18, { Body = true, Position = UDim2.new(1, -90, 0, 0), Size = UDim2.new(0, 80, 1, 0), TextXAlignment = RIGHT, TextColor3 = if done == #Data.READY then Kit.GREEN else Kit.AMBER })
+	local readyCount = text(horde.head, "", 18, { Body = true, Position = UDim2.new(1, -90, 0, 0), Size = UDim2.new(0, 80, 1, 0), TextXAlignment = RIGHT })
+	local readyRows = {}
 	local checks = scroller(horde.body, 0, above, LEFT, hordeH - HEAD - 2 - above, #Data.READY * READY)
 	for i, item in Data.READY do
 		local row = new("Frame", { Position = UDim2.fromOffset(0, (i - 1) * READY), Size = UDim2.fromOffset(LEFT, READY), BackgroundTransparency = 0.65 }, checks)
 		Kit.edge(row)
 		local box = new("Frame", { Position = UDim2.fromOffset(12, (READY - 20) / 2), Size = UDim2.fromOffset(20, 20), BackgroundTransparency = 0.3 }, row)
 		Kit.edge(box, DIM, 2)
-		if item[2] then
-			Kit.glyph(box, "check", -1, -4, 25, Kit.GREEN)
+		local track = new("Frame", { Position = UDim2.new(0, 44, 1, -10), Size = UDim2.new(1, -56, 0, 6) }, row)
+		readyRows[i] = {
+			check = Kit.glyph(box, "check", -1, -4, 25, Kit.GREEN),
+			words = text(row, item.words, 20, { Position = UDim2.fromOffset(44, -3), Size = UDim2.new(1, -140, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd }),
+			count = text(row, "", 20, { Position = UDim2.new(1, -102, 0, -3), Size = UDim2.new(0, 90, 1, 0), TextXAlignment = RIGHT }),
+			track = track,
+			fill = new("Frame", { BackgroundColor3 = rgb(176, 118, 40) }, track),
+		}
+	end
+	local function showReady()
+		local done = 0
+		for i, item in Data.READY do
+			local have = if item.stat then (state :: any)[item.stat] or 0 else 0
+			for _, id in item.ids or {} do
+				have += Data.count(state.bag, id) + Data.count(state.belt, id)
+			end
+			local ok, row = have >= item.want, readyRows[i]
+			done += if ok then 1 else 0
+			row.check.Visible, row.track.Visible = ok, not ok
+			row.words.TextColor3 = if ok then DIM else Kit.WHITE
+			row.count.Text, row.count.TextColor3 = `{have}/{item.want}`, if ok then DIM else Kit.AMBER
+			row.fill.Size = UDim2.fromScale(math.min(1, have / item.want), 1)
 		end
-		text(row, item[1], 20, { Position = UDim2.fromOffset(44, -3), Size = UDim2.new(1, -120, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, TextColor3 = if item[2] then DIM else Kit.WHITE })
-		text(row, item[3], 20, { Position = UDim2.new(1, -82, 0, -3), Size = UDim2.new(0, 70, 1, 0), TextXAlignment = RIGHT, TextColor3 = if item[2] then DIM else Kit.AMBER })
-		local have, want = string.match(item[3], "(%d+)/(%d+)")
-		if have and want and not item[2] then
-			local track = new("Frame", { Position = UDim2.new(0, 44, 1, -10), Size = UDim2.new(1, -56, 0, 6) }, row)
-			new("Frame", { Size = UDim2.fromScale(math.clamp(tonumber(have) :: number / math.max(1, tonumber(want) :: number), 0, 1), 1), BackgroundColor3 = rgb(176, 118, 40) }, track)
-		end
+		readyCount.Text, readyCount.TextColor3 = `{done} of {#Data.READY}`, if done == #Data.READY then Kit.GREEN else Kit.AMBER
 	end
 	local clock: any = nil
 	if compact then
@@ -833,6 +844,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		tone(takeKey, if any then KEY_GO else KEY)
 		loot.title.Text = state.lootName or "Nothing open"
 		showClock()
+		showReady()
 		showSkills()
 		showGear()
 		showList()

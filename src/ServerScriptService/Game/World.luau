@@ -189,6 +189,14 @@ function World.mark(thing: Instance)
 	end
 end
 
+-- Adv. Engineering: a chance of one more magazine in a box nobody has searched.
+function World.bonusMag(thing: Instance, chance: number)
+	local store = contents[thing]
+	if store and r:NextNumber() < chance then
+		Items.add(store, Items.new(Loot.randomMag(r), 1), Items.LOOT)
+	end
+end
+
 function World.emptied(thing: Instance)
 	World.mark(thing)
 	if thing:GetAttribute("Dropped") and contents[thing] and next(contents[thing]) == nil then
