@@ -10,6 +10,11 @@ not been given permission. Studio does not say which of the IDs below are restri
 
 Checked in the place on 25 December 2026. Nothing was changed.
 
+**Update, 25 December, 16:40 UTC.** Sharing the images did not stop the messages. Studio joins each model's images into one *texture pack*,
+which is an asset of its own with its own owner. 178 packs belong to moneyman43143, and none of them was on the list that was shared:
+see [texture-pack-ids.txt](texture-pack-ids.txt). Studio also keeps trying to make new packs and is refused (`DependenciesPermissionDenied`),
+which looks like the signed-in account lacking permission to use the images. Permission given to the game does not seem to cover that.
+
 ## Before you start
 
 - **Permission given to a game is permanent.** Roblox says it cannot be taken back.
