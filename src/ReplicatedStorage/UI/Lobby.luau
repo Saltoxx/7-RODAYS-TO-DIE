@@ -82,7 +82,7 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	local pages: { [string]: Frame } = {}
 	local keys: { [string]: TextButton } = {}
 	local first: { [string]: TextButton } = {}
-	local under: TextLabel, start: TextLabel
+	local go: TextLabel, under: TextLabel, start: TextLabel
 	local sure = false -- START was pressed once over a world that would be lost
 
 	-- darkens the side the menu sits on, past the edge of the safe area
@@ -105,6 +105,7 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 		under.Text = if not day then (if looking then (if compact then "Loading" else "Looking for your world...") elseif compact then "New" else "Start your first world")
 			elseif compact then `Day {day}`
 			else `Day {day}. Horde in {hours} hours`
+		go.Text = if day or looking then "CONTINUE" else "PLAY"
 		start.Text = if state.running then "JOIN" elseif sure and compact then "ERASE?" elseif sure then `ERASE DAY {state.savedDay}?` else "START"
 		local note = state.lobbyNote or ""
 		lobby.note.Text = if note == "" and not state.running then state.savedRules or "" else note
@@ -142,8 +143,9 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 		local size = if compact then 20 else 24
 		Kit.glyph(button, glyph, if compact then 11 else 15, (h - size) / 2, size, nil, button.BackgroundColor3)
 		local inset = if compact then 42 else 54
-		text(button, words, if compact then 20 else 24, { Position = UDim2.fromOffset(inset, if main and not compact then 5 else 0), Size = UDim2.new(1, -inset, 0, if main and not compact then 32 else h - 1) }, main)
+		local label = text(button, words, if compact then 20 else 24, { Position = UDim2.fromOffset(inset, if main and not compact then 5 else 0), Size = UDim2.new(1, -inset, 0, if main and not compact then 32 else h - 1) }, main)
 		if main then
+			go = label
 			if compact then
 				under = text(button, "", 15, { Body = true, Size = UDim2.new(1, -10, 1, 0), TextXAlignment = RIGHT }, true)
 			else

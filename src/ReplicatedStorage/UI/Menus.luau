@@ -415,7 +415,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		gearScroll:ClearAllChildren()
 		local armor = state.armor or {}
 		local gy = 8
-		text(gearScroll, "EQUIPPED ARMOR (CLICK TO UNEQUIP)", 14, { Position = UDim2.fromOffset(10, gy), Size = UDim2.fromOffset(LEFT - 20, 20), TextColor3 = Kit.AMBER })
+		text(gearScroll, if view.touch then "ARMOR YOU WEAR (TAP TO TAKE OFF)" else "ARMOR YOU WEAR (CLICK TO TAKE OFF)", 14, { Position = UDim2.fromOffset(10, gy), Size = UDim2.fromOffset(LEFT - 20, 20), TextColor3 = Kit.AMBER })
 		gy += 24
 		local drTotal = 0
 		local setCounts: { [string]: number } = {}
@@ -441,7 +441,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 				ItemModels.show(ItemModels.new(row, UDim2.fromOffset(26, 24), UDim2.fromOffset(38, 38)), st.id)
 				local g = math.clamp(math.floor(st.grade or 1), 1, 6)
 				text(row, `{slotLabels[slotName]}: {item.name} [Q{g}]`, 16, { Position = UDim2.fromOffset(50, 4), Size = UDim2.new(1, -60, 0, 20), TextColor3 = Progression.QUALITY_COLORS[g], TextTruncate = Enum.TextTruncate.AtEnd })
-				text(row, `+{math.round((item.armorDR or 0) * (1 + (g - 1) * 0.06) * 100)}% Damage Reduction · Click to Unequip`, 12, { Body = true, Position = UDim2.fromOffset(50, 26), Size = UDim2.new(1, -60, 0, 16), TextColor3 = DIM })
+				text(row, `+{math.round((item.armorDR or 0) * (1 + (g - 1) * 0.06) * 100)}% Damage Reduction`, 12, { Body = true, Position = UDim2.fromOffset(50, 26), Size = UDim2.new(1, -60, 0, 16), TextColor3 = DIM })
 			else
 				text(row, `{slotLabels[slotName]}: Empty`, 16, { Position = UDim2.fromOffset(14, 13), Size = UDim2.new(1, -24, 0, 22), TextColor3 = DIM })
 			end
@@ -483,7 +483,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 				end)
 				tone(b, rgb(42, 48, 44))
 				Kit.edge(b, Kit.GREEN, 1)
-				text(b, `{if mItem then mItem.name else modId}   [CLICK TO REMOVE]`, 14, { Body = true, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 1, 0), TextColor3 = Kit.WHITE })
+				text(b, `{if mItem then mItem.name else modId}   {if view.touch then "[TAP TO REMOVE]" else "[CLICK TO REMOVE]"}`, 14, { Body = true, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 1, 0), TextColor3 = Kit.WHITE })
 				gy += 42
 			end
 			if #mods == 0 then
