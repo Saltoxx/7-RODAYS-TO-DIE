@@ -633,7 +633,7 @@ function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, targ
 		id = "farmer" -- the first horde has no Breachers and half the Patrolmen, whose spit reaches over any wall
 	end
 	local spec = ZData.ALL[id]
-	local variant = if opts and opts.variant then opts.variant else rollVariant(at, isHorde)
+	local variant = if opts and opts.variant then opts.variant elseif isHorde and hordesBefore() < 1 then "normal" else rollVariant(at, isHorde) -- no Rabid or Toxic in the first horde
 	local hpMult = if variant == "radiated" then 2.15 elseif variant == "feral" then 1.55 else 1.0
 	local dmgMult = if variant == "radiated" then 1.35 elseif variant == "feral" then 1.25 else 1.0
 	local maxHp = math.round(spec.health * hpMult * tough[1])
