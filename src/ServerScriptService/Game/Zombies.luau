@@ -14,6 +14,12 @@ local ServerStorage = game:GetService("ServerStorage")
 pcall(function()
 	PhysicsService:RegisterCollisionGroup("Zombies")
 	PhysicsService:CollisionGroupSetCollidable("Zombies", "Zombies", false)
+	-- one that came down on a player's head, until it has slipped past them
+	PhysicsService:RegisterCollisionGroup("Players")
+	PhysicsService:RegisterCollisionGroup("Slipping")
+	PhysicsService:CollisionGroupSetCollidable("Slipping", "Zombies", false)
+	PhysicsService:CollisionGroupSetCollidable("Slipping", "Slipping", false)
+	PhysicsService:CollisionGroupSetCollidable("Slipping", "Players", false)
 end)
 
 local GameFolder = ReplicatedStorage:WaitForChild("Game")
@@ -104,6 +110,7 @@ type Agent = {
 	attackTarget: Player?,
 	attackBlock: Model?,
 	attackCell: Vector3?, -- ground it is clawing at
+	slip: Vector3?, -- which way it slides off the player it stands on
 	staggerUntil: number,
 	nextPath: number,
 	computingPath: boolean,
@@ -1043,6 +1050,32 @@ local function hasClearPath(from: Vector3, to: Vector3, ignoreModel: Model, targ
 	return hit == nil
 end
 
+-- One right above or below a player passes through them instead of standing on their head or lifting them up.
+-- From above it comes down beside them, on the side with the most room.
+local function slipOff(agent: Agent, target: BasePart, gap: Vector3)
+	local flat, tall = (gap * Vector3.new(1, 0, 1)).Magnitude, math.abs(gap.Y)
+	if flat > 3 then
+		agent.slip = nil
+		agent.root.CollisionGroup = "Zombies"
+	elseif flat < 2.6 and tall > 2.5 and tall < 8 and hasClearPath(agent.root.Position, target.Position, agent.model, target.Parent :: Model) then -- not on the roof above them
+		agent.root.CollisionGroup = "Slipping"
+		if gap.Y > 0 or agent.slip then
+			return
+		end
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = { folder, target.Parent :: Instance }
+		local best = -1
+		for turn = 0, 7 do
+			local way = Vector3.new(math.cos(turn * math.pi / 4), 0, math.sin(turn * math.pi / 4))
+			local hit = workspace:Raycast(target.Position, way * 8, params)
+			local room = (if hit then hit.Distance else 8) + r:NextNumber() -- not all to the same side
+			if room > best then
+				best, agent.slip = room, way
+			end
+		end
+	end
+end
+
 -- Over one block, never two: against a taller wall their feet catch the lip between blocks and they would hop all the way up.
 local function hop(agent: Agent)
 	local params = RaycastParams.new()
@@ -1437,6 +1470,10 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 		end
 
 		local gap = bestRoot.Position - pos
+		slipOff(agent, bestRoot, gap)
+		local flatGap = gap * Vector3.new(1, 0, 1)
+		local close = flatGap.Magnitude < 3 and math.abs(gap.Y) < 4 -- near enough: walking on would shove them along
+		local stand = if agent.slip then bestRoot.Position + agent.slip * 3.5 elseif close then pos else bestRoot.Position
 		local inReach = bestDist <= agent.spec.attackRange or math.abs(gap.Y) < 6 and (gap * Vector3.new(1, 0, 1)).Magnitude < 2 -- on their head in a shaft
 		if inReach and now >= agent.nextAttack and hasClearPath(pos, bestRoot.Position, agent.model, agent.target.Character) then
 			agent.state = "attack"
@@ -1451,7 +1488,11 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 			if (lookAt - pos).Magnitude > 0.1 then
 				agent.root.CFrame = CFrame.lookAt(pos, lookAt)
 			end
-			agent.humanoid:MoveTo(bestRoot.Position)
+			agent.humanoid:MoveTo(stand)
+			return
+		end
+		if agent.slip then
+			agent.humanoid:MoveTo(stand)
 			return
 		end
 
@@ -1532,7 +1573,12 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 				end
 			end
 		end
-		local aimDest = bestRoot.Position + if sep.Magnitude > 0.1 then sep.Unit * math.min(sep.Magnitude, 3.2) else Vector3.zero
+		if gap.Y < -6 and flatGap.Magnitude < 5 then
+			sep = Vector3.zero -- in a shaft it would press them against the walls and they would hang there
+		elseif close and sep:Dot(flatGap) > 0 then
+			sep -= flatGap * sep:Dot(flatGap) / flatGap:Dot(flatGap)
+		end
+		local aimDest = stand + if sep.Magnitude > 0.1 then sep.Unit * math.min(sep.Magnitude, 3.2) else Vector3.zero
 
 		-- Direct steering when LOS is clear; otherwise PathfindingService
 		if hasClearPath(pos, bestRoot.Position, agent.model, agent.target.Character) then
