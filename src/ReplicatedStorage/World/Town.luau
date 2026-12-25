@@ -840,8 +840,8 @@ local function streetsGrid3x3(region: string, heavyFortify: boolean)
 		put("SandbagWall", 16.2, -16.2, WALK, -42)
 		put("Floodlight", 19.6, 13.4, WALK, -135)
 		put("Floodlight", -19.6, -13.4, WALK, 45)
-		put("WeaponCrate", -18.9, -18.9, WALK, 42)
-		put("AmmoBox", 18.9, 18.9, WALK, -35)
+		put("WeaponCrate", -13.9, -18.8, WALK, 42)
+		put("AmmoBox", 13.9, 18.8, WALK, -35)
 		put("SpikeTrap", 8, -14.2, 0, 0)
 		put("SpikeTrap", -8, 14.2, 0, 180)
 		put("RoadBarrier", 19, -5.6, 0, 88)
@@ -1381,27 +1381,27 @@ local YARD = 36 -- half the outer width; TerrainGen keeps 54 studs level, which 
 local OUTPOSTS: { [string]: Outpost } = {
 	rekt = {
 		wall = "Palisade", panel = "PlankPanel", stories = 1, slot = "dirt",
-		left = { { "ToolChest", 3.8, 3, -90 }, { "StorageCrate", -3.4, 3, 88 }, { "Pallet", 0, -3, 12 }, { "PlankBundle", 0, -3, 14, 1.02 } },
-		right = { { "ShelfGondola", -3.6, 2, 90 }, { "ShelfGondola", 3.6, 2, -90 }, { "WaterJar", -0.6, -3, 0 }, { "WaterJar", 0.2, -3.4, 40 } },
+		left = { { "ToolChest", 3.8, 3, 90 }, { "StorageCrate", -3.4, 3, 88 }, { "Pallet", 0, -3, 12 }, { "PlankBundle", 0, -3, 14, 0.72 } },
+		right = { { "ShelfGondola", 4, 5, -90 }, { "ShelfGondola", 4, 0.6, -90 }, { "WaterJar", -0.6, -3, 0 }, { "WaterJar", 0.2, -3.4, 40 } },
 		yard = {
 			{ "Pallet", 24, 6, 4 }, { "PlankBundle", 24, 6, 8, 0.72 }, { "Pallet", 24, 11, -6 }, { "PlankBundle", 24, 11, -3, 0.72 }, { "FallenLog", 30.5, -8, 90 },
-			{ "Stump", 25, -4, 20 }, { "StorageCrate", 31, 8, -90 }, { "StorageCrate", 31, 14, -86 }, { "TableWood", 24, -16, 12 }, { "CardboardStack", 30, -20, 20 },
+			{ "Stump", 25, -4, 20 }, { "StorageCrate", 30, 8, -90 }, { "StorageCrate", 30, 14, -86 }, { "TableWood", 24, -16, 12 }, { "CardboardStack", 30, -20, 20 },
 		},
 		shirt = 144076436, pants = 144076760, hat = 125886373, face = 158066137, skin = Color3.fromRGB(204, 158, 122), paint = Color3.fromRGB(196, 214, 150),
 	},
 	jen = {
 		wall = "CobbleBlock", panel = "PlankPanel", stories = 1, slot = "gravel",
-		left = { { "BedFrame", -3, 1, 0 }, { "MedicineCabinet", 4.9, 3, -90, 5.6 }, { "TableWood", 2.6, 3, 90 }, { "BandageRoll", 2.8, 3, 30, 3.45 } },
-		right = { { "ShelfGondola", -3.6, 2, 90 }, { "ShelfGondola", 3.6, 2, -90 }, { "Locker", 0, 3, 0 }, { "PillBottle", 0.4, -3, 0 } },
+		left = { { "BedFrame", -3, 1, 0 }, { "MedicineCabinet", 4.9, 3, -90, 5.6 }, { "TableWood", 2.6, 3, 90 }, { "BandageRoll", 2, 3.2, 30, 3.05 } },
+		right = { { "ShelfGondola", 4, 5, -90 }, { "ShelfGondola", 4, 0.6, -90 }, { "Locker", 0, 3, 0 }, { "PillBottle", 0.4, -3, 0 } },
 		yard = {
-			{ "BedFrame", 24, 12, 0 }, { "BedFrame", 30.6, 12, 2 }, { "FloorLamp", 27.4, 15, 0 }, { "TableWood", 27, 1, 4 }, { "WaterJar", 26.4, 1, 0, 3.14 },
-			{ "ChairWood", 27, -4, 180 }, { "StorageCrate", 31, -12, -88 }, { "CardboardStack", 30.5, -19, 80 }, { "Backpack", 23.6, 4, 60 },
+			{ "BedFrame", 22.4, 12, 0 }, { "BedFrame", 29.4, 12, 0 }, { "FloorLamp", 25.6, 15, 0 }, { "TableWood", 27, 1, 4 }, { "WaterJar", 26.8, 0.9, 0, 3.05 },
+			{ "ChairWood", 27, -4, 180 }, { "StorageCrate", 30, -12, -88 }, { "CardboardStack", 29, -19, 80 }, { "Backpack", 23.6, 4, 60 },
 		},
 		shirt = 398633584, pants = 398633812, hair = 62234425, skin = Color3.fromRGB(226, 178, 144), paint = Color3.fromRGB(226, 132, 110),
 	},
 	bob = {
 		wall = "ConcreteBlock", panel = "ConcretePanel", stories = 1, slot = "worn",
-		left = { { "TyreStack", -3.4, 4, 0 }, { "TyreStack", -3.4, 0, 30 }, { "ToolChest", 3.8, 2, -90 }, { "CarBattery", 0.6, -3, 20 } },
+		left = { { "TyreStack", -3.4, 4, 0 }, { "TyreStack", -3.4, 0, 30 }, { "ToolChest", 3.8, 2, 90 }, { "CarBattery", 0.6, -3, 20 } },
 		right = { { "Generator", -2.8, 3, 90 }, { "OilDrum", 3.4, 4, 0 }, { "OilDrumPaint", 3.6, 1.4, 60 }, { "FuelCan", 0.4, -3, 15 }, { "FuelCan", 1.6, -2.6, 50 } },
 		yard = {
 			{ "FuelPump", 21.5, -8, 90 }, { "FuelPump", 21.5, -16, 90 }, { "WreckedPickup", 28, -10, 2 }, { "WreckedSedan", 28, 10, 176 }, { "TyreStack", 22.6, 4, 10 },
@@ -1415,7 +1415,7 @@ local OUTPOSTS: { [string]: Outpost } = {
 		right = { { "Locker", -4, 3.6, 90 }, { "Locker", -4, 1, 90 }, { "Safe", 3.4, 3, -90 }, { "WeaponCrate", 1.4, -3, 4 } },
 		yard = {
 			{ "SandbagWall", 26, -20, 0 }, { "AmmoBox", 23.6, -23, 20 }, { "WeaponCrate", 28.6, -23.4, 4 }, { "WoodFrame", 24, 14, 0 }, { "WoodFrame", 30, 14, 0 },
-			{ "OilDrum", 22.4, 0, 0 }, { "StorageCrate", 31, 0, -90 }, { "StorageCrate", 31, 5, -86 },
+			{ "OilDrum", 22.4, 0, 0 }, { "StorageCrate", 29.8, 0, -90 }, { "StorageCrate", 29.8, 5, -86 },
 		},
 		shirt = 382538295, pants = 382537569, hat = 56935215, skin = Color3.fromRGB(214, 168, 138), paint = Color3.fromRGB(176, 208, 230),
 	},
@@ -1424,7 +1424,7 @@ local OUTPOSTS: { [string]: Outpost } = {
 		left = { { "Safe", -3.4, 4, 90 }, { "Safe", -3.4, 0.6, 90 }, { "WeaponCrate", 3.2, 2, 90 }, { "AmmoBox", 0.4, -3, 30 } },
 		right = { { "StorageCrate", -3.2, 2, 90 }, { "Locker", 4, 3.6, -90 }, { "Locker", 4, 1, -90 }, { "ScrapMetalPile", 0.4, -3, 0 } },
 		yard = {
-			{ "WreckedSedanBurnt", 27, -10, 4 }, { "Generator", 24, 6, 90 }, { "OilDrumPaint", 30, 4, 0 }, { "OilDrum", 32, 5.4, 40 }, { "Dumpster", 29, 13, -90 },
+			{ "WreckedSedanBurnt", 27, -10, 4 }, { "Generator", 24, 6, 90 }, { "OilDrumPaint", 30, 4, 0 }, { "OilDrum", 30.4, 6.4, 40 }, { "Dumpster", 29, 13, -90 },
 			{ "ScrapMetalPile", 23, 0.6, 20 }, { "WeaponCrate", 23, 11, 90 },
 		},
 		shirt = 607785314, pants = 382537569, hat = 100425940, face = 74221074, skin = Color3.fromRGB(150, 106, 80), paint = Color3.fromRGB(214, 206, 180),
@@ -1438,7 +1438,7 @@ for id, look in OUTPOSTS do
 				put("Desk", x, 2, 0.3)
 			end
 			put("CashRegister", 2.8, 1.8, 2.86)
-			put("OilLantern", -3.2, 2.4, 4.72)
+			put("OilLantern", -3.2, 2.4, 4.17)
 			return
 		end
 		for _, p in if i < door then look.left else look.right do
@@ -1492,7 +1492,7 @@ local function outpost(id: string, turn: number)
 	end
 
 	put("Forge", -29.5, 17, 0, 270)
-	put("Workbench", -31, 4, 0, 90)
+	put("Workbench", -29.8, 4, 0, 90)
 	put("Campfire", -22, -15, 0, 15)
 	put("ChairWood", -27.2, -16.4, 0, 62)
 	put("ChairWood", -17, -17.2, 0, -58)
@@ -1875,7 +1875,7 @@ function Town.placeOutpost(t: any): { string }
 		text.Parent = face
 	end
 	board.Parent = root
-	dressTrader(root, t, look, here * CFrame.new(0, 0.41, -18.5) * CFrame.Angles(0, math.pi, 0))
+	dressTrader(root, t, look, here * CFrame.new(0, 0.25, -18.5) * CFrame.Angles(0, math.pi, 0))
 	return missing
 end
 
