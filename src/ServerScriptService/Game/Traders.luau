@@ -176,6 +176,7 @@ type PlayerQuestData = {
 	completedInTier: number,
 	totalCompleted: number,
 	active: QuestState?,
+	paid: { day: number, [string]: number }?, -- what each trader has paid them for their things today
 }
 
 local playerQuests: { [Player]: PlayerQuestData } = {}
@@ -291,6 +292,7 @@ function Traders.payload(player: Player, traderId: string): any?
 		specialty = t.specialty,
 		region = t.region,
 		tier = pq.tier,
+		purse = Traders.purse(player, traderId),
 		completedInTier = pq.completedInTier,
 		stock = validStock,
 		activeQuest = activeInfo,
@@ -327,6 +329,32 @@ function Traders.sellValue(stack: Items.Stack): number
 	local qMult = if stack.grade then Progression.damageMult(stack.grade) else 1
 	local wearMult = if stack.wear then (0.4 + 0.6 * stack.wear) else 1
 	return math.max(2, math.floor(base * 0.55 * stack.n * qMult * wearMult))
+end
+
+-- What a trader still has to spend today on this survivor's things. More for those who do their jobs.
+-- Without an end to it a few chopped trees would pay better than any job.
+function Traders.purse(player: Player, traderId: string): number
+	local pq = getPData(player)
+	local today = ReplicatedStorage:GetAttribute("Day")
+	if not pq.paid or pq.paid.day ~= today then
+		pq.paid = { day = today }
+	end
+	return 500 + 250 * pq.tier - ((pq.paid :: any)[traderId] or 0)
+end
+
+-- How many of a stack they can pay for, and how much that comes to.
+function Traders.sell(player: Player, traderId: string, stack: Items.Stack): (number, number)
+	local left, all = Traders.purse(player, traderId), table.clone(stack)
+	local payout = Traders.sellValue(all)
+	while payout > left and all.n > 0 do
+		all.n = math.min(all.n - 1, math.floor(all.n * left / payout))
+		payout = if all.n > 0 then Traders.sellValue(all) else 0
+	end
+	if all.n > 0 then
+		local paid = getPData(player).paid :: any
+		paid[traderId] = (paid[traderId] or 0) + payout
+	end
+	return math.max(0, all.n), payout
 end
 
 local function spawnCourierSatchel(player: Player, pos: Vector3): Model
@@ -507,7 +535,7 @@ function Traders.turnIn(player: Player): (boolean, string, number, number, { Ite
 	local xp = (if q.kind == "clear" then 150 else 135) * tier
 	local rewards: { Items.Stack } = {}
 	local mags = { "mag_forge", "mag_guns", "mag_vehicles", "mag_cooking", "mag_medical", "mag_traps" }
-	table.insert(rewards, Items.new(mags[math.random(#mags)], math.min(3, tier)))
+	table.insert(rewards, Items.new(mags[math.random(#mags)], 1))
 
 	pq.completedInTier += 1
 	pq.totalCompleted += 1
@@ -535,12 +563,12 @@ end
 -- How far a survivor has come with the traders. The job they are on is not kept.
 function Traders.progress(player: Player): any
 	local pq = getPData(player)
-	return { tier = pq.tier, inTier = pq.completedInTier, total = pq.totalCompleted }
+	return { tier = pq.tier, inTier = pq.completedInTier, total = pq.totalCompleted, paid = pq.paid }
 end
 
 function Traders.setProgress(player: Player, saved: any)
 	local pq = getPData(player)
-	pq.tier, pq.completedInTier, pq.totalCompleted = saved.tier, saved.inTier, saved.total
+	pq.tier, pq.completedInTier, pq.totalCompleted, pq.paid = saved.tier, saved.inTier, saved.total, saved.paid
 end
 
 function Traders.cleanupPlayer(player: Player)

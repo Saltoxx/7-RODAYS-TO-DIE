@@ -146,6 +146,8 @@ function TraderUI.new(root: Frame, view: any, state: any, act: any)
 		elseif activeTab == "sell" then
 			local rowH = 48
 			local any = false
+			text(scroll, if currentData.purse > 1 then `{currentData.name} can still spend {currentData.purse} Scrip on your things today` else `{currentData.name} has no Scrip left for today. Come back tomorrow, or try another trader`, 15, { Position = UDim2.fromOffset(8, y), Size = UDim2.fromOffset(rowW - 16, 24), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM, TextTruncate = Enum.TextTruncate.AtEnd })
+			y += 28
 			for slotIdx = 1, Items.BAG do
 				local stack = state.bag[slotIdx]
 				if not stack then
@@ -162,7 +164,7 @@ function TraderUI.new(root: Frame, view: any, state: any, act: any)
 				ItemModels.show(ItemModels.new(row, UDim2.fromOffset(26, rowH / 2), UDim2.fromOffset(38, 38)), stack.id)
 				local qStr = if stack.grade then ` [Q{stack.grade}]` else ""
 				text(row, `{item.name} x{stack.n}{qStr}`, 17, { Position = UDim2.fromOffset(52, 12), Size = UDim2.fromOffset(rowW - 210, 24), TextColor3 = Kit.WHITE, TextTruncate = Enum.TextTruncate.AtEnd })
-				btn(row, rowW - 146, 7, 138, rowH - 14, `SELL +{val} S`, KEY_GO, function()
+				btn(row, rowW - 146, 7, 138, rowH - 14, if val <= currentData.purse then `SELL +{val} S` elseif stack.n > 1 and currentData.purse > 1 then "SELL SOME" else "CAN'T PAY", if val <= currentData.purse then KEY_GO else KEY, function()
 					act.send("trader", "sell", currentData.id, slotIdx)
 				end, 15)
 				y += rowH + 4

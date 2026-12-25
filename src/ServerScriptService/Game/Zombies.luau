@@ -937,7 +937,10 @@ local function waveSize(wave: number): number
 			here += 1
 		end
 	end
-	return math.round((if wave == 1 then 8 else 6 + wave * 4) * perSurvivor / 8) * math.max(1, here)
+	-- every horde is a little bigger than the last, up to half as many again
+	local before = math.floor((ReplicatedStorage:GetAttribute("Day") or 1) / (ReplicatedStorage:GetAttribute("HordeEvery") or 7)) - 1
+	local grown = 1 + math.clamp(before, 0, 4) * 0.125
+	return math.round((if wave == 1 then 8 else 6 + wave * 4) * grown * perSurvivor / 8) * math.max(1, here)
 end
 
 function Zombies.setHorde(on: boolean)

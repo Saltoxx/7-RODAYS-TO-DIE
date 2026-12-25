@@ -22,6 +22,16 @@ local TABLES: { [string]: { { any } } } = {
 	airdrop = { { "ar", 4, 1, 1 }, { "rifle", 4, 1, 1 }, { "shotgun", 4, 1, 1 }, { "crossbow", 3, 1, 1 }, { "pistol", 3, 1, 1 }, { "rounds", 9, 20, 50 }, { "shells", 8, 12, 28 }, { "bullets", 8, 24, 56 }, { "bolts", 5, 12, 24 }, { "grenade", 5, 2, 4 }, { "molotov", 5, 2, 4 }, { "firstaid", 7, 1, 3 }, { "honeysoup", 6, 1, 2 }, { "stew", 6, 2, 4 }, { "coffee", 5, 2, 3 }, { "tape", 6, 2, 4 }, { "gas", 6, 2, 4 }, { "battery", 4, 1, 2 }, { "forgedsteel", 5, 4, 10 }, { "armor_cmd_chest", 3, 1, 1 }, { "armor_cmd_head", 3, 1, 1 }, { "armor_miner_chest", 3, 1, 1 }, { "mod_suppressor", 4, 1, 1 }, { "mod_extmag", 4, 1, 1 }, { "mod_radremover", 4, 1, 1 }, { "mag_guns", 5, 1, 2 }, { "mag_vehicles", 5, 1, 2 }, { "mag_forge", 4, 1, 2 }, { "mag_traps", 4, 1, 2 } },
 }
 
+-- Magazines set the pace of the whole game: at these shares a new survivor is still unlocking things in the second week.
+-- First aid cabinets are rare enough already.
+for _, list in TABLES do
+	for _, line in list do
+		if Items.ALL[line[1]].mag and line[1] ~= "mag_medical" then
+			line[2] *= 0.3
+		end
+	end
+end
+
 local Loot = {}
 
 function Loot.randomMag(r: Random): string

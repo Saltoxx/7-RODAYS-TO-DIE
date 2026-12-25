@@ -1926,10 +1926,15 @@ function DO.trader(player, data, action, traderId, arg)
 		if not list or not stack then
 			return
 		end
-		local payout = Traders.sellValue(stack)
 		local iName = Items.ALL[stack.id].name
-		local qty = stack.n
-		list[arg] = nil
+		local qty, payout = Traders.sell(player, traderId, stack)
+		if qty == 0 then
+			return say(player, "They can't pay that much today. Come back tomorrow, or try another trader", "red")
+		end
+		stack.n -= qty
+		if stack.n == 0 then
+			list[arg] = nil
+		end
 		data.prog.dukes += payout
 		sync(player)
 		syncProg(player)
@@ -2482,7 +2487,7 @@ while true do
 				World.drop(made, World.ground(body:GetPivot().Position, { body }))
 				say(player, "Your bag is full. It is on the ground")
 			end
-			addXp(player, 15)
+			addXp(player, recipe.seconds) -- by the time it takes, or a queue of quick things would level you up on its own
 			if recipe.id == "stoneaxe" then
 				firstStep(player, data, "stoneaxe")
 			end
