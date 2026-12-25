@@ -317,7 +317,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 end
 
 -- With no player it is one out of a save: it goes back exactly where it stood.
-function Vehicles.spawn(player: Player?, kind: string, atPos: Vector3, yawRad: number, ownerId: number): (Model?, string?)
+function Vehicles.spawn(player: Player?, kind: string, atPos: Vector3, yawRad: number, ownerId: number, fuel: number?): (Model?, string?)
 	local spec = VSpecs.SPECS[kind]
 	if not spec then
 		return nil, "Unknown vehicle"
@@ -328,11 +328,11 @@ function Vehicles.spawn(player: Player?, kind: string, atPos: Vector3, yawRad: n
 	local id = nextId
 	nextId += 1
 
-	local startFuel = if spec.fuelMax > 0 then math.round(spec.fuelMax * 0.65) else 0
+	local startFuel = fuel or math.round(spec.fuelMax * 0.65)
 	model:SetAttribute("Vehicle", kind)
 	model:SetAttribute("VehicleId", id)
 	model:SetAttribute("VehicleName", spec.name)
-	model:SetAttribute("Fuel", startFuel)
+	model:SetAttribute("Fuel", math.round(startFuel))
 	model:SetAttribute("FuelMax", spec.fuelMax)
 	model:SetAttribute("Lights", true)
 	model:SetAttribute("Speed", 0)
@@ -379,10 +379,8 @@ end
 
 function Vehicles.restore(list: { any })
 	for _, v in list do
-		local model = Vehicles.spawn(nil, v.kind, Vector3.new(v.x, v.y + 0.5, v.z), v.yaw, v.owner)
+		local model = Vehicles.spawn(nil, v.kind, Vector3.new(v.x, v.y + 0.5, v.z), v.yaw, v.owner, v.fuel)
 		if model then
-			active[model].fuel = v.fuel
-			model:SetAttribute("Fuel", math.round(v.fuel))
 			local trunk = World.makeContainer(model)
 			for place, stack in Items.load(v.trunk, Items.LOOT) do
 				trunk[place] = stack
@@ -459,7 +457,7 @@ function Vehicles.toggleLights(player: Player)
 	end
 end
 
-function Vehicles.packUp(model: Model): (string?, string?)
+function Vehicles.packUp(model: Model): (string?, string?, number?)
 	local e = active[model]
 	if not e then
 		return nil, "Not a vehicle"
@@ -475,7 +473,7 @@ function Vehicles.packUp(model: Model): (string?, string?)
 	active[model] = nil
 	model:Destroy()
 	publishMap()
-	return kind, nil
+	return kind, nil, e.fuel
 end
 
 function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, driver: Player?) -> ())

@@ -1617,7 +1617,7 @@ function DO.deployVehicle(player, data)
 	fwd = if fwd.Magnitude > 0.05 then fwd.Unit else Vector3.new(0, 0, -1)
 	local spawnPos = root.Position + fwd * 12
 	local yaw = math.atan2(-fwd.X, -fwd.Z) + math.pi * 0.5
-	local m, err = Vehicles.spawn(player, item.vehicle, spawnPos, yaw, player.UserId)
+	local m, err = Vehicles.spawn(player, item.vehicle, spawnPos, yaw, player.UserId, stack.fuel)
 	if not m then
 		return say(player, err or "Could not deploy vehicle", "red")
 	end
@@ -1676,13 +1676,14 @@ function DO.vehicle(player, data, action, target)
 		local ok, msg = Vehicles.refuel(entry.model, 65)
 		say(player, msg, if ok then "green" else "red")
 	elseif action == "pack" then
-		local kind, err = Vehicles.packUp(entry.model)
+		local kind, err, fuel = Vehicles.packUp(entry.model)
 		if not kind then
 			return say(player, err or "Cannot pack vehicle", "red")
 		end
-		local left = give(player, Items.new(kind, 1))
-		if left > 0 then
-			World.drop(Items.new(kind, left), World.ground(root.Position + Vector3.new(0, 2, 0), { player.Character :: Instance }))
+		local packed = Items.new(kind, 1)
+		packed.fuel = fuel -- so packing it up is not a free refill
+		if give(player, packed) > 0 then
+			World.drop(packed, World.ground(root.Position + Vector3.new(0, 2, 0), { player.Character :: Instance }))
 		end
 		say(player, `Packed {Items.ALL[kind].name} into inventory`, "green")
 	end

@@ -2,7 +2,7 @@
 -- Every item, recipe and searchable thing in the world, shared by server and client. Change numbers here.
 local Items = {}
 
-export type Stack = { id: string, n: number, grade: number?, wear: number?, clip: number?, mods: { string }? }
+export type Stack = { id: string, n: number, grade: number?, wear: number?, clip: number?, mods: { string }?, fuel: number? }
 export type Store = { [number]: Stack }
 export type Recipe = {
 	id: string,
