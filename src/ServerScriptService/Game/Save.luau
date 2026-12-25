@@ -43,7 +43,8 @@ local function open(): any
 	end
 	if RunService:IsStudio() then -- never the live saves
 		local ok, real = pcall(function()
-			local s = DataStoreService:GetDataStore("StudioSaves")
+			-- A test sets this attribute before Play and clears it after, so it cannot touch the world the owner plays in Studio
+			local s = DataStoreService:GetDataStore(if ServerStorage:GetAttribute("TestSaves") then "TestSaves" else "StudioSaves")
 			s:GetAsync("probe")
 			return s
 		end)
