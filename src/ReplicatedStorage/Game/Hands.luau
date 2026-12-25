@@ -415,7 +415,7 @@ function Hands.new(state: any, act: any)
 	local function holding(): (Items.Stack?, Items.Item?, Model?)
 		local stack = state.belt[state.held]
 		local held = me.Character and me.Character:FindFirstChild("Held") :: Model?
-		if stack and held and held:GetAttribute("Item") == stack.id then
+		if stack and held and not state.driving and held:GetAttribute("Item") == stack.id then
 			return stack, Items.ALL[stack.id], held
 		end
 		return nil, nil, nil
@@ -580,8 +580,8 @@ function Hands.new(state: any, act: any)
 			busy = math.max(busy, now + 0.18)
 		end
 
-		-- Hide viewmodel when in lobby or empty-handed
-		if state.lobby or not myChar or not myHeld then
+		-- Hide viewmodel when in lobby, at the wheel or empty-handed
+		if state.lobby or state.driving or not myChar or not myHeld then
 			setViewProp(nil)
 			if vmRight and vmLeft then
 				setArmVisible(vmRight, false)

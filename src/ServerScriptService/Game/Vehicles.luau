@@ -152,7 +152,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	seat.MaxSpeed = spec.maxSpeed
 	seat.CanCollide = false
 	seat.Massless = true
-	local seatOffset = if spec.id == "truck" then CFrame.new(-1.6, -0.8, -0.6) else CFrame.new(0, 1.25, 0.5)
+	local seatOffset = if spec.id == "truck" then CFrame.new(1.4, -0.8, -0.6) else CFrame.new(0, 1.25, 0.5)
 	seat.CFrame = chassis.CFrame * seatOffset
 	seat.Parent = model
 	local sw = Instance.new("WeldConstraint")
@@ -167,7 +167,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 		pass.Material = Enum.Material.Leather
 		pass.CanCollide = false
 		pass.Massless = true
-		pass.CFrame = chassis.CFrame * CFrame.new(1.6, -0.8, -0.6)
+		pass.CFrame = chassis.CFrame * CFrame.new(-1.4, -0.8, -0.6)
 		pass.Parent = model
 		local pw = Instance.new("WeldConstraint")
 		pw.Part0, pw.Part1 = chassis, pass
@@ -377,6 +377,10 @@ function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, 
 			if not model.Parent or not e.chassis.Parent then
 				active[model] = nil
 				continue
+			end
+			-- The server works the springs, so it must run the physics too. Sitting down hands them to the player, and then the ride bounces.
+			if not e.chassis.Anchored and (e.chassis:GetNetworkOwnershipAuto() or e.chassis:GetNetworkOwner()) then
+				e.chassis:SetNetworkOwner(nil)
 			end
 			local occ = e.seat.Occupant
 			local driver: Player? = if occ then Players:GetPlayerFromCharacter(occ.Parent) else nil
