@@ -26,6 +26,13 @@ local LIST: { [string]: { any } } = {
 	pumpBack = { { 110716393748016 }, 0.48, 0.04, 1.0, 60, 6 },
 	pumpFwd = { { 120806763706176 }, 0.48, 0.04, 1.0, 60, 6 },
 	headshot = { { 9120950762 }, 0.8, 0.05, 1.2 },
+	boom = { { "rbxasset://sounds/impact_explosion_03.mp3" }, 1, 0.06, 0.9, 700, 25 },
+	siren = { { 9113073796 }, 0.4, 0 },
+	-- These go round and round: Sounds.loop
+	birds = { { 9112832288 }, 3, 0 }, -- loud numbers for very quiet recordings
+	crickets = { { 9112764040 }, 5, 0 },
+	fire = { { 84505057446001 }, 1.4, 0, 1, 45, 5 },
+	engine = { { 9112919458 }, 0.55, 0, 1, 180, 8 },
 	-- Zombie voices
 	zIdle = { { 124269425115386, 85186638999477, 138338177111300 }, 0.34, 0.08, 0.95, 95, 10 },
 	zIdleF = { { 116778604310831, 92425694012167 }, 0.34, 0.08, 1.0, 95, 10 },
@@ -38,21 +45,35 @@ local LIST: { [string]: { any } } = {
 
 local Sounds = {}
 
+local function make(spec: { any }, on: Instance, speed: number): Sound
+	local sound = Instance.new("Sound")
+	local id = spec[1][math.random(#spec[1])]
+	sound.SoundId = if type(id) == "number" then `rbxassetid://{id}` else id
+	sound.Volume = spec[2]
+	sound.PlaybackSpeed = (spec[4] or 1) * speed * (1 + (math.random() * 2 - 1) * spec[3])
+	sound.RollOffMaxDistance = spec[5] or 140
+	sound.RollOffMinDistance = spec[6] or 8
+	sound.Parent = on
+	return sound
+end
+
 function Sounds.play(name: string, on: Instance, speed: number?): Sound?
 	local spec = LIST[name]
 	if not spec then
 		return nil
 	end
-	local sound = Instance.new("Sound")
-	local id = spec[1][math.random(#spec[1])]
-	sound.SoundId = if type(id) == "number" then `rbxassetid://{id}` else id
-	sound.Volume = spec[2]
-	sound.PlaybackSpeed = (spec[4] or 1) * (speed or 1) * (1 + (math.random() * 2 - 1) * spec[3])
-	sound.RollOffMaxDistance = spec[5] or 140
-	sound.RollOffMinDistance = spec[6] or 8
-	sound.Parent = on
+	local sound = make(spec, on, speed or 1)
 	sound:Play()
 	Debris:AddItem(sound, 6)
+	return sound
+end
+
+-- A sound that keeps going, already playing.
+function Sounds.loop(name: string, on: Instance, speed: number?): Sound
+	local sound = make(LIST[name], on, speed or 1)
+	sound.Name = name
+	sound.Looped = true
+	sound.Playing = true
 	return sound
 end
 

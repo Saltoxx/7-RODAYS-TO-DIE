@@ -11,6 +11,7 @@ local GameFolder = ReplicatedStorage:WaitForChild("Game")
 local Building = require(GameFolder:WaitForChild("Building"))
 local Items = require(GameFolder:WaitForChild("Items"))
 local Remade = require(GameFolder:WaitForChild("Remade"))
+local Sounds = require(GameFolder:WaitForChild("Sounds"))
 local World = require(script.Parent.World)
 
 local Base = {}
@@ -240,6 +241,7 @@ local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: num
 		fire.Speed = NumberRange.new(1.5, 3.2)
 		fire.Acceleration = Vector3.new(0, 4, 0)
 		fire.Parent = spot
+		Sounds.loop("fire", spot)
 	elseif piece.light == "spot" then
 		local spot = Instance.new("Attachment")
 		spot.Name = "BeamSpot"
@@ -861,6 +863,11 @@ function Base.stepTraps(zombies: { { model: Model, pos: Vector3 } }, hurtZombie:
 			end
 		end
 	end
+end
+
+-- The campfires that came with the map crackle like the ones players build.
+for _, spot in workspace:QueryDescendants("#FireSpot") do
+	Sounds.loop("fire", spot)
 end
 
 return Base

@@ -6,6 +6,7 @@ local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Building = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Building"))
+local Sounds = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Sounds"))
 local Base = require(script.Parent.Base)
 
 local Electricity = {}
@@ -168,6 +169,12 @@ function Electricity.recalcPower()
 			end
 		end
 		model:SetAttribute("GenOn", g.on and g.fuel > 0)
+		local hum = model.PrimaryPart and model.PrimaryPart:FindFirstChild("engine") :: Sound?
+		if hum then
+			hum.Playing = g.on and g.fuel > 0
+		elseif g.on and g.fuel > 0 and model.PrimaryPart then
+			Sounds.loop("engine", model.PrimaryPart, 1.25)
+		end
 		model:SetAttribute("GenFuel", math.round(g.fuel))
 		model:SetAttribute("GenLoad", wattsUsed)
 	end

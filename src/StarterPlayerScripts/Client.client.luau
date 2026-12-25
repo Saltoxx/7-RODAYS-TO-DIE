@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
+local SoundService = game:GetService("SoundService")
 local UserInputService = game:GetService("UserInputService")
 
 local UI = ReplicatedStorage:WaitForChild("UI")
@@ -102,9 +103,34 @@ for _, scene in SCENES do
 		end
 	end
 end
+local airNow = ""
+local AIR = { day = Sounds.loop("birds", SoundService), night = Sounds.loop("crickets", SoundService) }
+local airVolume = { day = AIR.day.Volume, night = AIR.night.Volume }
+for _, sound in AIR do
+	sound.Volume = 0
+end
+-- Birds by day, crickets by night; a horde silences both and sets off the old siren.
+local function setAir(name: string)
+	if name == airNow then
+		return
+	end
+	airNow = name
+	for when, sound in AIR do
+		TweenService:Create(sound, TweenInfo.new(4), { Volume = if when == name then airVolume[when] else 0 }):Play()
+	end
+	if name == "horde" then
+		local siren = Sounds.loop("siren", SoundService)
+		siren.Looped = false
+		siren.Ended:Once(function()
+			siren:Destroy()
+		end)
+	end
+end
 local function setScene()
 	local isNight = state.clockHour >= 20 or state.clockHour < 5.5
-	local scene = SCENES[if state.lobby then "lobby" elseif state.horde then "horde" elseif isNight then "night" else "day"]
+	local mood = if state.lobby then "lobby" elseif state.horde then "horde" elseif isNight then "night" else "day"
+	local scene = SCENES[mood]
+	setAir(mood)
 	for object, values in day do
 		for name, value in values do
 			local own = scene[object]
@@ -130,7 +156,7 @@ end
 
 -- blender/cut_intro.py makes this song: its opening plays once, then the loop region repeats without a seam.
 local MUSIC_ID = 0 -- the uploaded HarlowMenuMusic.ogg; 0 keeps the menu silent
-local music = Kit.new("Sound", { Name = "MenuMusic", SoundId = if MUSIC_ID > 0 then `rbxassetid://{MUSIC_ID}` else "", Volume = 0, Looped = true, PlaybackRegionsEnabled = true, LoopRegion = NumberRange.new(57.132, 183.8) }, game:GetService("SoundService"))
+local music = Kit.new("Sound", { Name = "MenuMusic", SoundId = if MUSIC_ID > 0 then `rbxassetid://{MUSIC_ID}` else "", Volume = 0, Looped = true, PlaybackRegionsEnabled = true, LoopRegion = NumberRange.new(57.132, 183.8) }, SoundService)
 local function playMusic(seconds: number)
 	if state.lobby and MUSIC_ID > 0 and not music.Playing then
 		music.TimePosition = 0
@@ -1066,7 +1092,7 @@ local HEAR: { [string]: (...any) -> () } = {
 		end
 	end,
 	boom = function(pos: Vector3, kind: string)
-		Sounds.at("crash", pos)
+		Sounds.at(if kind == "fire" then "crash" else "boom", pos)
 		Hands.puff(pos, Vector3.yAxis, if kind == "fire" then "metal" else "stone")
 		if kind ~= "fire" then
 			local att = Instance.new("Attachment")
