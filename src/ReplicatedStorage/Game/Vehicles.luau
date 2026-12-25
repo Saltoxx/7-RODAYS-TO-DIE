@@ -1,5 +1,5 @@
 --!strict
--- Shared 7DtD-inspired drivable vehicle definitions: Bicycle, Minibike, Motorcycle, and 4x4 Truck.
+-- Shared drivable vehicle definitions: Bicycle, Minibike, Motorcycle, and Pickup Truck.
 local Vehicles = {}
 
 export type Spec = {
@@ -74,7 +74,7 @@ Vehicles.SPECS = {
 	},
 	truck = {
 		id = "truck",
-		name = "4x4 Truck",
+		name = "Pickup Truck",
 		maxSpeed = 58,
 		reverseSpeed = 18,
 		turnRate = 1.55,

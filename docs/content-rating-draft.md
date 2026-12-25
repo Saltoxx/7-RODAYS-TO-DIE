@@ -17,14 +17,14 @@ content". Restricted (18+) is for "strong violence, heavy realistic blood".
 | How often, how close | Often and close up | First person, most of play |
 | How it is shown | Direct | Hits, shots and explosions |
 | Blood | Yes if any zombie texture still has red stains, otherwise No | The blocky zombies have none. Look at every zombie before answering |
-| Blood not from violence | Same check for the town's walls and props | |
+| Blood not from violence | Same check for the town's walls and props | Stained spikes, fences and weapons are shown plain while playing. The saved map file still holds the old pictures |
 | Gore | No | Bodies stay whole, no wounds or organs |
 | Fear, scary elements | Yes, very often | Zombies, dark nights, ominous music |
 | Fear, horrifying elements | Yes if the realistic zombies stay | Roblox lists sustained tension and disfigured faces here |
 | Sexual content, dating | No | |
 | Gambling | No | Loot is found, never bought or wagered |
 | Language | None | |
-| Alcohol, tobacco, drugs | No, once the bottle props are swapped | 50 small bottles in the towns are still shaped like pill bottles |
+| Alcohol, tobacco, drugs | No | Players see bandage rolls where the first map had pill bottles (`CleanLook.luau`). The saved map file still holds the bottles until the clean models are imported |
 | Crude humor | No | |
 | Digital purchases | No | The game sells nothing. Change this if passes are added |
 | Players can talk | Yes | Roblox text chat |

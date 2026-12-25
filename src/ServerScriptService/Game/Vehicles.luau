@@ -296,7 +296,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	spot.Enabled = true
 	spot.Parent = lampPart
 
-	-- Driver VehicleSeat (plus passenger Seat on 4x4 Truck)
+	-- Driver VehicleSeat (plus passenger Seat on Pickup Truck)
 	local seat = Instance.new("VehicleSeat")
 	seat.Name = "DriverSeat"
 	seat.Size = Vector3.new(2.0, 0.6, 2.0)

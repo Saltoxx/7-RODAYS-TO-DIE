@@ -322,7 +322,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 	local xpBarWrap = new("Frame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(LEFT, 52), BackgroundColor3 = rgb(24, 24, 22), BackgroundTransparency = 0.2 }, skills.body)
 	Kit.edge(xpBarWrap)
 	local lvlLabel = text(xpBarWrap, "LEVEL 1", 20, { Position = UDim2.fromOffset(10, 4), Size = UDim2.fromOffset(120, 22), TextColor3 = Kit.WHITE })
-	local dukesLabel = text(xpBarWrap, "100 DUKES", 17, { Body = true, Position = UDim2.new(1, -140, 0, 6), Size = UDim2.fromOffset(130, 20), TextXAlignment = RIGHT, TextColor3 = rgb(246, 206, 66) })
+	local dukesLabel = text(xpBarWrap, "100 SCRIP", 17, { Body = true, Position = UDim2.new(1, -140, 0, 6), Size = UDim2.fromOffset(130, 20), TextXAlignment = RIGHT, TextColor3 = rgb(246, 206, 66) })
 	local xpTrack = new("Frame", { Position = UDim2.fromOffset(10, 30), Size = UDim2.fromOffset(LEFT - 20, 12), BackgroundColor3 = rgb(16, 16, 15) }, xpBarWrap)
 	Kit.edge(xpTrack)
 	local xpFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Kit.ACTION }, xpTrack)
@@ -374,7 +374,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		lvlLabel.Text = `LEVEL {prog.level or 1}`
 		spBadge.Text = `SP: {prog.points or 0}`
 		spBadge.TextColor3 = if (prog.points or 0) > 0 then Kit.GREEN else DIM
-		dukesLabel.Text = `{prog.dukes or 0} DUKES`
+		dukesLabel.Text = `{prog.dukes or 0} SCRIP`
 		xpFill.Size = UDim2.fromScale(math.clamp((prog.xp or 0) / math.max(1, needXp), 0, 1), 1)
 		xpText.Text = `{prog.xp or 0} / {needXp} XP`
 
@@ -450,7 +450,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 
 		local drPct = math.round(math.min(0.72, drTotal) * 100)
 		drBadge.Text = `DR: {drPct}%`
-		local activeSetName, activeBonus = "No 4-Piece Set Active", "Equip 4 pieces of Rogue, Scavenger, Miner, or Commando armor."
+		local activeSetName, activeBonus = "No 4-Piece Set Active", "Equip 4 pieces of Prowler, Forager, Quarry, or Trooper armor."
 		local bonusColor = DIM
 		for setId, count in setCounts do
 			if count >= 4 and Progression.ARMOR_SETS[setId] then

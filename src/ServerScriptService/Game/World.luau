@@ -6,15 +6,26 @@ local Items = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Items
 local Remade = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Remade"))
 local Loot = require(script.Parent.Loot)
 local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
+require(script.Parent.CleanLook)() -- before anything copies a model
 
 local World = {}
 
 local r = Random.new()
-local contents: { [Instance]: Items.Store } = setmetatable({}, { __mode = "k" }) :: any
+-- Not weak tables: those forget an Instance no script holds, even while it stands in the world.
+local contents: { [Instance]: Items.Store } = {}
 -- The town's own boxes stand still, so where one stands is its name in a save. `day` is when it was first searched.
 local searched: { [string]: { day: number, store: Items.Store, thing: Instance? } } = {}
 local today, refill = 1, 0
-local lying: { [Instance]: Items.Stack } = setmetatable({}, { __mode = "k" }) :: any
+local lying: { [Instance]: Items.Stack } = {}
+
+local function remember(list: { [Instance]: any }, thing: Instance, what: any)
+	if not list[thing] then
+		thing.Destroying:Once(function()
+			list[thing] = nil
+		end)
+	end
+	list[thing] = what
+end
 
 local drops = Instance.new("Folder")
 drops.Name = "Drops"
@@ -42,6 +53,12 @@ for id, item in Items.ALL do
 	for _, part in prop:GetDescendants() do
 		if part:IsA("BasePart") then
 			part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery, part.Massless, part.CastShadow = true, false, false, true, true, false
+			if part:GetAttribute("Trim") then
+				continue
+			end
+			if part:GetAttribute("Plain") and item.tint then
+				part.Color = item.tint
+			end
 			-- Keep the Blender grip point for held tools/lights (with part's -Z forward, +Y up), or bottom-centre for loose items.
 			if item.uses or item.light then
 				part.PivotOffset = CFrame.new(part.CFrame:PointToObjectSpace(savedPos))
@@ -78,7 +95,7 @@ function World.drop(stack: Items.Stack, at: Vector3, parent: Instance?): Model
 	local box, size = model:GetBoundingBox()
 	local tall = math.abs(box.XVector.Y) * size.X + math.abs(box.YVector.Y) * size.Y + math.abs(box.ZVector.Y) * size.Z
 	model:PivotTo(model:GetPivot() + Vector3.new(at.X - box.X, at.Y - box.Y + tall / 2, at.Z - box.Z))
-	lying[model] = stack
+	remember(lying, model, stack)
 	model.Parent = parent or drops
 	return model
 end
@@ -107,12 +124,12 @@ end
 
 -- What picking a thing up gives, or nothing if it is not that kind of thing.
 function World.taken(thing: Instance): Items.Stack?
-	local _, def = Items.thing(thing)
-	if not lying[thing] and def then
+	local whole, def = Items.thing(thing)
+	if not lying[thing] and def and whole == thing then -- a model inside it is not another one
 		if def.takeMag then
-			lying[thing] = Items.new(Loot.randomMag(r), 1)
+			remember(lying, thing, Items.new(Loot.randomMag(r), 1))
 		elseif def.take then
-			lying[thing] = Items.new(def.take[1], def.take[2], 0.6)
+			remember(lying, thing, Items.new(def.take[1], def.take[2], 0.6))
 		end
 	end
 	return lying[thing]
@@ -128,17 +145,18 @@ local function placeOf(thing: Instance): string?
 end
 
 function World.inside(thing: Instance, lootStage: number?): Items.Store?
-	local _, def = Items.thing(thing)
-	if not contents[thing] and def and def.loot then
+	local whole, def = Items.thing(thing)
+	if not contents[thing] and def and def.loot and whole == thing then
 		local place = placeOf(thing)
 		local was = place and searched[place]
 		if was then
-			contents[thing], was.thing = was.store, thing
+			remember(contents, thing, was.store)
+			was.thing = thing
 			World.mark(thing)
 		else
 			local stage = if thing.Name == "AirdropCrate" then math.max(lootStage or 50, 60) else lootStage
 			local store = Loot.fill(def.loot, def.rolls :: { number }, r, stage)
-			contents[thing] = store
+			remember(contents, thing, store)
 			if place then
 				searched[place] = { day = today, store = store, thing = thing }
 			end
@@ -172,7 +190,7 @@ end
 -- Registers an empty persistent storage store for a player-placed crate.
 function World.makeContainer(thing: Instance): Items.Store
 	if not contents[thing] then
-		contents[thing] = {}
+		remember(contents, thing, {})
 	end
 	return contents[thing]
 end
@@ -184,7 +202,7 @@ function World.bag(store: Items.Store, at: Vector3)
 	bag:PivotTo(CFrame.new(at))
 	local box, size = bag:GetBoundingBox()
 	bag:PivotTo(bag:GetPivot() + Vector3.new(at.X - box.X, at.Y - box.Y + size.Y / 2, at.Z - box.Z))
-	contents[bag] = store
+	remember(contents, bag, store)
 	bag.Parent = drops
 end
 
@@ -196,7 +214,7 @@ function World.mark(thing: Instance)
 	end
 end
 
--- Adv. Engineering: a chance of one more magazine in a box nobody has searched.
+-- Tinkerer: a chance of one more magazine in a box nobody has searched.
 function World.bonusMag(thing: Instance, chance: number)
 	local store = contents[thing]
 	if store and r:NextNumber() < chance then

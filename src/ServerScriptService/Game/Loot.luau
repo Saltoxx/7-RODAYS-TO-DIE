@@ -40,7 +40,7 @@ function Loot.one(kind: string, r: Random, lootStage: number?): Items.Stack
 			local id = line[1] :: string
 			local lo, hi = line[3] :: number, line[4] :: number
 			local stage = lootStage or 5
-			-- Biome/Loot Stage bonus adds extra ammo/resource yield on high stages
+			-- Biome/Loot Level bonus adds extra ammo/resource yield on high stages
 			local bonusMult = if Items.ALL[id].uses or Items.ALL[id].mag or Items.ALL[id].armorSlot or Items.ALL[id].modEffect then 1 else 1 + math.min(1.0, stage / 110)
 			local n = math.max(1, math.round(r:NextInteger(lo, hi) * bonusMult))
 			local grade = if Items.ALL[id].uses or Items.ALL[id].armorSlot then Progression.rollGrade(stage, r) else nil

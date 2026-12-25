@@ -1,6 +1,6 @@
 --!strict
 -- Interactive 10,000-stud World Map (press M): renders biome terrain from TerrainGen,
--- highway network, all 10 cities, Traders, Airdrops, Bedroll, Land Claim, Quest POI,
+-- highway network, all 10 cities, Traders, Airdrops, Bedroll, Base Marker, Quest POI,
 -- live player arrow, zoom/pan, and click-to-place custom Waypoint (synced to HUD Compass).
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -240,7 +240,7 @@ function WorldMap.new(root: Frame, view: any, state: any, act: any)
 	local legendItems = {
 		{ rgb(255, 255, 255), "You (Player)" },
 		{ rgb(64, 212, 236), "Waypoint / Bedroll" },
-		{ rgb(92, 224, 126), "Land Claim" },
+		{ rgb(92, 224, 126), "Base Marker" },
 		{ rgb(255, 138, 42), "Supply Airdrop" },
 		{ rgb(242, 198, 62), "Trader / Quest" },
 		{ rgb(228, 72, 58), "High-Tier City (4-5★)" },
@@ -365,7 +365,7 @@ function WorldMap.new(root: Frame, view: any, state: any, act: any)
 
 		dynLayer:ClearAllChildren()
 
-		-- Bedroll & Land Claim Block
+		-- Bedroll & Base Marker
 		local bedPos = plr:GetAttribute("BedrollPos")
 		if typeof(bedPos) == "Vector3" then
 			addPin(bedPos.X, bedPos.Z, rgb(74, 218, 240), "BEDROLL", 9)

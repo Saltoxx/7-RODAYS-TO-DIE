@@ -4,9 +4,14 @@ local Vehicles = require(script.Parent.Vehicles)
 
 local NEAR = 260
 type State = { roll: number, steer: number, motors: { [Motor6D]: Vehicles.Joint } }
-local known: { [Model]: State } = setmetatable({}, { __mode = "k" }) :: any
+local known: { [Model]: State } = {}
 
 return function(folder: Instance, eye: Vector3, dt: number)
+	for model in known do
+		if not model.Parent then
+			known[model] = nil
+		end
+	end
 	for _, model in folder:GetChildren() do
 		local spec = Vehicles.SPECS[model:GetAttribute("Vehicle") :: string]
 		local chassis = model:FindFirstChild("Chassis") :: BasePart?

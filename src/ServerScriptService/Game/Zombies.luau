@@ -127,7 +127,7 @@ local tough = Rules.TOUGH[2]
 local nextAmbientSpawn = os.clock() + 10
 local nextHordeSpawn = 0
 local pathBudget = 0
--- Chunk Heatmap (128x128 world cells): noisy activity summons Screamers!
+-- Chunk Heatmap (128x128 world cells): noisy activity summons Howlers!
 local chunkHeat: { [string]: { heat: number, pos: Vector3, cooldown: number } } = {}
 
 local function syncAttrs()
@@ -216,7 +216,7 @@ local function buildPlainBody(spec: ZData.Spec): Model
 	local skinParts = { Head = true, LeftLowerArm = true, RightLowerArm = true, LeftHand = true, RightHand = true }
 	local bootColor = Color3.fromRGB(48, 40, 34)
 	if spec.id == "bloater" then
-		-- Bloater is shirtless with grey-green mottled skin
+		-- Burster is shirtless with grey-green mottled skin
 		shirtParts = {}
 		skinParts.UpperTorso = true
 		skinParts.LowerTorso = true
@@ -617,7 +617,7 @@ function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, targ
 	local dmgMult = if variant == "radiated" then 1.35 elseif variant == "feral" then 1.25 else 1.0
 	local maxHp = math.round(spec.health * hpMult * tough[1])
 	local dmg = math.round(spec.damage * dmgMult * tough[2])
-	local displayName = if variant == "radiated" then `Radiated {spec.name}` elseif variant == "feral" then `Feral {spec.name}` else spec.name
+	local displayName = if variant == "radiated" then `Toxic {spec.name}` elseif variant == "feral" then `Rabid {spec.name}` else spec.name
 
 	local tpl = getTemplate(id)
 	local model = tpl:Clone()
@@ -750,7 +750,7 @@ function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot:
 	if radRemove and agent.variant == "radiated" then
 		agent.radBlockedUntil = os.clock() + 12
 	end
-	-- Demolisher C4 chest weakpoint trigger!
+	-- Breacher C4 chest weakpoint trigger!
 	if agent.spec.id == "demolisher" and agent.c4ArmedAt == 0 and (hitPart.Name == "C4Trigger" or hitPart.Name == "UpperTorso") then
 		agent.c4ArmedAt = os.clock()
 		local c4 = agent.model:FindFirstChild("C4Trigger") :: BasePart?
@@ -763,7 +763,7 @@ function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot:
 			end
 		end
 		if hooks then
-			hooks.onSayAll("DEMOLISHER C4 ARMED — TAKE COVER!", "red")
+			hooks.onSayAll("BREACHER C4 ARMED — TAKE COVER!", "red")
 		end
 	end
 	agent.lastAttacker = attacker
@@ -780,7 +780,7 @@ function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot:
 		end
 	end
 
-	-- Stagger & knockback impulse (stronger on headshots, lighter on Bloaters/Demolishers)
+	-- Stagger & knockback impulse (stronger on headshots, lighter on Bursters/Breachers)
 	local now = os.clock()
 	local stagger = agent.spec.stagger * (if headshot then 1.45 else 1)
 	if stagger > 0.05 then
@@ -803,7 +803,7 @@ function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot:
 	return killed, hp, agent.maxHealth, agent.displayName
 end
 
--- Chunk Heatmap: noisy base/combat activity summons a Screamer when chunk heat hits 100!
+-- Chunk Heatmap: noisy base/combat activity summons a Howler when chunk heat hits 100!
 function Zombies.addHeat(pos: Vector3, amount: number, source: Player?)
 	if frozenAI or not autoSpawn or amount <= 0 then
 		return
@@ -830,7 +830,7 @@ function Zombies.addHeat(pos: Vector3, amount: number, source: Player?)
 		if g then
 			local m = Zombies.spawn("screamer", g, { target = source })
 			if m and hooks then
-				hooks.onSayAll("A SCREAMER heard your activity nearby!", "red")
+				hooks.onSayAll("A HOWLER heard your activity nearby!", "red")
 			end
 		end
 	end
@@ -1184,16 +1184,16 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 	if agent.state == "dead" or not agent.model.Parent or not agent.root.Parent then
 		return
 	end
-	-- Radiated passive HP regeneration (+6 HP/s unless suppressed by Rad Remover mod)
+	-- Toxic passive HP regeneration (+6 HP/s unless suppressed by Neutralizer mod)
 	if agent.variant == "radiated" and now > agent.radBlockedUntil and agent.humanoid.Health < agent.maxHealth then
 		agent.humanoid.Health = math.min(agent.maxHealth, agent.humanoid.Health + 6 * dt)
 	end
-	-- Demolisher C4 countdown
+	-- Breacher C4 countdown
 	if agent.c4ArmedAt > 0 and now - agent.c4ArmedAt >= 2.5 then
 		detonateZombie(agent, 22, 72, 480, "demolisher")
 		return
 	end
-	-- Infected Cop low-HP suicide swell (< 28% HP)
+	-- Patrolman low-health burst (< 28% HP)
 	if agent.spec.id == "cop" and agent.copSwellAt == 0 and agent.humanoid.Health <= agent.maxHealth * 0.28 and agent.target then
 		agent.copSwellAt = now
 		agent.model:SetAttribute("AlertAt", workspace:GetServerTimeNow())
@@ -1328,7 +1328,7 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 				agent.nextSpecial = now + 18.0
 				agent.model:SetAttribute("AlertAt", workspace:GetServerTimeNow())
 				if hooks then
-					hooks.onSayAll("SCREAMER SHRIEK — REINFORCEMENTS INCOMING!", "red")
+					hooks.onSayAll("HOWLER SHRIEK — REINFORCEMENTS INCOMING!", "red")
 				end
 				for _ = 1, 4 do
 					local ang = r:NextNumber(0, math.pi * 2)

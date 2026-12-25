@@ -34,7 +34,7 @@ export type Piece = {
 	noClipBullets: boolean?, -- true for bars/wire (visual indicator)
 	tint: Color3?, -- optional SurfaceAppearance tint
 	isBedroll: boolean?, -- sets player respawn + local spawn deadzone
-	isClaim: boolean?, -- Land Claim Block (protects base + spawn deadzone)
+	isClaim: boolean?, -- Base Marker (protects base + spawn deadzone)
 	claimRadius: number?, -- safe ambient spawn deadzone radius in studs
 	station: string?, -- "campfire" | "forge" | "workbench" | "dew"
 	electric: string?, -- "generator" | "relay" | "fence" | "blade" | "turret" | "light"
@@ -396,7 +396,7 @@ Building.PIECES = {
 	},
 	claimblock = {
 		id = "claimblock",
-		name = "Land Claim Block",
+		name = "Base Marker",
 		model = "SteelBlock",
 		made = "metal",
 		health = 7000,
@@ -414,7 +414,7 @@ Building.PIECES = {
 	-- ELECTRICITY GRID & POWERED HORDE TRAPS
 	generator = {
 		id = "generator",
-		name = "Generator Bank",
+		name = "Generator",
 		model = "Generator",
 		made = "metal",
 		health = 1800,
@@ -429,7 +429,7 @@ Building.PIECES = {
 	},
 	efence = {
 		id = "efence",
-		name = "Electric Fence Post",
+		name = "Shock Fence Post",
 		model = "IronBars",
 		made = "metal",
 		health = 1200,
@@ -445,7 +445,7 @@ Building.PIECES = {
 	},
 	bladetrap = {
 		id = "bladetrap",
-		name = "Spinning Blade Trap",
+		name = "Floor Saw",
 		model = "SpikeTrap",
 		made = "metal",
 		health = 1600,
@@ -461,7 +461,7 @@ Building.PIECES = {
 	},
 	darttrap = {
 		id = "darttrap",
-		name = "Dart Trap",
+		name = "Wall Darts",
 		model = "StorageCrate",
 		made = "metal",
 		health = 1400,
@@ -477,7 +477,7 @@ Building.PIECES = {
 	},
 	turret = {
 		id = "turret",
-		name = "Auto Turret",
+		name = "Sentry Gun",
 		model = "Floodlight",
 		made = "metal",
 		health = 1800,

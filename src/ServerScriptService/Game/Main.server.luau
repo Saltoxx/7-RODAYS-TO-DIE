@@ -294,6 +294,14 @@ local function equip(player: Player)
 	weld.Part0, weld.Part1 = root, part
 	weld.C0, weld.C1 = CFrame.new(0.6, 0.4, -1.5), grip
 	weld.Parent = part
+	for _, trim in held:GetDescendants() do
+		if trim:IsA("BasePart") and trim ~= part then
+			local stick = Instance.new("Weld")
+			stick.Part0, stick.Part1, stick.C0 = part, trim, part.CFrame:ToObjectSpace(trim.CFrame)
+			stick.Parent = trim
+			trim.Anchored = false
+		end
+	end
 	local palm = CFrame.new(0, 0.1, 0) * CFrame.Angles(0, 0, -math.pi / 2) -- small things sit on an open hand
 	local torso = character:FindFirstChild("UpperTorso") :: BasePart?
 	for _, side in { { "Right", if item.uses or item.light then item.hand or CFrame.identity else palm, 1 }, { "Left", item.left, -1 } } :: { { any } } do
@@ -500,9 +508,7 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any)
 				if killed then
 					addXp(player, if headshot then 65 elseif sneak then 60 else 45)
 				end
-			else
-				humanoid:TakeDamage(dmg)
-			end
+			end -- anyone else standing there is a trader
 		end
 		return
 	end
@@ -1647,6 +1653,9 @@ function DO.interact(player, data, target)
 		local store = World.makeContainer(block.model)
 		Tell:FireClient(player, "loot", block.piece.name, Items.pack(store))
 	elseif block.piece.pickupItem then
+		if block.owner ~= player.UserId and (block.piece.isBedroll or block.piece.isClaim or Base.isClaimedByOther(block.model, player)) then
+			return say(player, "That belongs to another survivor", "red")
+		end
 		local itemId = Base.pickup(block.model)
 		if itemId then
 			local left = give(player, Items.new(itemId, 1))
@@ -1744,6 +1753,9 @@ function DO.vehicle(player, data, action, target)
 		local ok, msg = Vehicles.refuel(entry.model, 65)
 		say(player, msg, if ok then "green" else "red")
 	elseif action == "pack" then
+		if entry.ownerId ~= player.UserId and Players:GetPlayerByUserId(entry.ownerId) then
+			return say(player, "That belongs to another survivor", "red")
+		end
 		local kind, err, fuel = Vehicles.packUp(entry.model)
 		if not kind then
 			return say(player, err or "Cannot pack vehicle", "red")
@@ -1800,7 +1812,7 @@ function DO.trader(player, data, action, traderId, arg)
 		data.prog.dukes += payout
 		sync(player)
 		syncProg(player)
-		say(player, `Sold {qty}x {iName} for +{payout} Dukes`, "green")
+		say(player, `Sold {qty}x {iName} for +{payout} Scrip`, "green")
 		Tell:FireClient(player, "trader", Traders.payload(player, traderId))
 	elseif action == "accept" and type(arg) == "string" then
 		local ok, msg = Traders.acceptQuest(player, traderId, arg)
@@ -2082,7 +2094,7 @@ function DO.admin(player, data, cmd, a, b)
 		data.prog.points += 10
 		data.prog.dukes += 5000
 		syncProg(player)
-		say(player, "Unlocked all magazines (Rank 10), +10 Skill Points, +5,000 Dukes", "green")
+		say(player, "Unlocked all magazines (Rank 10), +10 Skill Points, +5,000 Scrip", "green")
 	elseif cmd == "addXp" then
 		addXp(player, 500)
 		say(player, "+500 XP granted", "green")

@@ -124,7 +124,7 @@ Zombies.ALL = {
 	},
 	bloater = {
 		id = "bloater",
-		name = "Bloater",
+		name = "Burster",
 		model = "ZombieBloater",
 		health = 280,
 		damage = 30,
@@ -152,7 +152,7 @@ Zombies.ALL = {
 	},
 	cop = {
 		id = "cop",
-		name = "Infected Cop",
+		name = "Patrolman",
 		model = "ZombieCop",
 		health = 340,
 		damage = 28,
@@ -180,7 +180,7 @@ Zombies.ALL = {
 	},
 	spider = {
 		id = "spider",
-		name = "Spider Leaper",
+		name = "Leaper",
 		model = "ZombieSpider",
 		health = 115,
 		damage = 16,
@@ -208,7 +208,7 @@ Zombies.ALL = {
 	},
 	screamer = {
 		id = "screamer",
-		name = "Screamer",
+		name = "Howler",
 		model = "ZombieScreamer",
 		health = 125,
 		damage = 15,
@@ -236,7 +236,7 @@ Zombies.ALL = {
 	},
 	demolisher = {
 		id = "demolisher",
-		name = "Demolisher",
+		name = "Breacher",
 		model = "ZombieDemolisher",
 		health = 650,
 		damage = 40,
@@ -270,7 +270,7 @@ function Zombies.pick(r: Random, horde: boolean?, skulls: number?): string
 	local function weightOf(id: string): number
 		local w = Zombies.ALL[id].weight
 		if id == "screamer" then
-			return 0 -- Screamers spawn via Chunk Heatmap or Admin
+			return 0 -- Howlers spawn via Chunk Heatmap or Admin
 		end
 		if id == "demolisher" then
 			if not horde and sk < 5 then

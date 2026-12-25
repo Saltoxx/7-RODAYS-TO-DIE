@@ -1,7 +1,7 @@
 --!strict
 -- Server-authoritative Electricity Grid & Powered Horde Traps:
--- Generator Banks burn gas to push watts across visible sagging Beams to Floodlights,
--- Electric Fence Posts (stun + shock arc), Spinning Blade Traps, Dart Traps, and Auto Turrets.
+-- Generators burn gas to push watts across visible sagging Beams to Floodlights,
+-- Shock Fence Posts (stun + shock arc), Floor Saws, Wall Darts, and Sentry Guns.
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -26,7 +26,7 @@ type Link = {
 local generators: { [Model]: GenState } = {}
 local links: { Link } = {}
 local powered: { [Model]: boolean } = {}
-local rested: { [Instance]: { [Instance]: number } } = setmetatable({}, { __mode = "k" }) :: any
+local rested: { [Instance]: { [Instance]: number } } = {}
 local onShotFx: ((fromPos: Vector3, toPos: Vector3, kind: string) -> ())? = nil
 
 local WATTS_COST: { [string]: number } = {
@@ -41,11 +41,16 @@ local WATTS_COST: { [string]: number } = {
 local function due(trap: Instance, victim: Instance, gap: number, now: number): boolean
 	local by = rested[trap]
 	if not by then
-		by = setmetatable({}, { __mode = "k" }) :: any
+		by = {}
 		rested[trap] = by
 	end
 	if (by[victim] or 0) > now then
 		return false
+	end
+	for other, till in by do
+		if till <= now then
+			by[other] = nil
+		end
 	end
 	by[victim] = now + gap
 	return true
@@ -208,7 +213,7 @@ function Electricity.wire(fromModel: Model, toModel: Model): (boolean, string)
 	local b1 = Base.getBlock(fromModel)
 	local b2 = Base.getBlock(toModel)
 	if not b1 or not b2 or not b1.piece.electric or not b2.piece.electric then
-		return false, "Both blocks must be electrical (Generator, Fence, Blade/Dart Trap, Turret, Floodlight)"
+		return false, "Both blocks must be electrical (Generator, Fence, Floor Saw, Wall Darts, Turret, Floodlight)"
 	end
 	local p1, p2 = fromModel:GetPivot().Position, toModel:GetPivot().Position
 	if (p1 - p2).Magnitude > 52 then
@@ -363,7 +368,7 @@ function Electricity.step(dt: number, liveZombies: { { model: Model, pos: Vector
 		end
 	end
 
-	-- 3. Powered Traps (Blade Trap, Dart Trap, Auto Turret)
+	-- 3. Powered Traps (Floor Saw, Wall Darts, Sentry Gun)
 	for model, isOn in table.clone(powered) do
 		if not isOn or not model.Parent then
 			powered[model] = nil

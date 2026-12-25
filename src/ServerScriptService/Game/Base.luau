@@ -42,7 +42,7 @@ local byKey: { [string]: Block } = {} -- primary key -> Block
 local occupied: { [string]: Block } = {} -- any occupied cell key -> Block
 local byModel: { [Model]: Block } = {}
 local bedrolls: { [number]: Block } = {} -- userId -> active Bedroll block
-local claims: { [number]: Block } = {} -- userId -> active Land Claim Block
+local claims: { [number]: Block } = {} -- userId -> active Base Marker
 local onCollapseEffect: ((pos: Vector3, made: string) -> ())? = nil
 local onZombieCrush: ((pos: Vector3, radius: number, damage: number) -> ())? = nil
 
@@ -187,7 +187,7 @@ local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: num
 		rotor.Parent = model
 	end
 
-	-- Subtle green beacon glow on Land Claim Blocks so players spot their claim easily
+	-- Subtle green beacon glow on Base Markers so players spot their claim easily
 	if piece.isClaim and model.PrimaryPart then
 		local spot = Instance.new("Attachment")
 		spot.Name = "ClaimGlow"
@@ -520,7 +520,7 @@ function Base.place(player: Player, pieceId: string, gx: number, gy: number, gz:
 		end
 	end
 
-	-- One active Bedroll or Land Claim Block per player (placing a new one removes the old one cleanly)
+	-- One active Bedroll or Base Marker per player (placing a new one removes the old one cleanly)
 	if piece.isBedroll and bedrolls[player.UserId] then
 		local prev = bedrolls[player.UserId]
 		unregister(prev)
@@ -757,7 +757,7 @@ function Base.setStaticZones(zones: { { pos: Vector3, radius: number } })
 	staticSafeZones = zones
 end
 
--- True when pos falls inside any active Bedroll, Land Claim Block, or Trader Outpost ambient spawn deadzone.
+-- True when pos falls inside any active Bedroll, Base Marker, or Trader Outpost ambient spawn deadzone.
 function Base.isProtectedZone(pos: Vector3): boolean
 	for _, z in staticSafeZones do
 		if (pos.X - z.pos.X) ^ 2 + (pos.Z - z.pos.Z) ^ 2 <= z.radius * z.radius then

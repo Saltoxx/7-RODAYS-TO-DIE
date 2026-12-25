@@ -1,5 +1,5 @@
 --!strict
--- 5 Biome Traders (Rekt, Jen, Bob, Hugh, Joel): Duke's Tokens Buy/Sell economy,
+-- 5 Biome Traders (Odell, Wren, Axle, Silas, Vesper): Scrip Buy/Sell economy,
 -- biome-specialized rotating stock, and Tier 1-5 Clear & Fetch POI Quests.
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -30,7 +30,7 @@ export type TraderDef = {
 Traders.ALL = {
 	rekt = {
 		id = "rekt",
-		name = "Trader Rekt",
+		name = "Odell Finch",
 		specialty = "Farming, Tools & Basics",
 		region = "forest",
 		cityId = "Harlow",
@@ -54,7 +54,7 @@ Traders.ALL = {
 	},
 	jen = {
 		id = "jen",
-		name = "Trader Jen",
+		name = "Wren Calloway",
 		specialty = "First Aid, Hot Food & Magazines",
 		region = "burnt",
 		cityId = "Burnt",
@@ -77,7 +77,7 @@ Traders.ALL = {
 	},
 	bob = {
 		id = "bob",
-		name = "Trader Bob",
+		name = "Axle Moreno",
 		specialty = "Vehicles, Fuel & Metals",
 		region = "desert",
 		cityId = "Desert",
@@ -100,7 +100,7 @@ Traders.ALL = {
 	},
 	hugh = {
 		id = "hugh",
-		name = "Trader Hugh",
+		name = "Silas Frost",
 		specialty = "Firearms, Ammo & Explosives",
 		region = "snow",
 		cityId = "Snow",
@@ -124,7 +124,7 @@ Traders.ALL = {
 	},
 	joel = {
 		id = "joel",
-		name = "Trader Joel",
+		name = "Vesper Kane",
 		specialty = "High-Tier Gear, Mods & Traps",
 		region = "waste",
 		cityId = "Wasteland",
@@ -308,14 +308,14 @@ function Traders.buy(player: Player, traderId: string, stockIndex: number, dukes
 		return false, "Item unavailable", 0, nil
 	end
 	if dukes < entry.price then
-		return false, `Need {entry.price} Dukes (you have {dukes})`, 0, nil
+		return false, `Need {entry.price} Scrip (you have {dukes})`, 0, nil
 	end
 	local stack = Items.new(entry.id, entry.n, 1, entry.grade)
 	local item = Items.ALL[entry.id]
 	if item.clip then
 		stack.clip = item.clip
 	end
-	return true, `Bought {entry.n}x {item.name} for {entry.price} Dukes`, entry.price, stack
+	return true, `Bought {entry.n}x {item.name} for {entry.price} Scrip`, entry.price, stack
 end
 
 function Traders.sellValue(stack: Items.Stack): number
@@ -511,7 +511,7 @@ function Traders.turnIn(player: Player): (boolean, string, number, number, { Ite
 
 	pq.completedInTier += 1
 	pq.totalCompleted += 1
-	local msg = `Quest Complete! +{dukes} Dukes, +{xp} XP`
+	local msg = `Quest Complete! +{dukes} Scrip, +{xp} XP`
 	if tier == 1 and pq.completedInTier >= 2 then
 		table.insert(rewards, Items.new("bicycle", 1))
 		msg ..= " + FREE BICYCLE!"

@@ -264,10 +264,10 @@ function Admin.new(root: Frame, view: any, state: any, act: any)
 		btn(row, zInnerW - 246, 5, 62, zRowH - 10, "+1", KEY_AMBER, function()
 			act.admin("spawn", entry.id, 1)
 		end, 14)
-		btn(row, zInnerW - 180, 5, 58, zRowH - 10, "FERAL", rgb(186, 114, 24), function()
+		btn(row, zInnerW - 180, 5, 58, zRowH - 10, "RABID", rgb(186, 114, 24), function()
 			act.admin("spawn", "feral:" .. entry.id, 1)
 		end, 13)
-		btn(row, zInnerW - 118, 5, 54, zRowH - 10, "RAD", rgb(48, 128, 42), function()
+		btn(row, zInnerW - 118, 5, 54, zRowH - 10, "TOXIC", rgb(48, 128, 42), function()
 			act.admin("spawn", "rad:" .. entry.id, 1)
 		end, 13)
 		btn(row, zInnerW - 60, 5, 54, zRowH - 10, "+5", KEY_RED, function()
@@ -324,7 +324,7 @@ function Admin.new(root: Frame, view: any, state: any, act: any)
 	end, 16)
 	py += pBtnH + 6
 
-	btn(pScroll, 0, py, halfW, pBtnH, "MAX MAGS + 10 SP + 5K DUKES", KEY_AMBER, function()
+	btn(pScroll, 0, py, halfW, pBtnH, "MAX MAGS + 10 SP + 5K SCRIP", KEY_AMBER, function()
 		act.admin("allMags")
 	end, 14)
 	btn(pScroll, halfW + 6, py, pInnerW - halfW - 6, pBtnH, "+500 XP (LEVEL UP)", KEY_GREEN, function()
@@ -359,11 +359,11 @@ function Admin.new(root: Frame, view: any, state: any, act: any)
 	})
 	py += 22
 	local traderTps = {
-		{ "REKT (FOREST)", "trader_rekt" },
-		{ "JEN (BURNT)", "trader_jen" },
-		{ "BOB (DESERT)", "trader_bob" },
-		{ "HUGH (SNOW)", "trader_hugh" },
-		{ "JOEL (WASTE)", "trader_joel" },
+		{ "ODELL (PINEWOOD)", "trader_rekt" },
+		{ "WREN (CINDER)", "trader_jen" },
+		{ "AXLE (REDROCK)", "trader_bob" },
+		{ "SILAS (FROST)", "trader_hugh" },
+		{ "VESPER (DEADLANDS)", "trader_joel" },
 	}
 	local trW = math.floor((pInnerW - 16) / 5)
 	for i, tp in traderTps do

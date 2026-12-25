@@ -1,6 +1,6 @@
 --!strict
--- Shared 7DtD-style progression: XP & Leveling, 5 Attributes/Perks, 6 Crafting Magazine series,
--- Q1-Q6 item quality scaling, and Biome Loot Stage formulas.
+-- Shared progression: XP & Leveling, 5 Attributes/Perks, 6 Crafting Magazine series,
+-- Q1-Q6 item quality scaling, and Biome Loot Level formulas.
 local Progression = {}
 
 export type PerkDef = {
@@ -33,35 +33,35 @@ Progression.PERK_ORDER = { "miner", "looter", "brawler", "marksman", "engineer" 
 Progression.PERKS = {
 	miner = {
 		id = "miner",
-		name = "Miner 69'er",
+		name = "Rockbreaker",
 		attr = "STR",
 		maxRank = 5,
 		desc = "+18% harvesting, mining & terrain digging power per rank.",
 	},
 	looter = {
 		id = "looter",
-		name = "Lucky Looter",
+		name = "Keen Eye",
 		attr = "PER",
 		maxRank = 5,
-		desc = "+18% Loot Stage bonus for higher Q1-Q6 gear & rare drops.",
+		desc = "+18% Loot Level bonus for higher Q1-Q6 gear & rare drops.",
 	},
 	brawler = {
 		id = "brawler",
-		name = "Heavy Hitter",
+		name = "Heavy Swing",
 		attr = "STR",
 		maxRank = 5,
 		desc = "+14% melee damage and -8% melee stamina cost per rank.",
 	},
 	marksman = {
 		id = "marksman",
-		name = "Dead Eye",
+		name = "Steady Aim",
 		attr = "AGI",
 		maxRank = 5,
 		desc = "+12% firearm & bow damage and +10% reload speed per rank.",
 	},
 	engineer = {
 		id = "engineer",
-		name = "Adv. Engineering",
+		name = "Tinkerer",
 		attr = "INT",
 		maxRank = 5,
 		desc = "+15% crafting speed, +10% XP, and +4% chance of an extra magazine in each box, per rank.",
@@ -73,27 +73,27 @@ Progression.MAGS = {
 	forge = {
 		id = "forge",
 		itemId = "mag_forge",
-		name = "Forge Ahead",
+		name = "The Smith's Almanac",
 		color = rgb(224, 134, 62),
 		milestones = {
 			{ rank = 1, label = "Forge" },
-			{ rank = 2, label = "Scavenger Armor" },
+			{ rank = 2, label = "Forager Armor" },
 			{ rank = 3, label = "Workbench" },
-			{ rank = 4, label = "Miner Armor" },
+			{ rank = 4, label = "Quarry Armor" },
 			{ rank = 5, label = "Forged Steel" },
-			{ rank = 6, label = "Commando Armor" },
+			{ rank = 6, label = "Trooper Armor" },
 		},
 	},
 	guns = {
 		id = "guns",
 		itemId = "mag_guns",
-		name = "Gunsmith Weekly",
+		name = "Powder & Brass",
 		color = rgb(214, 78, 66),
 		milestones = {
 			{ rank = 2, label = "Ammo, Crossbow & Pipe Bomb" },
 			{ rank = 3, label = "Silencer & Extended Mag" },
 			{ rank = 4, label = "Old Pistol" },
-			{ rank = 5, label = "Frag Grenade & Rad Remover" },
+			{ rank = 5, label = "Frag Grenade & Neutralizer" },
 			{ rank = 6, label = "Shotgun & Hunting Rifle" },
 			{ rank = 8, label = "Assault Rifle" },
 		},
@@ -101,23 +101,23 @@ Progression.MAGS = {
 	vehicles = {
 		id = "vehicles",
 		itemId = "mag_vehicles",
-		name = "Vehicle Adventures",
+		name = "Backroad Mechanic",
 		color = rgb(88, 178, 224),
 		milestones = {
 			{ rank = 2, label = "Bicycle" },
 			{ rank = 4, label = "Minibike" },
 			{ rank = 6, label = "Motorcycle" },
-			{ rank = 8, label = "4x4 Truck" },
+			{ rank = 8, label = "Pickup Truck" },
 		},
 	},
 	cooking = {
 		id = "cooking",
 		itemId = "mag_cooking",
-		name = "Home Cooking",
+		name = "Camp Kitchen",
 		color = rgb(138, 198, 86),
 		milestones = {
 			{ rank = 1, label = "Black Coffee" },
-			{ rank = 2, label = "Yucca Juice" },
+			{ rank = 2, label = "Cactus Cooler" },
 			{ rank = 4, label = "Meat Stew" },
 		},
 	},
@@ -135,13 +135,13 @@ Progression.MAGS = {
 	traps = {
 		id = "traps",
 		itemId = "mag_traps",
-		name = "Electrical Traps",
+		name = "Live Wire",
 		color = rgb(234, 198, 64),
 		milestones = {
 			{ rank = 2, label = "Generator & Wire Tool" },
-			{ rank = 3, label = "Electric Fence Post" },
-			{ rank = 5, label = "Blade & Dart Traps" },
-			{ rank = 7, label = "Auto Turret" },
+			{ rank = 3, label = "Shock Fence Post" },
+			{ rank = 5, label = "Floor Saw & Wall Darts" },
+			{ rank = 7, label = "Sentry Gun" },
 		},
 	},
 } :: { [string]: MagDef }
@@ -220,7 +220,7 @@ function Progression.craftedGrade(magRank: number): number
 	return math.clamp(1 + math.floor(magRank / 2), 1, 6)
 end
 
--- Biome Loot Stage scaling: Pine Forest 1.0x -> Burnt 1.3x -> Desert 1.6x -> Snow 2.0x -> Wasteland 2.5x
+-- Biome Loot Level scaling: Pinewood 1.0x -> Burnt 1.3x -> Desert 1.6x -> Snow 2.0x -> Wasteland 2.5x
 local BIOME_STAGE: { [string]: { mult: number, flat: number } } = {
 	forest = { mult = 1.0, flat = 0 },
 	burnt = { mult = 1.3, flat = 10 },
@@ -236,7 +236,7 @@ function Progression.lootStage(level: number, day: number, region: string, loote
 	return math.floor((base * bm.mult + bm.flat) * perkMult)
 end
 
--- Rolls a Q1-Q6 quality tier for looted tools/weapons based on current Loot Stage.
+-- Rolls a Q1-Q6 quality tier for looted tools/weapons based on current Loot Level.
 function Progression.rollGrade(lootStage: number, rng: Random): number
 	local maxQ = if lootStage >= 95 then 6 elseif lootStage >= 68 then 5 elseif lootStage >= 44 then 4 elseif lootStage >= 24 then 3 elseif lootStage >= 12 then 2 else 1
 	local minQ = math.max(1, maxQ - 2)
@@ -256,10 +256,10 @@ end
 
 Progression.ARMOR_SLOTS = { "head", "chest", "gloves", "boots" }
 Progression.ARMOR_SETS = {
-	rogue = { name = "Rogue Set (Light)", bonus = "+25% Sneak Damage & +15% Move Speed" },
-	scav = { name = "Scavenger Set (Med)", bonus = "+25% Loot Stage & +15% XP Gain" },
-	miner = { name = "Miner Set (Heavy)", bonus = "+35% Harvest/Dig & -20% Tool Wear" },
-	cmd = { name = "Commando Set (Heavy)", bonus = "+20% Firearm Damage & +15% Stamina Regen" },
+	rogue = { name = "Prowler Set (Light)", bonus = "+25% Sneak Damage & +15% Move Speed" },
+	scav = { name = "Forager Set (Med)", bonus = "+25% Loot Level & +15% XP Gain" },
+	miner = { name = "Quarry Set (Heavy)", bonus = "+35% Harvest/Dig & -20% Tool Wear" },
+	cmd = { name = "Trooper Set (Heavy)", bonus = "+20% Firearm Damage & +15% Stamina Regen" },
 }
 
 return Progression

@@ -1,5 +1,5 @@
 --!strict
--- Trader Outpost UI: Buy biome-specialized gear with Duke's Tokens, Sell bag loot, and Accept/Turn-In Tier 1-5 Quests.
+-- Trader Outpost UI: Buy biome-specialized gear with Scrip, Sell bag loot, and Accept/Turn-In Tier 1-5 Quests.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Kit = require(script.Parent.Kit)
@@ -47,7 +47,7 @@ function TraderUI.new(root: Frame, view: any, state: any, act: any)
 	panel.title.TextSize = if compact then 19 else 22
 	panel.title.TextColor3 = GOLD
 
-	local dukesLbl = text(panel.head, "100 DUKES", if compact then 15 else 18, {
+	local dukesLbl = text(panel.head, "100 SCRIP", if compact then 15 else 18, {
 		Body = true,
 		Position = UDim2.new(0, 220, 0, 0),
 		Size = UDim2.new(1, -220 - HEAD - 12, 1, 0),
@@ -114,7 +114,7 @@ function TraderUI.new(root: Frame, view: any, state: any, act: any)
 			tone(b, if tid == activeTab then KEY_GO else KEY)
 		end
 		local dukes = (state.prog and state.prog.dukes) or 0
-		dukesLbl.Text = `{dukes} DUKES`
+		dukesLbl.Text = `{dukes} SCRIP`
 		scroll:ClearAllChildren()
 		if not currentData then
 			return
@@ -138,7 +138,7 @@ function TraderUI.new(root: Frame, view: any, state: any, act: any)
 				text(row, `{item.name}{qtyStr}{qStr}`, 17, { Position = UDim2.fromOffset(52, 4), Size = UDim2.fromOffset(rowW - 210, 22), TextColor3 = if entry.grade then Progression.QUALITY_COLORS[entry.grade] else Kit.WHITE, TextTruncate = Enum.TextTruncate.AtEnd })
 				text(row, item.text, 12, { Body = true, Position = UDim2.fromOffset(52, 26), Size = UDim2.fromOffset(rowW - 210, 18), TextColor3 = DIM, TextTruncate = Enum.TextTruncate.AtEnd })
 				local canAfford = dukes >= entry.price
-				btn(row, rowW - 146, 8, 138, rowH - 16, `BUY · {entry.price} D`, if canAfford then KEY_GREEN else KEY, function()
+				btn(row, rowW - 146, 8, 138, rowH - 16, `BUY · {entry.price} S`, if canAfford then KEY_GREEN else KEY, function()
 					act.send("trader", "buy", currentData.id, entry.index)
 				end, 15)
 				y += rowH + 4
@@ -162,13 +162,13 @@ function TraderUI.new(root: Frame, view: any, state: any, act: any)
 				ItemModels.show(ItemModels.new(row, UDim2.fromOffset(26, rowH / 2), UDim2.fromOffset(38, 38)), stack.id)
 				local qStr = if stack.grade then ` [Q{stack.grade}]` else ""
 				text(row, `{item.name} x{stack.n}{qStr}`, 17, { Position = UDim2.fromOffset(52, 12), Size = UDim2.fromOffset(rowW - 210, 24), TextColor3 = Kit.WHITE, TextTruncate = Enum.TextTruncate.AtEnd })
-				btn(row, rowW - 146, 7, 138, rowH - 14, `SELL +{val} D`, KEY_GO, function()
+				btn(row, rowW - 146, 7, 138, rowH - 14, `SELL +{val} S`, KEY_GO, function()
 					act.send("trader", "sell", currentData.id, slotIdx)
 				end, 15)
 				y += rowH + 4
 			end
 			if not any then
-				text(scroll, "Your backpack is empty. Loot towns and bring items here to earn Duke's Tokens!", 16, { Body = true, Position = UDim2.fromOffset(12, 20), Size = UDim2.fromOffset(rowW - 24, 48), TextWrapped = true, TextColor3 = DIM })
+				text(scroll, "Your backpack is empty. Loot towns and bring items here to earn Scrip!", 16, { Body = true, Position = UDim2.fromOffset(12, 20), Size = UDim2.fromOffset(rowW - 24, 48), TextWrapped = true, TextColor3 = DIM })
 				y = 80
 			end
 		else
@@ -196,7 +196,7 @@ function TraderUI.new(root: Frame, view: any, state: any, act: any)
 					local card = new("Frame", { Position = UDim2.fromOffset(4, y), Size = UDim2.fromOffset(rowW, 84), BackgroundColor3 = rgb(36, 35, 33), BackgroundTransparency = 0.2 }, scroll)
 					Kit.edge(card)
 					text(card, `TIER {job.tier} — {string.upper(job.title)}`, 18, { Position = UDim2.fromOffset(12, 6), Size = UDim2.fromOffset(rowW - 180, 24), TextColor3 = Kit.WHITE })
-					text(card, `Location: {job.cityName}  ·  Reward: {job.dukes} Dukes, {job.xp} XP, {job.bonus}`, 14, { Body = true, Position = UDim2.fromOffset(12, 34), Size = UDim2.fromOffset(rowW - 180, 40), TextWrapped = true, TextColor3 = GOLD })
+					text(card, `Location: {job.cityName}  ·  Reward: {job.dukes} Scrip, {job.xp} XP, {job.bonus}`, 14, { Body = true, Position = UDim2.fromOffset(12, 34), Size = UDim2.fromOffset(rowW - 180, 40), TextWrapped = true, TextColor3 = GOLD })
 					btn(card, rowW - 156, 22, 144, 40, "ACCEPT JOB", KEY_GREEN, function()
 						act.send("trader", "accept", currentData.id, job.kind)
 					end, 16)

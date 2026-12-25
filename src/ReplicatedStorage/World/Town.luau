@@ -113,7 +113,7 @@ local BIOME_FLOOR_SLOT: { [string]: string } = {
 }
 
 local CITY_DEFS: { [string]: { displayName: string, seed: number, skulls: number, tempC: number, subtitle: string, style: string } } = {
-	Harlow = { displayName = "Harlow", seed = 7, skulls = 2, tempC = 9, subtitle = "Pine Forest Town", style = "harlow" },
+	Harlow = { displayName = "Harlow", seed = 7, skulls = 2, tempC = 9, subtitle = "Pinewood Town", style = "harlow" },
 	NorthEast = { displayName = "Pinebrook", seed = 19, skulls = 1, tempC = 11, subtitle = "Timber Crossroads", style = "logging" },
 	South = { displayName = "Millhaven", seed = 31, skulls = 2, tempC = 12, subtitle = "Southern Border Outpost", style = "border" },
 	Snow = { displayName = "Frostpine", seed = 43, skulls = 4, tempC = -8, subtitle = "Alpine Mining City", style = "snow_city" },
@@ -159,11 +159,11 @@ Town.CITIES = CITIES_LIST
 Town.BY_ID = CITIES_BY_ID
 
 local REGION_NAMES: { [string]: { name: string, skulls: number, tempC: number } } = {
-	forest = { name = "Pine Forest", skulls = 1, tempC = 10 },
-	burnt = { name = "Burnt Forest", skulls = 2, tempC = 25 },
-	desert = { name = "Red Desert", skulls = 3, tempC = 37 },
-	snow = { name = "Snowy Highlands", skulls = 4, tempC = -9 },
-	waste = { name = "The Wasteland", skulls = 5, tempC = 15 },
+	forest = { name = "Pinewood", skulls = 1, tempC = 10 },
+	burnt = { name = "Cinder Woods", skulls = 2, tempC = 25 },
+	desert = { name = "Redrock Flats", skulls = 3, tempC = 37 },
+	snow = { name = "Frost Highlands", skulls = 4, tempC = -9 },
+	waste = { name = "The Deadlands", skulls = 5, tempC = 15 },
 }
 
 -- Returns the city or wilderness biome name, skull danger (1..5), and ambient temperature at world (x, z).
@@ -1275,7 +1275,7 @@ function BUILDERS.snow_outpost(meta)
 	biomePlants(meta.region, meta.half, false)
 end
 
--- 7. CINDERFALL (Burnt Forest Wildfire-Ravaged Crossroads Town)
+-- 7. CINDERFALL (Cinder Woods Wildfire-Ravaged Crossroads Town)
 function BUILDERS.burnt_town(meta)
 	local pal = BIOME_TINTS.burnt
 	shop("CharredMarket", 41, 32.9, 0, { bays = 3, door = 2, stock = "shelves", sign = "ShopSign", wrecked = true, ladder = true, palette = pal })
