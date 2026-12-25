@@ -73,7 +73,7 @@ def auger():
     lat((0, -64, zb), [(1.35, 0), (2.4, 1.2), (1.1, 4), (.1, 7)], "edge_t", "F", 8)
     done("Auger", [("front", (-1, 0, .12)), ("three", (-.8, -.7, .5)), ("fp", (-20, 60, 32), (2, -40, -8), 24)], 5000)
 
-def wall_torch():
+def wall_torch():  # shortcut: the plate is on the wrong side and the copy in the game was turned half round by hand; turn it here before importing it again
     """Stands on its bottom centre, leans out from the wall that is at +Y."""
     start(.35, 331, .1); k = 1 / CM
     c = lambda x, y, z: (x * k, y * k, z * k)
