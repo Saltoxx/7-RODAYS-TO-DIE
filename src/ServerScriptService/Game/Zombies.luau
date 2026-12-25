@@ -619,8 +619,8 @@ function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, targ
 	end
 	local isHorde = opts ~= nil and opts.horde == true
 	local id = if kind and ZData.ALL[kind] then kind else ZData.pick(r, isHorde, opts and opts.skulls)
-	if isHorde and not kind and id == "demolisher" and hordesBefore() < 1 then
-		id = "farmer" -- nobody meets their first Breacher in their first horde
+	if isHorde and not kind and hordesBefore() < 1 and (id == "demolisher" or id == "cop" and r:NextNumber() < 0.5) then
+		id = "farmer" -- the first horde has no Breachers and half the Patrolmen, whose spit reaches over any wall
 	end
 	local spec = ZData.ALL[id]
 	local variant = if opts and opts.variant then opts.variant else rollVariant(at, isHorde)
