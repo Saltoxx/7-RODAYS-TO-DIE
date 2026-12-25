@@ -8,13 +8,13 @@ local Survivor = {}
 
 local rgb, v = Color3.fromRGB, Vector3.new
 local M = Enum.Material
-local FABRIC, LEATHER, METAL, SKIN = M.Fabric, M.Leather, M.CorrodedMetal, M.SmoothPlastic
+local FABRIC, LEATHER, METAL, SKIN = M.Fabric, M.Leather, M.Metal, M.SmoothPlastic
 
 export type Look = { skin: number, face: number, hair: number, tint: number, outfit: number, dye: number, hat: number }
 
 local SKINS = { rgb(238, 200, 172), rgb(222, 176, 142), rgb(200, 150, 114), rgb(172, 122, 88), rgb(138, 94, 66), rgb(106, 72, 52), rgb(78, 54, 42) }
-local TINTS = { rgb(38, 32, 30), rgb(78, 54, 38), rgb(122, 82, 48), rgb(176, 138, 84), rgb(142, 62, 36), rgb(150, 146, 140) }
-local DYES = { rgb(92, 88, 62), rgb(112, 74, 50), rgb(70, 84, 98), rgb(122, 52, 44), rgb(84, 80, 78), rgb(150, 118, 66) }
+local TINTS = { rgb(38, 32, 30), rgb(78, 54, 38), rgb(122, 82, 48), rgb(176, 138, 84), rgb(138, 78, 54), rgb(150, 146, 140) }
+local DYES = { rgb(116, 113, 90), rgb(134, 106, 86), rgb(102, 111, 120), rgb(138, 94, 84), rgb(118, 114, 110), rgb(160, 142, 108) }
 
 local function numbers(n: number): { any }
 	local list = {}
@@ -140,7 +140,7 @@ end
 local function tilt(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
 end
-local HIDE, CANVAS, STEEL, DENIM, BONE = rgb(66, 46, 34), rgb(112, 98, 72), rgb(112, 108, 102), rgb(60, 68, 82), rgb(186, 172, 142)
+local HIDE, CANVAS, STEEL, DENIM, BONE = rgb(88, 71, 57), rgb(124, 113, 90), rgb(128, 124, 116), rgb(88, 94, 104), rgb(186, 174, 148)
 
 local function pack(on: On, c: Color3, bedroll: boolean?)
 	on("UpperTorso", v(1.24, 1.3, 0.5), v(0, 0.02, 0.8), c, FABRIC)
@@ -172,7 +172,7 @@ end
 type Outfit = { shirt: (Color3) -> Color3, sleeve: (Color3) -> Color3, fore: ((Color3) -> Color3)?, legs: Color3, wear: (on: On, c: Color3) -> () }
 local OUTFITS: { Outfit } = {
 	{ -- field jacket, open over a pale shirt
-		shirt = function() return BONE end, sleeve = function(c) return c end, fore = function(c) return c end, legs = rgb(74, 66, 54),
+		shirt = function() return BONE end, sleeve = function(c) return c end, fore = function(c) return c end, legs = rgb(92, 85, 74),
 		wear = function(on, c)
 			for _, s in { -1, 1 } do
 				on("UpperTorso", v(0.66, 1.68, 0.1), v(0.6 * s, -0.04, -0.51), c, FABRIC)
@@ -228,7 +228,7 @@ local OUTFITS: { Outfit } = {
 		end,
 	},
 	{ -- long coat with a shoulder cape and a satchel
-		shirt = function() return rgb(120, 106, 88) end, sleeve = function(c) return dark(c, 0.1) end, fore = function(c) return dark(c, 0.1) end, legs = rgb(54, 50, 48),
+		shirt = function() return rgb(120, 106, 88) end, sleeve = function(c) return dark(c, 0.1) end, fore = function(c) return dark(c, 0.1) end, legs = rgb(74, 70, 67),
 		wear = function(on, c)
 			local coat = dark(c, 0.1)
 			for _, s in { -1, 1 } do
@@ -277,15 +277,16 @@ local OUTFITS: { Outfit } = {
 	},
 }
 
-local EYE, WHITE = rgb(34, 28, 26), rgb(226, 218, 204)
+local EYE, GLINT = rgb(34, 28, 26), rgb(204, 198, 186)
 local function face(on: On, look: Look, skin: Color3, hair: Color3)
 	local kind = look.face
 	local tired, hard = kind == 2, kind == 3
 	local lip = dark(skin, 0.45)
 	for _, s in { -1, 1 } do
-		on("Head", v(0.27, if tired then 0.13 else 0.2, 0.04), v(0.27 * s, 0.06, -0.605), WHITE, SKIN)
-		on("Head", v(0.13, if tired then 0.13 else 0.2, 0.04), v(0.235 * s, 0.06, -0.615), EYE, SKIN)
-		on("Head", v(0.34, 0.09, 0.07), v(0.28 * s, if tired then 0.18 else 0.24, -0.61), dark(hair, 0.15), FABRIC, tilt(0, 0, if hard then 14 * s elseif tired then -8 * s else 4 * s))
+		on("Head", v(0.17, if tired then 0.13 else 0.22, 0.04), v(0.27 * s, 0.05, -0.605), EYE, SKIN)
+		on("Head", v(0.05, 0.05, 0.02), v(0.27 * s - 0.04, if tired then 0.075 else 0.11, -0.625), GLINT, SKIN)
+		on("Head", v(0.27, 0.06, 0.07), v(0.27 * s, if tired then 0.13 else 0.175, -0.61), dark(skin, 0.2), SKIN) -- eyelid
+		on("Head", v(0.34, 0.09, 0.07), v(0.28 * s, if tired then 0.22 else 0.28, -0.61), dark(hair, 0.15), FABRIC, tilt(0, 0, if hard then 14 * s elseif tired then -8 * s else 4 * s))
 		on("Head", v(0.1, 0.3, 0.26), v(0.65 * s, 0, 0.04), dark(skin, 0.08), SKIN)
 		if tired then
 			on("Head", v(0.27, 0.06, 0.03), v(0.27 * s, -0.06, -0.605), dark(skin, 0.24), SKIN)
@@ -364,9 +365,9 @@ local function headwear(on: On, kind: number, c: Color3)
 		on("Head", v(1.1, 0.09, 0.62), v(0, 0.42, -0.86), dark(c, 0.32), FABRIC, tilt(6, 0, 0))
 		on("Head", v(0.46, 0.26, 0.04), v(0, 0.62, -0.66), BONE, FABRIC)
 	elseif kind == 4 then
-		on("Head", v(2.1, 0.1, 2.05), v(0, 0.42, 0), rgb(94, 70, 48), LEATHER, tilt(-3, 0, 2))
-		on("Head", v(1.36, 0.5, 1.28), v(0, 0.66, 0.02), rgb(104, 78, 54), LEATHER)
-		on("Head", v(1, 0.16, 0.92), v(0, 0.94, 0.02), rgb(94, 70, 48), LEATHER)
+		on("Head", v(2.1, 0.1, 2.05), v(0, 0.42, 0), rgb(106, 90, 72), LEATHER, tilt(-3, 0, 2))
+		on("Head", v(1.36, 0.5, 1.28), v(0, 0.66, 0.02), rgb(116, 98, 78), LEATHER)
+		on("Head", v(1, 0.16, 0.92), v(0, 0.94, 0.02), rgb(106, 90, 72), LEATHER)
 		on("Head", v(1.4, 0.14, 1.32), v(0, 0.52, 0.02), HIDE, LEATHER)
 	elseif kind == 5 then
 		on("Head", v(1.32, 0.3, 1.28), v(0, 0.44, 0), dark(c, 0.05), FABRIC)
@@ -508,9 +509,10 @@ function Survivor.dress(model: Model, look: Look, armor: { [string]: Items.Stack
 		local stack = worn[slot]
 		local item = stack and Items.ALL[stack.id]
 		if item and item.armorSet then
-			shape(on, item.armorSet, item.tint or STEEL)
+			shape(on, item.armorSet, (item.tint or STEEL):Lerp(rgb(112, 104, 92), 0.42)) -- faded like everything else
 		end
 	end
+	model:SetAttribute("Dressed", (model:GetAttribute("Dressed") or 0) + 1) -- the first-person arms copy the sleeves again
 end
 
 return Survivor

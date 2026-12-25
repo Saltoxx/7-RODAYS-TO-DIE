@@ -6,10 +6,12 @@ local Players = game:GetService("Players")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local Items = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Items"))
 local Building = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Building"))
 local Progression = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Progression"))
 local Rules = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Rules"))
+local Survivor = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Survivor"))
 local Town = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Town"))
 local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
 local World = require(script.Parent.World)
@@ -29,6 +31,21 @@ local Act = Instance.new("RemoteEvent")
 Act.Name = "Act"
 Act.Parent = ReplicatedStorage
 
+-- Everybody gets the same body with Roblox's stock movement on it. Nobody's own avatar is ever loaded.
+do
+	local body = Survivor.body()
+	body.Name = "StarterCharacter"
+	body:SetAttribute("Survivor", true)
+	local stock = Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	local animate = stock:FindFirstChild("Animate")
+	if animate then
+		animate.Parent = body
+	end
+	stock:Destroy()
+	StarterPlayer.LoadCharacterAppearance = false
+	body.Parent = StarterPlayer
+end
+
 local REACH = 12 -- how far away a thing may be used from; a little more than the client allows
 local WALK, SPRINT, AIM_WALK = 13, 20, 9.5
 local LIGHT = 36 -- bag places that can be filled before the load slows you down
@@ -45,6 +62,7 @@ type Data = {
 	entering: boolean, unsaved: boolean, -- unsaved: told their saves cannot be reached, and may play anyway
 	home: { day: number, clock: number, every: number }?, -- their own world as they last left it, for the menu
 	was: any, spot: Vector3?, health: number?,
+	look: Survivor.Look, settings: { [string]: any }, changed: boolean, -- changed: on the menu, so it has to be saved from there
 }
 local all: { [Player]: Data } = {}
 
@@ -114,6 +132,9 @@ local function syncArmor(player: Player)
 	local data = all[player]
 	if data and player.Parent then
 		Tell:FireClient(player, "armor", data.armor)
+		if player.Character then
+			Survivor.dress(player.Character, data.look, data.armor)
+		end
 	end
 end
 
@@ -579,6 +600,7 @@ local function packSurvivor(player: Player, data: Data): any
 		health = data.health, food = player:GetAttribute("Food"), water = player:GetAttribute("Water"),
 		bleed = data.bleed, infection = data.infection, brokenLeg = data.brokenLeg,
 		mask = data.buffMask, snack = data.buffSnack, coffee = data.buffCoffee,
+		look = data.look, settings = data.settings,
 		at = if at then { x = at.X, y = at.Y, z = at.Z, world = world.id } else nil,
 	}
 end
@@ -616,6 +638,7 @@ local function unpackSurvivor(player: Player, data: Data, saved: any)
 		end
 	end
 	data.prog = prog
+	data.look, data.settings = Survivor.clean(saved.look), Rules.pick(Rules.SETTINGS, saved.settings)
 	player:SetAttribute("Kills", saved.kills)
 	Traders.setProgress(player, saved.trader)
 end
@@ -653,6 +676,9 @@ local function readSurvivor(player: Player, data: Data): string
 		end
 	end
 	data.save = status
+	player:SetAttribute("Look", HttpService:JSONEncode(data.look))
+	player:SetAttribute("Settings", HttpService:JSONEncode(data.settings))
+	syncArmor(player)
 	showHome(player, data)
 	DO.sync(player, data)
 	Tell:FireClient(player, "held", data.held)
@@ -819,9 +845,29 @@ local function saveWorld(release: boolean?)
 	Save.write(key, if world.state == "running" then packWorld() else nil, release)
 end
 
--- Somebody still on the menu has nothing new to save; writing nothing keeps their key theirs.
+-- Somebody still on the menu can only have changed their looks or settings. Writing nothing keeps their key theirs.
 local function saveSurvivor(player: Player, data: Data, release: boolean?)
-	Save.write(`User_{player.UserId}`, if data.playing then packSurvivor(player, data) else nil, release)
+	local record = nil
+	if data.playing then
+		record = packSurvivor(player, data)
+	elseif data.changed and data.save == "ready" then
+		if data.was then -- where and how they were stays as it was saved
+			data.was.look, data.was.settings = data.look, data.settings
+		end
+		record = data.was or packSurvivor(player, data)
+	end
+	Save.write(`User_{player.UserId}`, record, release)
+end
+
+function DO.look(player, data, sent)
+	data.look, data.changed = Survivor.clean(sent), true
+	if player.Character then
+		Survivor.dress(player.Character, data.look, data.armor)
+	end
+end
+
+function DO.settings(_, data, sent)
+	data.settings, data.changed = Rules.pick(Rules.SETTINGS, sent), true
 end
 
 task.spawn(function()
@@ -2020,6 +2066,7 @@ function DO.admin(player, data, cmd, a, b)
 	end
 end
 
+local MENU = { play = true, sync = true, look = true, settings = true } -- may be asked before, or while dead
 Act.OnServerEvent:Connect(function(player, what, ...)
 	local data = all[player]
 	local run = type(what) == "string" and DO[what]
@@ -2028,7 +2075,7 @@ Act.OnServerEvent:Connect(function(player, what, ...)
 	end
 	data.tokens -= 1
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if what == "play" or what == "sync" or data.playing and (what == "admin" or (humanoid and humanoid.Health > 0)) then
+	if MENU[what] or data.playing and (what == "admin" or (humanoid and humanoid.Health > 0)) then
 		run(player, data, ...)
 	end
 end)
@@ -2042,6 +2089,7 @@ local function join(player: Player)
 		bleed = 0, infection = 0, brokenLeg = 0, buffMask = 0, buffSnack = 0, buffCoffee = 0, lastFallVy = 0,
 		god = false, infAmmo = false, speedMult = 1, diedOnce = false,
 		save = "new", entering = false, unsaved = false, home = nil, was = nil, spot = nil, health = nil,
+		look = Survivor.clean(nil), settings = Rules.pick(Rules.SETTINGS, nil), changed = false,
 	}
 	starter(fresh)
 	all[player] = fresh
@@ -2093,8 +2141,11 @@ local function join(player: Player)
 		end)
 	end
 	player.CharacterAdded:Connect(spawned)
-	if player.Character then
-		spawned(player.Character)
+	local character = player.Character
+	if character and character:GetAttribute("Survivor") then
+		spawned(character)
+	elseif character then
+		player:LoadCharacterAsync() -- came in before the body above was ready
 	end
 end
 Players.PlayerAdded:Connect(join)

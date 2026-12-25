@@ -5,6 +5,7 @@
 local HttpService = game:GetService("HttpService")
 local ServerStorage = game:GetService("ServerStorage")
 local Gen = require(script.Parent:WaitForChild("TerrainGen")) :: any
+local Survivor = require(script.Parent.Parent:WaitForChild("Game"):WaitForChild("Survivor"))
 
 local Town = {}
 
@@ -1367,12 +1368,7 @@ type Outpost = {
 	left: { { any } },
 	right: { { any } },
 	yard: { { any } },
-	shirt: number,
-	pants: number,
-	hair: number?,
-	hat: number?,
-	face: number?,
-	skin: Color3,
+	look: any, -- a Survivor.Look
 	paint: Color3,
 }
 local STATIONS = { Forge = true, Workbench = true, Campfire = true }
@@ -1387,7 +1383,7 @@ local OUTPOSTS: { [string]: Outpost } = {
 			{ "Pallet", 24, 6, 4 }, { "PlankBundle", 24, 6, 8, 0.72 }, { "Pallet", 24, 11, -6 }, { "PlankBundle", 24, 11, -3, 0.72 }, { "FallenLog", 30.5, -8, 90 },
 			{ "Stump", 25, -4, 20 }, { "StorageCrate", 30, 8, -90 }, { "StorageCrate", 30, 14, -86 }, { "TableWood", 24, -16, 12 }, { "CardboardStack", 30, -20, 20 },
 		},
-		shirt = 144076436, pants = 144076760, hat = 125886373, face = 158066137, skin = Color3.fromRGB(204, 158, 122), paint = Color3.fromRGB(196, 214, 150),
+		look = { skin = 3, face = 5, hair = 3, tint = 4, outfit = 2, dye = 2, hat = 4 }, paint = Color3.fromRGB(196, 214, 150),
 	},
 	jen = {
 		wall = "CobbleBlock", panel = "PlankPanel", stories = 1, slot = "gravel",
@@ -1397,7 +1393,7 @@ local OUTPOSTS: { [string]: Outpost } = {
 			{ "BedFrame", 22.4, 12, 0 }, { "BedFrame", 29.4, 12, 0 }, { "FloorLamp", 25.6, 15, 0 }, { "TableWood", 27, 1, 4 }, { "WaterJar", 26.8, 0.9, 0, 2.6 },
 			{ "ChairWood", 27, -4, 180 }, { "StorageCrate", 30, -12, -88 }, { "CardboardStack", 29, -19, 80 }, { "Backpack", 23.6, 4, 60 },
 		},
-		shirt = 398633584, pants = 398633812, hair = 62234425, skin = Color3.fromRGB(226, 178, 144), paint = Color3.fromRGB(226, 132, 110),
+		look = { skin = 2, face = 1, hair = 4, tint = 5, outfit = 3, dye = 4, hat = 1 }, paint = Color3.fromRGB(226, 132, 110),
 	},
 	bob = {
 		wall = "ConcreteBlock", panel = "ConcretePanel", stories = 1, slot = "worn",
@@ -1407,7 +1403,7 @@ local OUTPOSTS: { [string]: Outpost } = {
 			{ "FuelPump", 21.5, -8, 90 }, { "FuelPump", 21.5, -16, 90 }, { "WreckedPickup", 28, -10, 2 }, { "WreckedSedan", 28, 10, 176 }, { "TyreStack", 22.6, 4, 10 },
 			{ "ScrapMetalPile", 22.6, 0, 40 }, { "Dumpster", 27, 24.5, 180 },
 		},
-		shirt = 607785314, pants = 129458426, hat = 22960008, face = 330294871, skin = Color3.fromRGB(180, 128, 94), paint = Color3.fromRGB(240, 190, 96),
+		look = { skin = 4, face = 4, hair = 1, tint = 1, outfit = 2, dye = 2, hat = 3 }, paint = Color3.fromRGB(240, 190, 96),
 	},
 	hugh = {
 		wall = "PlankBlock", panel = "PlankPanel", stories = 2, slot = "frost",
@@ -1417,7 +1413,7 @@ local OUTPOSTS: { [string]: Outpost } = {
 			{ "SandbagWall", 26, -20, 0 }, { "AmmoBox", 23.6, -23, 20 }, { "WeaponCrate", 28.6, -23.4, 4 }, { "WoodFrame", 24, 14, 0 }, { "WoodFrame", 30, 14, 0 },
 			{ "OilDrum", 22.4, 0, 0 }, { "StorageCrate", 29.8, 0, -90 }, { "StorageCrate", 29.8, 5, -86 },
 		},
-		shirt = 382538295, pants = 382537569, hat = 56935215, skin = Color3.fromRGB(214, 168, 138), paint = Color3.fromRGB(176, 208, 230),
+		look = { skin = 2, face = 3, hair = 1, tint = 6, outfit = 4, dye = 3, hat = 2 }, paint = Color3.fromRGB(176, 208, 230),
 	},
 	joel = {
 		wall = "SteelBlock", panel = "ConcretePanel", stories = 2, slot = "worn",
@@ -1427,7 +1423,7 @@ local OUTPOSTS: { [string]: Outpost } = {
 			{ "WreckedSedanBurnt", 27, -10, 4 }, { "Generator", 24, 6, 90 }, { "OilDrumPaint", 30, 4, 0 }, { "OilDrum", 30.4, 6.4, 40 }, { "Dumpster", 29, 13, -90 },
 			{ "ScrapMetalPile", 23, 0.6, 20 }, { "WeaponCrate", 23, 11, 90 },
 		},
-		shirt = 607785314, pants = 382537569, hat = 100425940, face = 74221074, skin = Color3.fromRGB(150, 106, 80), paint = Color3.fromRGB(214, 206, 180),
+		look = { skin = 5, face = 2, hair = 6, tint = 1, outfit = 3, dye = 5, hat = 6 }, paint = Color3.fromRGB(214, 206, 180),
 	},
 }
 
@@ -1794,18 +1790,9 @@ local function roadTurn(x: number, z: number): number
 end
 
 local function dressTrader(root: Folder, t: any, look: Outpost, stand: CFrame)
-	local desc = Instance.new("HumanoidDescription")
-	desc.HeadColor, desc.TorsoColor, desc.LeftArmColor, desc.RightArmColor = look.skin, look.skin, look.skin, look.skin
-	desc.LeftLegColor, desc.RightLegColor = look.skin, look.skin
-	desc.Shirt, desc.Pants = look.shirt, look.pants
-	desc.HairAccessory, desc.HatAccessory, desc.FaceAccessory = tostring(look.hair or ""), tostring(look.hat or ""), tostring(look.face or "")
-	local npc = game:GetService("Players"):CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+	local npc = Survivor.body()
+	Survivor.dress(npc, look.look)
 	npc.Name = "TraderNPC_" .. t.id
-	for _, child in npc:GetChildren() do
-		if child:IsA("LuaSourceContainer") then
-			child:Destroy()
-		end
-	end
 	local human = npc:FindFirstChildOfClass("Humanoid") :: Humanoid
 	human.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	local core = npc:FindFirstChild("HumanoidRootPart") :: BasePart

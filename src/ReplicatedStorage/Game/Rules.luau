@@ -13,6 +13,14 @@ Rules.LIST = {
 	{ key = "loot", name = "Loot comes back", values = { 0, 7, 14, 30 }, words = { "Never", "After 7 days", "After 14 days", "After 30 days" }, start = 3, help = "Searched buildings fill up again after this long." },
 } :: { Choice }
 
+-- Each player's own, kept with their survivor.
+Rules.SETTINGS = {
+	{ key = "fov", name = "Field of view", values = { 60, 70, 80, 90, 100 }, words = { "60", "70", "80", "90", "100" }, start = 2, help = "Wider shows more to each side. You will see it once you are in the world." },
+	{ key = "grass", name = "Undergrowth", values = { 0, 60, 100, 150, 200 }, words = { "Off", "Near", "Medium", "Far", "Very far" }, start = 4, help = "Tall grass, ferns and weeds around you. Bring this down first if the game runs slowly." },
+	{ key = "music", name = "Menu music", values = { 0, 0.15, 0.3, 0.5, 0.8 }, words = { "Off", "Quiet", "Low", "Normal", "Loud" }, start = 4, help = "How loud the song on this menu plays." },
+	{ key = "mouse", name = "Mouse speed", values = { 0.4, 0.7, 1, 1.4, 2 }, words = { "Slowest", "Slow", "Normal", "Fast", "Fastest" }, start = 3, help = "How far you turn when the mouse moves." },
+} :: { Choice }
+
 -- by difficulty: how much they can take, how hard they hit
 Rules.TOUGH = { { 0.75, 0.6 }, { 1, 1 }, { 1.4, 1.5 }, { 1.9, 2.2 } }
 

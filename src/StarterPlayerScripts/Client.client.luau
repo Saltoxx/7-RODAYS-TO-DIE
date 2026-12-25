@@ -50,7 +50,7 @@ local state = {
 	day = 1, clockHour = 9.0, time = "09:00", hoursToHorde = 158, every = 7,
 	place = "Harlow", skulls = 2, tempC = 9,
 	running = false, saveState = "new", savedDay = nil :: number?, savedHours = nil :: number?, entering = false, lobbyNote = nil :: string?,
-	lobby = true, rules = Lobby.defaults("rules"), settings = Lobby.defaults("settings"),
+	lobby = true, rules = Lobby.defaults("rules"), settings = Lobby.defaults("settings"), look = Lobby.defaults("look"),
 }
 
 local hud: any, menus: any, lobby: any, admin: any, worldMap: any, traderUI: any
@@ -143,6 +143,18 @@ local function applySettings()
 	UserInputService.MouseDeltaSensitivity = state.settings.mouse
 	playMusic(0.4)
 	settle()
+end
+
+-- Looks and settings are sent once the clicking stops, and come back from the save when somebody joins again.
+local asked: { [string]: number } = {}
+local function keep(what: string)
+	asked[what] = (asked[what] or 0) + 1
+	local mine = asked[what]
+	task.delay(0.4, function()
+		if asked[what] == mine then
+			Act:FireServer(what, state[what])
+		end
+	end)
 end
 
 local cover = Kit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new() }, Kit.new("ScreenGui", { Name = "Cover", DisplayOrder = 100, ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.None }, playerGui))
@@ -689,7 +701,11 @@ function build()
 				send("play", rules, erase)
 			end
 		end,
-		settings = applySettings,
+		settings = function()
+			applySettings()
+			keep("settings")
+		end,
+		look = function() keep("look") end,
 	})
 	admin = Admin.new(roots[4], view, state, {
 		close = function() setAdmin(false) end,
@@ -1109,6 +1125,20 @@ local function readSaveAttrs()
 	state.saveState = player:GetAttribute("SaveState") or "new"
 	state.savedDay, state.savedHours = player:GetAttribute("SavedDay"), player:GetAttribute("SavedHours")
 	lobby.refresh()
+end
+for what, name in { look = "Look", settings = "Settings" } do
+	local function read()
+		local text = player:GetAttribute(name)
+		if text then
+			for key, value in HttpService:JSONDecode(text) do
+				state[what][key] = value
+			end
+			applySettings()
+			build()
+		end
+	end
+	player:GetAttributeChangedSignal(name):Connect(read)
+	read()
 end
 for _, attr in { "SaveState", "SavedDay", "SavedHours" } do
 	player:GetAttributeChangedSignal(attr):Connect(readSaveAttrs)

@@ -211,6 +211,7 @@ type ArmRig = {
 	hGrInv: CFrame,
 	L1: number,
 	L2: number,
+	worn: { { part: BasePart, limb: BasePart, at: CFrame } }, -- sleeves, cuffs and bracers
 }
 
 local function makeLimbClone(src: BasePart, parent: Instance, scaleVec: Vector3): BasePart
@@ -249,6 +250,15 @@ local function buildArmRig(character: Model, parent: Instance, side: string): Ar
 	local upper = makeLimbClone(uSrc, parent, ARM_SCALE)
 	local lower = makeLimbClone(lSrc, parent, ARM_SCALE)
 	local hand = makeLimbClone(hSrc, parent, HAND_SCALE)
+	local worn = {}
+	for _, pair in { { uSrc, upper, ARM_SCALE }, { lSrc, lower, ARM_SCALE }, { hSrc, hand, HAND_SCALE } } :: { { any } } do
+		for _, piece in pair[1]:GetChildren() do
+			local weld = piece.Name == "Wear" and piece:FindFirstChildOfClass("Weld")
+			if weld then
+				table.insert(worn, { part = makeLimbClone(piece, parent, pair[3]), limb = pair[2], at = CFrame.new(weld.C0.Position * pair[3]) * weld.C0.Rotation })
+			end
+		end
+	end
 	local uSh = (upper:FindFirstChild(side .. "ShoulderRigAttachment") :: Attachment).CFrame.Position
 	local uEl = (upper:FindFirstChild(side .. "ElbowRigAttachment") :: Attachment).CFrame.Position
 	local lEl = (lower:FindFirstChild(side .. "ElbowRigAttachment") :: Attachment).CFrame.Position
@@ -269,6 +279,7 @@ local function buildArmRig(character: Model, parent: Instance, side: string): Ar
 		hGrInv = hGr:Inverse(),
 		L1 = uVec.Magnitude,
 		L2 = lVec.Magnitude,
+		worn = worn,
 	}
 end
 
@@ -277,6 +288,9 @@ local function setArmVisible(arm: ArmRig, visible: boolean)
 	arm.upper.LocalTransparencyModifier = t
 	arm.lower.LocalTransparencyModifier = t
 	arm.hand.LocalTransparencyModifier = t
+	for _, piece in arm.worn do
+		piece.part.LocalTransparencyModifier = t
+	end
 end
 
 local function poseArm(arm: ArmRig, shoulder: Vector3, pole: Vector3, gripTarget: CFrame)
@@ -308,6 +322,9 @@ local function poseArm(arm: ArmRig, shoulder: Vector3, pole: Vector3, gripTarget
 	local elbow = s + dir * alongDist + bendDir * outDist
 	arm.upper.CFrame = CFrame.lookAlong(s, (elbow - s).Unit, bendDir) * arm.uInv
 	arm.lower.CFrame = CFrame.lookAlong(elbow, (wrist - elbow).Unit, bendDir) * arm.lInv
+	for _, piece in arm.worn do
+		piece.part.CFrame = piece.limb.CFrame * piece.at
+	end
 end
 
 -- state: the shared client state. act.send talks to the server, act.say writes on screen, act.changed redraws the HUD.
@@ -324,6 +341,7 @@ function Hands.new(state: any, act: any)
 	-- First-person viewmodel state
 	local vmModel: Model? = nil
 	local vmChar: Model? = nil
+	local vmDressed: number? = nil
 	local vmRight: ArmRig? = nil
 	local vmLeft: ArmRig? = nil
 	local vmProp: Model? = nil
@@ -338,7 +356,8 @@ function Hands.new(state: any, act: any)
 	end
 
 	local function ensureViewmodel(character: Model): boolean
-		if vmChar == character and vmModel and vmModel.Parent and vmRight and vmLeft then
+		local dressed = character:GetAttribute("Dressed")
+		if vmChar == character and vmDressed == dressed and vmModel and vmModel.Parent and vmRight and vmLeft then
 			return true
 		end
 		if not character:FindFirstChild("RightHand") or not character:FindFirstChild("LeftHand") then
@@ -367,6 +386,7 @@ function Hands.new(state: any, act: any)
 		-- Parent to workspace (local-only) so ParticleEmitters, PBR reflections, and PointLights render natively.
 		vm.Parent = workspace
 		vmModel, vmChar, vmRight, vmLeft = vm, character, rArm, lArm
+		vmDressed = dressed
 		return true
 	end
 

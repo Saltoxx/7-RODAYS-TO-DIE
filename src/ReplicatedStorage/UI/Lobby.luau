@@ -2,10 +2,12 @@
 -- The front menu, drawn over a live view of the map.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Kit = require(script.Parent.Kit)
 local Rules = require(script.Parent.Parent:WaitForChild("Game"):WaitForChild("Rules"))
+local Survivor = require(script.Parent.Parent:WaitForChild("Game"):WaitForChild("Survivor"))
 local new, text = Kit.new, Kit.text
 local rgb = Color3.fromRGB
 local RIGHT, CENTER = Enum.TextXAlignment.Right, Enum.TextXAlignment.Center
@@ -14,12 +16,7 @@ local Lobby = {}
 
 type Choice = Rules.Choice
 local RULES = Rules.LIST
-local SETTINGS: { Choice } = {
-	{ key = "fov", name = "Field of view", values = { 60, 70, 80, 90, 100 }, words = { "60", "70", "80", "90", "100" }, start = 2, help = "Wider shows more to each side. You will see it once you are in the world." },
-	{ key = "grass", name = "Undergrowth", values = { 0, 60, 100, 150, 200 }, words = { "Off", "Near", "Medium", "Far", "Very far" }, start = 4, help = "Tall grass, ferns and weeds around you. Bring this down first if the game runs slowly." },
-	{ key = "music", name = "Menu music", values = { 0, 0.15, 0.3, 0.5, 0.8 }, words = { "Off", "Quiet", "Low", "Normal", "Loud" }, start = 4, help = "How loud the song on this menu plays." },
-	{ key = "mouse", name = "Mouse speed", values = { 0.4, 0.7, 1, 1.4, 2 }, words = { "Slowest", "Slow", "Normal", "Fast", "Fastest" }, start = 3, help = "How far you turn when the mouse moves." },
-}
+local SETTINGS = Rules.SETTINGS
 local NOTES = {
 	{ "skull", "They know where you are", "On horde night they all come at once. Be behind something solid by dark." },
 	{ "hammer", "Fix it before it breaks", "A cracked wall costs a few planks. A new one costs a whole day." },
@@ -30,11 +27,7 @@ local NOTES = {
 }
 
 function Lobby.defaults(kind: string): { [string]: any }
-	local set = {}
-	for _, c in if kind == "rules" then RULES else SETTINGS do
-		set[c.key] = c.values[c.start]
-	end
-	return set
+	return Rules.pick(if kind == "rules" then RULES elseif kind == "look" then Survivor.LIST else SETTINGS, nil)
 end
 
 -- Paint that has been out in the weather: uneven, thin in places
@@ -157,6 +150,7 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 		end
 	end
 	entry("rules", "hammer", "NEW WORLD", false, flip("rules"))
+	entry("survivor", "bag", "SURVIVOR", false, flip("survivor"))
 	entry("notes", "look", "FIELD NOTES", false, flip("notes"))
 	entry("settings", "sort", "SETTINGS", false, flip("settings"))
 	lobby.note = text(root, "", if compact then 15 else 18, { Body = true, TextColor3 = Kit.AMBER, Position = UDim2.fromOffset(X, y + (if compact then 2 else 10)), Size = UDim2.fromOffset(view.w - X * 2, 20) }, true)
@@ -244,6 +238,35 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	local settings, settingsIn = board("settings", "Settings", "sort", #shown * LINE, FOOT)
 	choices("settings", shown, settingsIn, foot(settings, settingsIn, "Changes count straight away.", 0), state.settings, act.settings)
 
+	-- the survivor page: how they look on the left, what can be changed on the right
+	local SHOW = if compact then 130 else 200
+	local person, personIn = board("survivor", "Your survivor", "bag", #Survivor.LIST * LINE, FOOT)
+	local window = new("ViewportFrame", { Size = UDim2.new(0, SHOW, 1, -FOOT), BackgroundColor3 = rgb(46, 42, 37), BackgroundTransparency = 0.25, Ambient = rgb(150, 140, 128), LightColor = rgb(255, 226, 190), LightDirection = Vector3.new(0.6, -0.7, 1) }, person.body)
+	local eye = new("Camera", { FieldOfView = 26 }, window)
+	window.CurrentCamera = eye
+	local shownBody = Survivor.body()
+	for _, d in shownBody:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true -- nothing moves in a viewport, so the clothes are placed, not joined
+		end
+	end
+	shownBody.Parent = window
+	local function showLook()
+		Survivor.dress(shownBody, state.look)
+	end
+	choices("survivor", Survivor.LIST, personIn, foot(person, personIn, "Everybody else sees you like this.", 0), state.look, function()
+		showLook()
+		act.look()
+	end)
+	personIn.Position, personIn.Size = UDim2.fromOffset(SHOW, 0), UDim2.new(1, -SHOW, 1, -FOOT)
+	showLook()
+	local turning = RunService.RenderStepped:Connect(function()
+		if page == "survivor" then
+			local around = CFrame.new(0, 3, 0) * CFrame.Angles(0, math.sin(os.clock() * 0.5) * 2.4 + math.pi, 0)
+			eye.CFrame = around * CFrame.new(0, 0.5, 15.5) * CFrame.Angles(-0.03, 0, 0)
+		end
+	end)
+
 	local NOTE = if compact then 62 else 66
 	local _, notesIn = board("notes", "Field notes", "look", #NOTES * NOTE, 0)
 	for i, note in NOTES do
@@ -281,6 +304,7 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	local joined = Players.PlayerAdded:Connect(function() roll() end)
 	local left = Players.PlayerRemoving:Connect(roll)
 	root.Destroying:Once(function()
+		turning:Disconnect()
 		joined:Disconnect()
 		left:Disconnect()
 	end)
