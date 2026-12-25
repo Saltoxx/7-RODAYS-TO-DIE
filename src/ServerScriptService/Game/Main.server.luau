@@ -71,7 +71,13 @@ type Data = {
 local all: { [Player]: Data } = {}
 
 local function isAdmin(player: Player): boolean
-	return RunService:IsStudio() or (game.CreatorId > 0 and player.UserId == game.CreatorId)
+	if RunService:IsStudio() then
+		return true
+	elseif game.CreatorType == Enum.CreatorType.Group then -- CreatorId is the group's number here, which is also some stranger's
+		local ok, rank = pcall(player.GetRankInGroup, player, game.CreatorId)
+		return ok and rank == 255
+	end
+	return game.CreatorId > 0 and player.UserId == game.CreatorId
 end
 
 -- World clock state (replicated via ReplicatedStorage attributes)
@@ -1914,7 +1920,7 @@ local function makeLoaded(id: string, n: number): Items.Stack
 end
 
 function DO.admin(player, data, cmd, a, b)
-	if not isAdmin(player) or type(cmd) ~= "string" then
+	if player:GetAttribute("IsAdmin") ~= true or type(cmd) ~= "string" then
 		return
 	end
 	if cmd == "give" and type(a) == "string" and Items.ALL[a] then
@@ -2154,7 +2160,9 @@ local function join(player: Player)
 	}
 	starter(fresh)
 	all[player] = fresh
-	player:SetAttribute("IsAdmin", isAdmin(player))
+	task.spawn(function() -- asking for the rank can take a moment
+		player:SetAttribute("IsAdmin", isAdmin(player))
+	end)
 	player:SetAttribute("GodMode", false)
 	player:SetAttribute("InfAmmo", false)
 	player:SetAttribute("SpeedMult", 1)
