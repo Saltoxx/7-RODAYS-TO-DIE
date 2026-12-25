@@ -26,7 +26,7 @@ type Link = {
 local generators: { [Model]: GenState } = {}
 local links: { Link } = {}
 local powered: { [Model]: boolean } = {}
-local trapCd: { [string]: number } = {}
+local rested: { [Instance]: { [Instance]: number } } = setmetatable({}, { __mode = "k" }) :: any
 local onShotFx: ((fromPos: Vector3, toPos: Vector3, kind: string) -> ())? = nil
 
 local WATTS_COST: { [string]: number } = {
@@ -36,6 +36,39 @@ local WATTS_COST: { [string]: number } = {
 	darttrap = 20,
 	turret = 35,
 }
+
+-- True once every `gap` seconds for this trap on this victim.
+local function due(trap: Instance, victim: Instance, gap: number, now: number): boolean
+	local by = rested[trap]
+	if not by then
+		by = setmetatable({}, { __mode = "k" }) :: any
+		rested[trap] = by
+	end
+	if (by[victim] or 0) > now then
+		return false
+	end
+	by[victim] = now + gap
+	return true
+end
+
+-- Nothing solid between a trap and a zombie.
+local function clearShot(trap: Model, from: Vector3, zombie: Model, at: Vector3): boolean
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { trap, zombie.Parent :: Instance }
+	params.RespectCanCollide = true
+	return workspace:Raycast(from, at + Vector3.new(0, 1.5, 0) - from, params) == nil
+end
+
+local function setPowered(model: Model, on: boolean)
+	model:SetAttribute("Powered", on)
+	if model:GetAttribute("Piece") == "floodlight" then
+		for _, d in model:GetDescendants() do
+			if d:IsA("Light") then
+				d.Enabled = on
+			end
+		end
+	end
+end
 
 local function getAttach(model: Model, yOff: number): Attachment?
 	local part = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
@@ -69,15 +102,17 @@ function Electricity.registerBlock(model: Model, piece: Building.Piece)
 	if piece.electric == "generator" then
 		ensureGen(model)
 	elseif piece.electric then
-		model:SetAttribute("Powered", false)
+		setPowered(model, false)
 	end
 end
 
 function Electricity.recalcPower()
 	table.clear(powered)
 	-- Prune dead links
+	local wired: { [Model]: boolean } = {}
 	for i = #links, 1, -1 do
 		local lk = links[i]
+		wired[lk.from], wired[lk.to] = true, true
 		if not lk.from.Parent or not lk.to.Parent then
 			if lk.beam.Parent then
 				lk.beam:Destroy()
@@ -138,11 +173,10 @@ function Electricity.recalcPower()
 		if lk.isFenceArc then
 			lk.beam.Enabled = isP
 		end
-		if lk.from.Parent then
-			lk.from:SetAttribute("Powered", powered[lk.from] == true)
-		end
-		if lk.to.Parent then
-			lk.to:SetAttribute("Powered", powered[lk.to] == true)
+	end
+	for model in wired do
+		if model.Parent then
+			setPowered(model, powered[model] == true)
 		end
 	end
 end
@@ -302,6 +336,12 @@ function Electricity.step(dt: number, liveZombies: { { model: Model, pos: Vector
 			end
 		end
 	end
+	for _, lk in links do
+		if not lk.from.Parent or not lk.to.Parent then -- a broken post cuts off everything behind it
+			needRecalc = true
+			break
+		end
+	end
 	if needRecalc then
 		Electricity.recalcPower()
 	end
@@ -314,9 +354,7 @@ function Electricity.step(dt: number, liveZombies: { { model: Model, pos: Vector
 			for _, z in liveZombies do
 				if distToSegment(z.pos, pA, pB) <= 3.6 then
 					z.model:SetAttribute("ShockUntil", now + 1.8)
-					local cdKey = "ef:" .. tostring(z.model)
-					if (trapCd[cdKey] or 0) <= now then
-						trapCd[cdKey] = now + 0.75
+					if due(lk.from, z.model, 0.75, now) then
 						hurtZombie(z.model, 20)
 						showTracer(pA, z.pos + Vector3.new(0, 1.5, 0), Color3.fromRGB(110, 232, 255), 0.32)
 					end
@@ -343,49 +381,40 @@ function Electricity.step(dt: number, liveZombies: { { model: Model, pos: Vector
 			-- Spin blade trap smoothly & slice nearby zombies
 			model:PivotTo(model:GetPivot() * CFrame.Angles(0, dt * 9.5, 0))
 			for _, z in liveZombies do
-				if (z.pos - pos).Magnitude <= 5.6 then
-					local cdKey = "bl:" .. tostring(model) .. ":" .. tostring(z.model)
-					if (trapCd[cdKey] or 0) <= now then
-						trapCd[cdKey] = now + 0.5
-						hurtZombie(z.model, 46)
-					end
+				if (z.pos - pos).Magnitude <= 5.6 and due(model, z.model, 0.5, now) then
+					hurtZombie(z.model, 46)
 				end
 			end
 		elseif kind == "darttrap" then
-			local cdKey = "dt:" .. tostring(model)
-			if (trapCd[cdKey] or 0) <= now then
-				local fwd = model:GetPivot().LookVector
-				for _, z in liveZombies do
-					local diff = z.pos - pos
-					local dist = diff.Magnitude
-					if dist <= 30 and dist > 1 and diff.Unit:Dot(fwd) > 0.88 then
-						trapCd[cdKey] = now + 0.45
+			local fwd = model:GetPivot().LookVector
+			for _, z in liveZombies do
+				local diff = z.pos - pos
+				local dist = diff.Magnitude
+				if dist <= 30 and dist > 1 and diff.Unit:Dot(fwd) > 0.88 and clearShot(model, pos, z.model, z.pos) then
+					if due(model, model, 0.45, now) then
 						hurtZombie(z.model, 62)
 						showTracer(pos, z.pos + Vector3.new(0, 1.5, 0), Color3.fromRGB(255, 224, 150), 0.16)
-						break
 					end
+					break
 				end
 			end
 		elseif kind == "turret" then
-			local cdKey = "tu:" .. tostring(model)
-			if (trapCd[cdKey] or 0) <= now then
-				local bestZ: { model: Model, pos: Vector3 }? = nil
-				local bestD = 72
-				for _, z in liveZombies do
-					local d = (z.pos - pos).Magnitude
-					if d < bestD then
-						bestD = d
-						bestZ = z
-					end
+			local muzzle = pos + Vector3.new(0, 3.4, 0)
+			local bestZ: { model: Model, pos: Vector3 }? = nil
+			local bestD = 72
+			for _, z in liveZombies do
+				local d = (z.pos - pos).Magnitude
+				if d < bestD and clearShot(model, muzzle, z.model, z.pos) then
+					bestD = d
+					bestZ = z
 				end
-				if bestZ then
-					trapCd[cdKey] = now + 0.28
-					hurtZombie(bestZ.model, 28)
-					local targetPt = bestZ.pos + Vector3.new(0, 2.2, 0)
-					showTracer(pos + Vector3.new(0, 1.2, 0), targetPt, Color3.fromRGB(255, 214, 96), 0.22)
-					if onShotFx then
-						onShotFx(pos, targetPt, "pistol")
-					end
+			end
+			if bestZ and due(model, model, 0.28, now) then
+				hurtZombie(bestZ.model, 28)
+				local targetPt = bestZ.pos + Vector3.new(0, 2.2, 0)
+				showTracer(muzzle, targetPt, Color3.fromRGB(255, 214, 96), 0.22)
+				if onShotFx then
+					onShotFx(pos, targetPt, "pistol")
 				end
 			end
 		end

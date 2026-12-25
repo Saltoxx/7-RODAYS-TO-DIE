@@ -471,7 +471,6 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any)
 				Tell:FireClient(player, "zHit", zName, hp, maxHp, headshot, killed, sneak)
 				if killed then
 					addXp(player, if headshot then 65 elseif sneak then 60 else 45)
-					Traders.onZombieKilled(player, body)
 				end
 			else
 				humanoid:TakeDamage(dmg)
@@ -1593,6 +1592,10 @@ function DO.wire(player, data, fromModel, toModel)
 	if typeof(fromModel) ~= "Instance" or typeof(toModel) ~= "Instance" or not fromModel:IsA("Model") or not toModel:IsA("Model") then
 		return
 	end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root or (toModel:GetPivot().Position - root.Position).Magnitude > REACH + 8 then
+		return
+	end
 	local ok, msg = Electricity.wire(fromModel, toModel)
 	say(player, msg, if ok then "green" else "red")
 end
@@ -1651,6 +1654,9 @@ function DO.vehicle(player, data, action, target)
 	elseif action == "refuel" then
 		if entry.spec.fuelMax <= 0 then
 			return say(player, "Bicycle runs on stamina, not gas")
+		end
+		if entry.fuel >= entry.spec.fuelMax - 1 then -- before a can is taken
+			return say(player, "Fuel tank is already full", "red")
 		end
 		if not data.infAmmo then
 			local took = Items.remove(data.bag, "gas", 1)

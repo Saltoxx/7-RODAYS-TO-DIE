@@ -2,7 +2,9 @@
 -- 5 Biome Traders (Rekt, Jen, Bob, Hugh, Joel): Duke's Tokens Buy/Sell economy,
 -- biome-specialized rotating stock, and Tier 1-5 Clear & Fetch POI Quests.
 local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local GameFolder = ReplicatedStorage:WaitForChild("Game")
 local Items = require(GameFolder:WaitForChild("Items"))
@@ -166,6 +168,7 @@ type QuestState = {
 	total: number,
 	ready: boolean,
 	satchel: Model?,
+	infected: { Model }?, -- the ones out there now
 }
 
 type PlayerQuestData = {
@@ -327,20 +330,14 @@ function Traders.sellValue(stack: Items.Stack): number
 end
 
 local function spawnCourierSatchel(player: Player, pos: Vector3): Model
-	local m = Instance.new("Model")
+	local m = (ServerStorage:WaitForChild("Buildings"):WaitForChild("DuffelBag") :: Model):Clone()
 	m.Name = "CourierSatchel"
 	m:SetAttribute("QuestSatchel", true)
 	m:SetAttribute("QuestOwner", player.UserId)
-
-	local g = World.ground(pos + Vector3.new(0, 28, 0), {})
-	local bag = Instance.new("Part")
+	m:PivotTo(CFrame.new(World.ground(pos + Vector3.new(0, 2, 0), {})))
+	local bag = m:FindFirstChildWhichIsA("BasePart", true) :: BasePart
 	bag.Name = "Satchel"
 	bag.Anchored = true
-	bag.Size = Vector3.new(2.2, 1.5, 1.6)
-	bag.Color = Color3.fromRGB(246, 202, 54)
-	bag.Material = Enum.Material.Leather
-	bag.CFrame = CFrame.new(g + Vector3.new(0, 1.0, 0))
-	bag.Parent = m
 	m.PrimaryPart = bag
 
 	local pl = Instance.new("PointLight")
@@ -380,26 +377,17 @@ function Traders.acceptQuest(player: Player, traderId: string, kind: string): (b
 	end
 	local city = Town.BY_ID[t.cityId] or Town.CITIES[1]
 	local rng = Random.new()
-	local ox = rng:NextInteger(-95, 95)
-	local oz = rng:NextInteger(-95, 95)
-	local targetPos = Vector3.new(city.x + ox, Gen.height(city.x + ox, city.z + oz) + 2, city.z + oz)
+	local open: Vector3? = nil
+	for _ = 1, 60 do -- in the street, not on a roof
+		open = World.open(city.x + rng:NextInteger(-95, 95), city.z + rng:NextInteger(-95, 95))
+		if open then
+			break
+		end
+	end
+	local targetPos = (open or Vector3.new(city.x, Gen.height(city.x, city.z), city.z)) + Vector3.new(0, 2, 0)
 	local tier = pq.tier
 
 	if kind == "clear" then
-		local count = 4 + tier * 2
-		local spawned = 0
-		if spawnZombieFn then
-			for i = 1, count do
-				local a = (i / count) * math.pi * 2
-				local pt = targetPos + Vector3.new(math.cos(a) * rng:NextNumber(8, 22), 0, math.sin(a) * rng:NextNumber(8, 22))
-				local zm = spawnZombieFn(nil, pt, { skulls = math.max(city.skulls, tier), variant = if tier >= 4 then "feral" else nil })
-				if zm then
-					zm:SetAttribute("QuestOwner", player.UserId)
-					spawned += 1
-				end
-			end
-		end
-		local total = math.max(1, spawned)
 		pq.active = {
 			traderId = traderId,
 			kind = "clear",
@@ -408,8 +396,9 @@ function Traders.acceptQuest(player: Player, traderId: string, kind: string): (b
 			cityName = city.displayName,
 			targetPos = targetPos,
 			done = 0,
-			total = total,
+			total = 4 + tier * 2,
 			ready = false,
+			infected = {},
 		}
 		syncQuestAttrs(player)
 		return true, `Accepted Tier {tier} Clear in {city.displayName} (Follow gold compass pin!)`
@@ -446,22 +435,44 @@ function Traders.abandonQuest(player: Player): (boolean, string)
 	return true, "Quest abandoned"
 end
 
-function Traders.onZombieKilled(player: Player, zModel: Model)
-	local pq = playerQuests[player]
-	if not pq or not pq.active or pq.active.kind ~= "clear" or pq.active.ready then
+-- The infected of a clear job only exist while its survivor is near: far ones are cleaned up like any other zombie.
+-- Any death counts, by hand, trap, blast or bumper.
+local function stepClear(player: Player, q: QuestState)
+	local infected = q.infected
+	if not infected or q.ready then
 		return
 	end
-	if zModel:GetAttribute("QuestOwner") ~= player.UserId then
-		return
-	end
-	pq.active.done += 1
-	if pq.active.done >= pq.active.total then
-		pq.active.ready = true
-		if notifyFn then
-			notifyFn(player, "QUEST COMPLETE — Return to Trader for your reward!", "green")
+	local before = q.done
+	for i = #infected, 1, -1 do
+		local dead = infected[i]:GetAttribute("State") == "dead"
+		if dead then
+			q.done += 1
+		end
+		if dead or not infected[i].Parent then
+			table.remove(infected, i)
 		end
 	end
-	syncQuestAttrs(player)
+	if q.done ~= before then
+		q.ready = q.done >= q.total
+		if q.ready and notifyFn then
+			notifyFn(player, "QUEST COMPLETE — Return to Trader for your reward!", "green")
+		end
+		syncQuestAttrs(player)
+	end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root or not spawnZombieFn or ((root.Position - q.targetPos) * Vector3.new(1, 0, 1)).Magnitude > 160 then
+		return
+	end
+	local city = Town.BY_ID[(Traders.ALL[q.traderId] :: TraderDef).cityId] or Town.CITIES[1]
+	for _ = #infected + 1, q.total - q.done do
+		local a, far = math.random() * math.pi * 2, math.random(8, 22)
+		local at = World.open(q.targetPos.X + math.cos(a) * far, q.targetPos.Z + math.sin(a) * far) or q.targetPos
+		local body = spawnZombieFn(nil, at, { skulls = math.max(city.skulls, q.tier), variant = if q.tier >= 4 then "feral" else nil })
+		if not body then
+			break -- the world is full: the rest come on a later pass
+		end
+		table.insert(infected, body)
+	end
 end
 
 function Traders.takeSatchel(player: Player, satchel: Instance): (boolean, string)
@@ -555,6 +566,17 @@ function Traders.start(spawnZ: (kind: string?, at: Vector3, opts: any) -> Model?
 			track:Play()
 		end
 	end
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			for _, player in Players:GetPlayers() do
+				local pq = playerQuests[player]
+				if pq and pq.active then
+					stepClear(player, pq.active)
+				end
+			end
+		end
+	end)
 end
 
 return Traders

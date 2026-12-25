@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local World = require(script.Parent.World)
+local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
 
 local Airdrops = {}
 
@@ -204,11 +205,18 @@ function Airdrops.trigger(nearPos: Vector3?): Vector3
 		end
 	end
 	origin = origin or Vector3.new(0, 112, 0)
-	local angle = r:NextNumber(0, math.pi * 2)
-	local dist = if nearPos then r:NextNumber(140, 260) else r:NextNumber(320, 950)
-	local tx = math.clamp((origin :: Vector3).X + math.cos(angle) * dist, -4200, 4200)
-	local tz = math.clamp((origin :: Vector3).Z + math.sin(angle) * dist, -4200, 4200)
-	local groundPos = World.ground(Vector3.new(tx, 650, tz), { folder })
+	local angle, tx, tz, groundPos
+	for _ = 1, 40 do -- somewhere open, not on a roof or in a lake
+		angle = r:NextNumber(0, math.pi * 2)
+		local dist = if nearPos then r:NextNumber(140, 260) else r:NextNumber(320, 950)
+		tx = math.clamp((origin :: Vector3).X + math.cos(angle) * dist, -4200, 4200)
+		tz = math.clamp((origin :: Vector3).Z + math.sin(angle) * dist, -4200, 4200)
+		groundPos = World.open(tx, tz)
+		if groundPos then
+			break
+		end
+	end
+	groundPos = groundPos or Vector3.new(tx, Gen.height(tx, tz), tz)
 	local dropY = groundPos.Y + 260
 
 	if onSayAll then

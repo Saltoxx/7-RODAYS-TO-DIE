@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Items = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Items"))
 local Loot = require(script.Parent.Loot)
+local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
 
 local World = {}
 
@@ -82,6 +83,13 @@ function World.ground(from: Vector3, ignore: { Instance }): Vector3
 	params.FilterDescendantsInstances = { drops, table.unpack(ignore) }
 	local hit = workspace:Raycast(from, Vector3.new(0, -60, 0), params)
 	return if hit then hit.Position else from
+end
+
+-- Bare ground at a spot, or nothing where a roof, a tree or water is in the way.
+function World.open(x: number, z: number): Vector3?
+	local y = Gen.height(x, z)
+	local hit = workspace:Raycast(Vector3.new(x, y + 150, z), Vector3.new(0, -170, 0))
+	return if hit and hit.Position.Y - y < 1.5 and hit.Material ~= Enum.Material.Water then hit.Position else nil
 end
 
 -- What picking a thing up gives, or nothing if it is not that kind of thing.

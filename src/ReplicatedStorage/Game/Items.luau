@@ -139,7 +139,7 @@ Items.ALL = {
 	palisade = { name = "Wood Palisade", text = "Tall spiked log perimeter wall.", model = "Palisade", scale = 0.12, stack = 15, place = "palisade" },
 	crate = { name = "Storage Crate", text = "Placeable chest for stashing ammo and spare materials.", model = "StorageCrate", scale = 0.2, stack = 10, place = "crate" },
 	campfire = { name = "Campfire", text = "Warm firelight for camp, cooking, and boiling water.", model = "Campfire", scale = 0.18, stack = 5, place = "campfire" },
-	floodlight = { name = "Floodlight", text = "High-beam spotlight to light up the kill zone on Horde Night.", model = "Floodlight", scale = 0.14, stack = 5, place = "floodlight" },
+	floodlight = { name = "Floodlight", text = "High-beam spotlight for Horde Night. Wire it to a generator.", model = "Floodlight", scale = 0.14, stack = 5, place = "floodlight" },
 	bedroll = { name = "Bedroll", text = "Sets your respawn point and keeps ambient zombies from spawning nearby.", model = "Rug", scale = 0.16, tint = Color3.fromRGB(118, 146, 104), stack = 1, place = "bedroll" },
 	claimblock = { name = "Land Claim Block", text = "Claims your base (110-stud safe zone from ambient spawns & PvP protection).", model = "SteelBlock", scale = 0.2, tint = Color3.fromRGB(122, 198, 134), stack = 1, place = "claimblock" },
 	-- electricity grid & powered traps

@@ -242,6 +242,7 @@ local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: num
 		glow.Brightness = 1.4
 		glow.Range = 16
 		glow.Parent = spot
+		beam.Enabled, glow.Enabled = false, false -- until it is wired to a running generator
 	end
 
 	model:SetAttribute("BaseBlock", true)

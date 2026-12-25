@@ -1,11 +1,12 @@
 --!strict
 -- Server-authoritative drivable vehicle controller: spawns detailed multi-part vehicles,
--- runs smooth hover-stabilized terrain-following physics, fuel/stamina consumption, headlights,
+-- runs smooth spring-held terrain-following physics, fuel/stamina consumption, headlights,
 -- trunk storage, zombie roadkill, and inventory pack-up.
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
 
 local GameFolder = ReplicatedStorage:WaitForChild("Game")
 local VSpecs = require(GameFolder:WaitForChild("Vehicles"))
@@ -36,6 +37,7 @@ type Entry = {
 	nextRoadkill: number,
 }
 
+local DRIVE_FORCE = 180000
 local nextId = 1
 local active: { [Model]: Entry } = {}
 local onRoadkill: ((pos: Vector3, radius: number, dmg: number, driver: Player?) -> ())? = nil
@@ -92,22 +94,22 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	local dark = spec.accent
 
 	if spec.id == "truck" then
-		-- 4x4 Truck cab, hood, flatbed, rollbar, windshield, bumper, 4 big tires
-		weldPart(model, chassis, "Hood", Vector3.new(6.8, 2.0, 4.4), CFrame.new(0, 1.3, -4.4), spec.color, Enum.Material.Metal)
-		weldPart(model, chassis, "CabBase", Vector3.new(6.8, 1.8, 4.6), CFrame.new(0, 1.2, -0.2), spec.color, Enum.Material.Metal)
-		weldPart(model, chassis, "Roof", Vector3.new(6.6, 0.35, 4.4), CFrame.new(0, 4.3, 0.0), spec.color, Enum.Material.Metal)
-		weldPart(model, chassis, "Windshield", Vector3.new(6.2, 1.9, 0.2), CFrame.new(0, 3.1, -2.1) * CFrame.Angles(math.rad(-18), 0, 0), Color3.fromRGB(142, 178, 198), Enum.Material.Glass, nil, 0.48)
-		weldPart(model, chassis, "BedFloor", Vector3.new(6.8, 0.6, 5.2), CFrame.new(0, 0.8, 4.6), dark, Enum.Material.CorrodedMetal)
-		weldPart(model, chassis, "BedLeft", Vector3.new(0.4, 1.8, 5.2), CFrame.new(-3.2, 1.8, 4.6), spec.color, Enum.Material.Metal)
-		weldPart(model, chassis, "BedRight", Vector3.new(0.4, 1.8, 5.2), CFrame.new(3.2, 1.8, 4.6), spec.color, Enum.Material.Metal)
-		weldPart(model, chassis, "Tailgate", Vector3.new(6.6, 1.8, 0.4), CFrame.new(0, 1.8, 7.0), spec.color, Enum.Material.Metal)
-		weldPart(model, chassis, "FrontBumper", Vector3.new(7.4, 1.0, 1.0), CFrame.new(0, 0.2, -7.0), dark, Enum.Material.DiamondPlate)
-		weldPart(model, chassis, "TrunkCrate", Vector3.new(3.6, 1.6, 2.4), CFrame.new(0, 1.9, 5.0), Color3.fromRGB(122, 92, 58), Enum.Material.WoodPlanks)
-		for _, wx in { -3.5, 3.5 } do
-			for _, wz in { -4.4, 4.4 } do
-				weldPart(model, chassis, "Wheel", Vector3.new(1.3, 2.8, 2.8), CFrame.new(wx, -0.7, wz), rubber, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-				weldPart(model, chassis, "Rim", Vector3.new(1.38, 1.4, 1.4), CFrame.new(wx, -0.7, wz), chrome, Enum.Material.Metal, Enum.PartType.Cylinder)
-			end
+		-- The town's own pickup, patched up: its back wheels are missing, so it gets two new ones
+		chassis.Transparency = 1
+		local shell = (ServerStorage:WaitForChild("Buildings"):WaitForChild("WreckedPickup") :: Model):Clone()
+		shell:PivotTo(cf * CFrame.new(0, -spec.rideHeight, 0) * CFrame.Angles(0, math.pi, 0))
+		local body = shell:FindFirstChildWhichIsA("BasePart", true) :: BasePart
+		body.Name = "Body"
+		body.Anchored, body.CanCollide, body.Massless = false, false, true
+		body.Parent = model
+		shell:Destroy()
+		local bw = Instance.new("WeldConstraint")
+		bw.Part0, bw.Part1 = chassis, body
+		bw.Parent = body
+		weldPart(model, chassis, "Bumper", Vector3.new(6.8, 2.4, 16.6), CFrame.new(0, 1, 0), dark, Enum.Material.Metal, nil, 1).CanCollide = true
+		for _, wx in { -3, 3 } do
+			weldPart(model, chassis, "Wheel", Vector3.new(1.1, 2.7, 2.7), CFrame.new(wx, -0.75, 5.2), rubber, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+			weldPart(model, chassis, "Rim", Vector3.new(1.16, 1.3, 1.3), CFrame.new(wx, -0.75, 5.2), dark, Enum.Material.CorrodedMetal, Enum.PartType.Cylinder)
 		end
 	else
 		-- Two-wheeler frame (Bicycle / Minibike / Motorcycle)
@@ -124,7 +126,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 
 	-- Headlight block + SpotLight
 	local lampZ = -spec.size.Z * 0.46
-	local lampPart = weldPart(model, chassis, "Headlamp", Vector3.new(if spec.id == "truck" then 4.8 else 0.7, 0.55, 0.35), CFrame.new(0, if spec.id == "truck" then 1.4 else 1.45, lampZ), Color3.fromRGB(255, 244, 206), Enum.Material.Neon)
+	local lampPart = weldPart(model, chassis, "Headlamp", Vector3.new(if spec.id == "truck" then 4.8 else 0.7, 0.55, 0.35), CFrame.new(0, if spec.id == "truck" then 1.4 else 1.45, lampZ), Color3.fromRGB(255, 244, 206), Enum.Material.Neon, nil, if spec.id == "truck" then 1 else 0)
 	local spot = Instance.new("SpotLight")
 	spot.Name = "Headlight"
 	spot.Face = Enum.NormalId.Front
@@ -145,7 +147,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	seat.MaxSpeed = spec.maxSpeed
 	seat.CanCollide = false
 	seat.Massless = true
-	local seatOffset = if spec.id == "truck" then CFrame.new(-1.6, 1.6, -0.1) else CFrame.new(0, 1.25, 0.5)
+	local seatOffset = if spec.id == "truck" then CFrame.new(-1.6, 0.1, -0.6) else CFrame.new(0, 1.25, 0.5)
 	seat.CFrame = chassis.CFrame * seatOffset
 	seat.Parent = model
 	local sw = Instance.new("WeldConstraint")
@@ -160,7 +162,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 		pass.Material = Enum.Material.Leather
 		pass.CanCollide = false
 		pass.Massless = true
-		pass.CFrame = chassis.CFrame * CFrame.new(1.6, 1.6, -0.1)
+		pass.CFrame = chassis.CFrame * CFrame.new(1.6, 0.1, -0.6)
 		pass.Parent = model
 		local pw = Instance.new("WeldConstraint")
 		pw.Part0, pw.Part1 = chassis, pass
@@ -176,11 +178,10 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	lv.Name = "DriveVelocity"
 	lv.Attachment0 = att
 	lv.RelativeTo = Enum.ActuatorRelativeTo.World
-	lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
-	lv.PrimaryTangentAxis = Vector3.new(1, 0, 0)
-	lv.SecondaryTangentAxis = Vector3.new(0, 0, 1)
-	lv.MaxForce = 180000
-	lv.PlaneVelocity = Vector2.zero
+	lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+	lv.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+	lv.MaxAxesForce = Vector3.new(DRIVE_FORCE, 0, DRIVE_FORCE)
+	lv.VectorVelocity = Vector3.zero
 	lv.Parent = chassis
 
 	local ao = Instance.new("AlignOrientation")
@@ -361,6 +362,12 @@ function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, 
 	RunService.Heartbeat:Connect(function(dt)
 		local now = os.clock()
 		local anyMoved = false
+		local ignore: { Instance } = { folder, workspace:FindFirstChild("Zombies") :: Instance }
+		for _, p in Players:GetPlayers() do
+			if p.Character then
+				table.insert(ignore, p.Character)
+			end
+		end
 		for model, e in table.clone(active) do
 			if not model.Parent or not e.chassis.Parent then
 				active[model] = nil
@@ -415,25 +422,39 @@ function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, 
 				e.yaw -= steer * e.spec.turnRate * speedFactor * revSign * dt
 			end
 
-			-- Terrain slope pitch alignment via downward raycast
+			-- Feel for the ground under the front and back wheels: that sets the height and the lean
 			local pos = e.chassis.Position
-			local params = RaycastParams.new()
-			params.FilterDescendantsInstances = { folder, if driver and driver.Character then driver.Character else folder }
-			local hit = workspace:Raycast(pos + Vector3.new(0, 2, 0), Vector3.new(0, -10, 0), params)
-			local upVec = if hit then hit.Normal else Vector3.yAxis
 			local flatFwd = Vector3.new(-math.sin(e.yaw), 0, -math.cos(e.yaw))
-			local right = flatFwd:Cross(upVec)
-			if right.Magnitude < 0.01 then
-				right = Vector3.xAxis
-			else
-				right = right.Unit
+			local params = RaycastParams.new()
+			params.RespectCanCollide = true
+			params.FilterDescendantsInstances = ignore
+			local half = flatFwd * e.chassis.Size.Z * 0.45
+			local down = Vector3.new(0, -(e.spec.rideHeight + 5), 0)
+			local front = workspace:Raycast(pos + half + Vector3.new(0, 2, 0), down, params)
+			local back = workspace:Raycast(pos - half + Vector3.new(0, 2, 0), down, params)
+			local lift: number? = nil
+			local upVec, fwd = Vector3.yAxis, flatFwd
+			if front or back then
+				local a, b = front or back, back or front
+				local gap = (a.Position.Y + b.Position.Y) / 2 + e.spec.rideHeight - pos.Y
+				if gap > -0.8 then -- higher than that it is in the air, and falls
+					lift = math.clamp(gap * 12, -30, 30)
+				end
+				upVec = a.Normal + b.Normal
+				if front and back then
+					fwd = (front.Position - back.Position).Unit
+				end
 			end
-			local fwd = upVec:Cross(right).Unit
-			e.alignOri.CFrame = CFrame.fromMatrix(Vector3.zero, right, upVec, -fwd)
+			local right = fwd:Cross(upVec).Unit
+			e.alignOri.CFrame = CFrame.fromMatrix(Vector3.zero, right, right:Cross(fwd), -fwd)
 
-			-- Drive forward/backward smoothly along facing XZ
-			local velXZ = flatFwd * e.speed
-			e.linVel.PlaneVelocity = Vector2.new(velXZ.X, velXZ.Z)
+			-- Against a wall it loses its speed instead of saving it up
+			local real = e.chassis.AssemblyLinearVelocity:Dot(flatFwd)
+			if math.abs(e.speed) > 8 and math.abs(real) < math.abs(e.speed) * 0.35 then
+				e.speed = real
+			end
+			e.linVel.MaxAxesForce = Vector3.new(DRIVE_FORCE, if lift then DRIVE_FORCE else 0, DRIVE_FORCE)
+			e.linVel.VectorVelocity = flatFwd * e.speed + Vector3.new(0, lift or 0, 0)
 			e.model:SetAttribute("Speed", math.round(math.abs(e.speed) * 1.6)) -- approx km/h display
 
 			-- Soft roadkill impact against zombies at high speed!
