@@ -11,16 +11,17 @@ g.MATS.update({"broth": P_((150, 104, 52), .22), "goldsoup": P_((206, 144, 44), 
 
 def ring(r, z, a=0, sx=1, sy=1, n=14): return [(r * sx * math.cos(a + 2 * math.pi * i / n), r * sy * math.sin(a + 2 * math.pi * i / n), z) for i in range(n)]
 
-def WoundWrap():
+g.MATS["washed"] = ("cloth", (196, 190, 176), (184, 177, 161), {"clean": 1})
+def ClothBandage():
     """folded cloth pads tied with twine, one rolled strip on top"""
-    for i in range(5): B((R.uniform(-.05, .05), R.uniform(-.05, .05), .17 + i * .3), (3.2 - i * .06, 2.2, .27), "gauze", (0, 0, R.uniform(-4, 4)), bevel=.11)
+    for i in range(5): B((R.uniform(-.05, .05), R.uniform(-.05, .05), .17 + i * .3), (3.2 - i * .06, 2.2, .27), "washed", (0, 0, R.uniform(-4, 4)), bevel=.11)
     sec = []; n = 34
     for i in range(n + 1):
         t = i / n; a = t * 3 * 2 * math.pi; q = .14 + .42 * t; c = (q * math.cos(a), 2.2 + q * math.sin(a)); k = (math.cos(a) * .07, math.sin(a) * .07)
         sec.append([(c[0], -.75, c[1]), (c[0] + k[0], -.75, c[1] + k[1]), (c[0] + k[0], .75, c[1] + k[1]), (c[0], .75, c[1])])
-    g.loft(sec, "gauze", smooth=50)
+    g.loft(sec, "washed", smooth=50)
     for x in (-.85, .85): g.tube([(x, -1.18, .02), (x, -1.2, 1.4), (x, -1.0, 1.6), (x, 1.0, 1.6), (x, 1.2, 1.4), (x, 1.18, .02)], .055, "twine", 6)
-    item("WoundWrap", .5)
+    item("ClothBandage", .5)
 
 def soup(name, pot, liquid, bits):
     g.lathe((0, 0, 0), [(.95, 0), (1.0, .05), (1.35, .5), (1.5, 1.05), (1.52, 1.3), (1.6, 1.34), (1.6, 1.4), (1.5, 1.42), (1.44, 1.3), (1.4, 1.05), (0, 1.04)], pot, 22, smooth=45)

@@ -4,18 +4,19 @@
 -- hold and aim: where the model sits from the eye, in first person.
 -- body and bodyAim: where the right palm is from the root part, as everyone else sees it. twist: how far the chest turns away, so the far hand reaches.
 -- mag: where the left palm goes in the middle of a reload.
--- size: how big it is on a body, where the first-person size looks too big.
+-- size: how big it is on a body. bulk: how much thicker than that, so a thin gun still shows between blocky hands. Looks only: hits and range never read them.
+-- leftBody: where the left palm sits on a body, where the first-person place is too far down the barrel.
 local rad = math.rad
 local function pose(x: number, y: number, z: number, pitch: number?, yaw: number?, roll: number?): CFrame
 	return CFrame.new(x, y, z) * CFrame.fromOrientation(rad(pitch or 0), rad(yaw or 0), rad(roll or 0))
 end
 local UNDER = CFrame.fromMatrix(Vector3.zero, -Vector3.xAxis, -Vector3.zAxis, -Vector3.yAxis) -- palm up under a barrel or a loose thing
 
-export type Hold = { hold: CFrame, aim: CFrame?, hand: CFrame, left: CFrame?, body: CFrame?, bodyAim: CFrame?, twist: number?, size: number?, mag: CFrame? }
+export type Hold = { hold: CFrame, aim: CFrame?, hand: CFrame, left: CFrame?, body: CFrame?, bodyAim: CFrame?, twist: number?, size: number?, bulk: number?, leftBody: CFrame?, mag: CFrame? }
 local HOLDS: { [string]: Hold } = {
 	loose = { -- food, blocks and things to throw: everything not named below
-		hold = pose(0.65, -0.78, -1.45, 0, 10, 0),
-		hand = CFrame.new(0, -0.2, 0) * UNDER,
+		hold = pose(0.65, -0.7, -1.5, 0, 10, 0),
+		hand = CFrame.new(0, -0.1, 0) * UNDER,
 		body = pose(0.95, -0.2, -1.25, 0, 10, 0),
 	},
 	stoneaxe = {
@@ -60,7 +61,7 @@ local HOLDS: { [string]: Hold } = {
 		body = pose(1.2, -0.2, -1.1, -35, 8, -4),
 	},
 	crowbar = {
-		hold = pose(0.68, -0.52, -1.5, -14, 28, 12),
+		hold = pose(0.68, -0.4, -1.5, -14, 28, 12),
 		hand = CFrame.new(0, -0.58, 0),
 		body = pose(1.2, -0.2, -1.1, -35, 8, -4),
 	},
@@ -87,7 +88,7 @@ local HOLDS: { [string]: Hold } = {
 		body = pose(1.15, 0.05, -1.2, -15, 0, -6),
 	},
 	lantern = {
-		hold = pose(0.66, 0.14, -1.46, 0, -18, 0),
+		hold = pose(0.62, -0.52, -2.15, 0, -18, 0),
 		hand = CFrame.new(-0.04, -0.02, 0.02) * CFrame.Angles(rad(-72), 0, 0),
 		body = pose(1.1, 0.1, -1.2, 0, 0, 0),
 	},
@@ -100,6 +101,8 @@ local HOLDS: { [string]: Hold } = {
 		bodyAim = pose(0.25, 0.6, -1.5),
 		twist = 10,
 		mag = pose(-0.04, -0.42, 0.05) * UNDER,
+		size = 1.5,
+		bulk = 1.3,
 	},
 	rifle = {
 		hold = pose(0.46, -0.52, -1.12, 1, 3, 0),
@@ -109,7 +112,9 @@ local HOLDS: { [string]: Hold } = {
 		body = pose(0.6, -0.1, -1.05, -22, 8, 0),
 		bodyAim = pose(0.6, 0.5, -1.15),
 		twist = 35,
-		size = 0.8,
+		size = 1.1,
+		bulk = 1.7,
+		leftBody = pose(-0.02, -0.06, -0.95, 0, -14, 0) * UNDER,
 		mag = pose(-0.05, -0.12, -0.3) * UNDER,
 	},
 	ar = {
@@ -120,7 +125,9 @@ local HOLDS: { [string]: Hold } = {
 		body = pose(0.6, -0.1, -1.05, -22, 8, 0),
 		bodyAim = pose(0.6, 0.5, -1.15),
 		twist = 35,
-		size = 0.85,
+		size = 1.2,
+		bulk = 1.5,
+		leftBody = pose(0, -0.08, -0.95, 0, -14, 0) * UNDER,
 		mag = pose(-0.02, -0.4, -0.4) * UNDER,
 	},
 	shotgun = {
@@ -131,7 +138,9 @@ local HOLDS: { [string]: Hold } = {
 		body = pose(0.6, -0.1, -1.05, -22, 8, 0),
 		bodyAim = pose(0.6, 0.5, -1.15),
 		twist = 35,
-		size = 0.8,
+		size = 1.15,
+		bulk = 1.6,
+		leftBody = pose(-0.02, -0.1, -0.95, 0, -14, 0) * UNDER,
 		mag = pose(-0.03, -0.14, -0.45) * UNDER,
 	},
 	bow = {
@@ -156,7 +165,8 @@ local HOLDS: { [string]: Hold } = {
 	wiretool = {
 		hold = pose(0.62, -0.44, -1.22, -12, 34, 12),
 		hand = CFrame.new(0, -0.28, 0),
-		body = pose(1.2, -0.2, -1.1, -35, 8, -4),
+		body = pose(1.2, -0.2, -1.1, -25, 50, -4),
+		size = 1.6,
 	},
 }
 return HOLDS

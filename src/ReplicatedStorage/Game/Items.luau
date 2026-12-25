@@ -39,7 +39,7 @@ export type Item = {
 	food: number?, water: number?, health: number?, said: string?,
 	cureBleed: boolean?, cureInfect: number?, cureLeg: boolean?, buff: string?, buffDur: number?,
 	-- how it is held, from Holds
-	hold: CFrame?, aim: CFrame?, left: CFrame?, hand: CFrame?, body: CFrame?, bodyAim: CFrame?, twist: number?, size: number?, mag: CFrame?,
+	hold: CFrame?, aim: CFrame?, left: CFrame?, hand: CFrame?, body: CFrame?, bodyAim: CFrame?, twist: number?, size: number?, bulk: number?, leftBody: CFrame?, mag: CFrame?,
 }
 export type Thing = {
 	name: string,
@@ -64,7 +64,7 @@ Items.ALL = {
 	knife = { name = "Hunting Knife", text = "Quick and quiet. You have to be close.", model = "HuntingKnife", scale = 1.22, uses = 160, damage = 18, wood = 4, stone = 2, metal = 2, seconds = 0.5, reach = 6, effort = 4, thrust = true },
 	machete = { name = "Machete", text = "Clears brush, clears a doorway.", model = "Machete", uses = 200, damage = 28, wood = 14, stone = 3, metal = 3, seconds = 0.7, reach = 7, effort = 7 },
 	spear = { name = "Spear", text = "Keeps them a body length away.", model = "Spear", uses = 120, damage = 27, wood = 6, stone = 3, metal = 3, seconds = 0.95, reach = 10, effort = 9, thrust = true },
-	torch = { name = "Torch", text = "Light, heat, and a bad idea indoors.", model = "Torch", uses = 90, damage = 11, wood = 4, stone = 2, metal = 2, seconds = 0.85, reach = 6.5, effort = 6, light = Color3.fromRGB(255, 158, 74) },
+	torch = { name = "Torch", text = "Light, heat, and a bad idea indoors.", model = "Torch", uses = 90, damage = 11, wood = 4, stone = 2, metal = 2, seconds = 0.85, reach = 6.5, effort = 6, light = Color3.fromRGB(255, 196, 132) },
 	lantern = { name = "Oil Lantern", text = "Light for one room.", model = "OilLantern", stack = 5, light = Color3.fromRGB(255, 190, 110) },
 	-- guns (pistol untouched; long guns tucked into right shoulder pocket at chest-ready height)
 	pistol = { name = "Old Pistol", text = "Loud. Every shot tells them where you are.", model = "Pistol", scale = 1.24, uses = 300, damage = 26, wood = 3, stone = 2, metal = 3, seconds = 0.2, reach = 260, ammo = "bullets", clip = 12, pellets = 1, spread = 0.9, reload = 1.7, sound = "pistol", muzzle = Vector3.new(0, 0.32, -0.68), aimFov = 0.82 },
@@ -79,7 +79,7 @@ Items.ALL = {
 	arrows = { name = "Stone Arrows", text = "Silent ammunition for the Wooden Bow.", model = "AmmoBox", scale = 0.34, tint = Color3.fromRGB(168, 138, 96), stack = 100, value = 3 },
 	bolts = { name = "Iron Bolts", text = "Armor-piercing bolts for the Heavy Crossbow.", model = "AmmoBox", scale = 0.36, tint = Color3.fromRGB(132, 148, 166), stack = 100, value = 7 },
 	-- throwables & explosives
-	molotov = { name = "Fire Jar", text = "Left-click to throw. Ignites a burning fire pool on impact.", model = "WaterJar", scale = 0.85, tint = Color3.fromRGB(255, 116, 40), stack = 10, throwable = "molotov", light = Color3.fromRGB(255, 136, 48), value = 55 },
+	molotov = { name = "Fire Jar", text = "Left-click to throw. Ignites a burning fire pool on impact.", model = "WaterJar", scale = 0.85, tint = Color3.fromRGB(255, 116, 40), stack = 10, throwable = "molotov", light = Color3.fromRGB(255, 190, 122), value = 55 },
 	pipebomb = { name = "Pipe Bomb", text = "Left-click to throw. 2.4s fuse blasting nearby infected.", model = "FoodCan", scale = 0.82, tint = Color3.fromRGB(142, 146, 154), stack = 10, throwable = "pipebomb", value = 68 },
 	grenade = { name = "Frag Grenade", text = "Left-click to throw. High-explosive military fragmentation blast.", model = "FoodCan", scale = 0.6, tint = Color3.fromRGB(82, 112, 74), stack = 10, throwable = "grenade", value = 115 },
 	-- food, drinks and first aid
@@ -88,7 +88,7 @@ Items.ALL = {
 	water = { name = "Boiled Water", text = "Boiled clean over a campfire.", model = "WaterJar", stack = 10, water = 38, said = "You drank clean water", value = 14 },
 	bandage = { name = "Bandage", text = "Treats an injury straight away and restores a little health.", model = "BandageRoll", stack = 10, health = 20, cureBleed = true, said = "Bandaged up", value = 16 },
 	firstaid = { name = "First Aid Kit", text = "Treats an injury and restores most of your health.", model = "BandageRoll", tint = Color3.fromRGB(236, 92, 84), stack = 5, health = 75, cureBleed = true, said = "Applied First Aid Kit", value = 95 },
-	wrap = { name = "Wound Wrap", text = "Clean cloth strips, wound tight. Restores a good amount of health.", model = "BandageRoll", tint = Color3.fromRGB(206, 190, 150), stack = 5, health = 45, said = "Wrapped up tight", value = 32 },
+	wrap = { name = "Cloth Bandage", text = "Clean cloth strips, wound tight. Restores a good amount of health.", model = "BandageRoll", tint = Color3.fromRGB(206, 190, 150), stack = 5, health = 45, said = "Wrapped up tight", value = 32 },
 	honey = { name = "Jar of Honey", text = "Harvested from stumps & kitchens. Lowers Zombie Infection by 5%.", model = "WaterJar", tint = Color3.fromRGB(246, 194, 62), stack = 10, food = 12, cureInfect = 5, said = "Ate Honey (-5% Infection)", value = 40 },
 	broth = { name = "Hot Broth", text = "Slow-cooked over a campfire. Lowers Zombie Infection by 12%.", model = "FoodCan", tint = Color3.fromRGB(196, 160, 96), stack = 5, food = 10, water = 10, cureInfect = 12, said = "Drank Hot Broth (-12% Infection)", value = 75 },
 	honeysoup = { name = "Honey Soup", text = "Thick, sweet and scalding. Lowers Zombie Infection by 28%.", model = "FoodCan", tint = Color3.fromRGB(236, 180, 72), stack = 5, food = 20, water = 10, cureInfect = 28, said = "Ate Honey Soup (-28% Infection)", value = 160 },

@@ -96,14 +96,14 @@ local function puff(at: Vector3, away: Vector3, kind: string)
 end
 Hands.puff = puff
 
-local function flashOn(model: Model, item: Items.Item)
+local function flashOn(model: Model, item: Items.Item, size: number?)
 	local part = model.PrimaryPart
 	if not part or not item.muzzle then
 		return
 	end
 	local grip = part.CFrame:ToObjectSpace(model:GetPivot())
 	local spot = Instance.new("Attachment")
-	spot.CFrame = grip * CFrame.new(item.muzzle)
+	spot.CFrame = grip * CFrame.new(item.muzzle * (size or 1))
 	spot.Parent = part
 	local light = Instance.new("PointLight")
 	light.Color, light.Brightness, light.Range = Color3.fromRGB(255, 196, 120), 5, 20
@@ -331,7 +331,7 @@ local ARM = 1.95
 local function withinReach(at: CFrame, item: Items.Item): CFrame
 	local chest, size = CFrame.Angles(0, -rad(item.twist or 0), 0), item.size or 1
 	for _, side in { 1, -1 } do
-		local hand = if side == 1 then item.hand else item.left
+		local hand = if side == 1 then item.hand else item.leftBody or item.left
 		if hand then
 			local gap = chest * Vector3.new(0.92 * side, 0.67, 0) - at * (hand.Position * size)
 			at += gap.Unit * math.max(0, gap.Magnitude - ARM)
@@ -616,7 +616,7 @@ function Hands.new(state: any, act: any)
 	function self.shot(character: Model, id: string)
 		local held = character and character:FindFirstChild("Held") :: Model?
 		if held then
-			flashOn(held, Items.ALL[id])
+			flashOn(held, Items.ALL[id], Items.ALL[id].size)
 		end
 	end
 
@@ -690,7 +690,7 @@ function Hands.new(state: any, act: any)
 				weld.C0 = Hands.onBody(item, rise, t, ease.aim, ease.run, load)
 				local left = part:FindFirstChild("Left") :: Attachment?
 				if left and item.left and item.mag then
-					local at = item.left:Lerp(item.mag, load)
+					local at = (item.leftBody or item.left):Lerp(item.mag, load)
 					left.CFrame = weld.C1 * (CFrame.new(at.Position * (item.size or 1)) * at.Rotation)
 				end
 				continue

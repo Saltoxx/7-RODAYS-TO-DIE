@@ -3,3 +3,5 @@
 *.rbxlx
 *.lock
 sourcemap.json
+blender/out/
+__pycache__/

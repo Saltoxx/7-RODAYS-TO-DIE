@@ -223,7 +223,7 @@ return {
 	WoodFrame = { Vector3.new(0.000, 2.000, 0.000), Vector3.new(4.000, 4.000, 4.000) },
 	WoodenClub = { Vector3.new(-0.004, 0.807, 0.040), Vector3.new(0.356, 2.541, 0.424) },
 	Workbench = { Vector3.new(0.000, 2.837, 0.000), Vector3.new(7.082, 5.673, 3.430) },
-	WoundWrap = { Vector3.new(0.004, 0.683, 0.001), Vector3.new(1.640, 1.346, 1.251) },
+	ClothBandage = { Vector3.new(0.004, 0.683, 0.001), Vector3.new(1.640, 1.346, 1.251) },
 	WreckedPickup = { Vector3.new(0.000, 2.689, 0.000), Vector3.new(7.465, 5.377, 18.478) },
 	WreckedSedan = { Vector3.new(0.000, 2.135, 0.000), Vector3.new(6.598, 4.270, 16.500) },
 	WreckedSedanBurnt = { Vector3.new(0.000, 2.195, 0.000), Vector3.new(8.658, 4.391, 16.645) },

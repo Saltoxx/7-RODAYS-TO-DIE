@@ -40,6 +40,13 @@ function Holding.set(character: Model, id: string?)
 	local _, box = held:GetBoundingBox()
 	local small = if item.uses then 1 else math.max(1, 0.85 / math.max(box.X, box.Y, box.Z)) -- a tin would be lost in a blocky fist
 	held:ScaleTo(held:GetScale() * (item.size or small))
+	if item.bulk then
+		for _, piece in held:GetDescendants() do
+			if piece:IsA("BasePart") then
+				piece.Size *= Vector3.new(item.bulk, 1, 1)
+			end
+		end
+	end
 	held:SetAttribute("Item", id)
 	local part = held.PrimaryPart :: BasePart
 	local grip = part.CFrame:ToObjectSpace(held:GetPivot())
@@ -58,7 +65,7 @@ function Holding.set(character: Model, id: string?)
 		end
 	end
 	local torso = character:FindFirstChild("UpperTorso") :: BasePart?
-	for _, side in { { "Right", item.hand, 1 }, { "Left", item.left, -1 } } :: { { any } } do
+	for _, side in { { "Right", item.hand, 1 }, { "Left", item.leftBody or item.left, -1 } } :: { { any } } do
 		local hand = character:FindFirstChild(side[1] .. "Hand")
 		local root2 = character:FindFirstChild(side[1] .. "UpperArm")
 		local touch = hand and hand:FindFirstChild(side[1] .. "GripAttachment")

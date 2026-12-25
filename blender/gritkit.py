@@ -287,12 +287,14 @@ def material(name):
     tint = g.rng(pid, 0, 1, .8, 1.16); hsv = nt.nodes.new("ShaderNodeHueSaturation"); nt.links.new(tint, hsv.inputs["Value"]); nt.links.new(col, hsv.inputs["Color"]); col = hsv.outputs[0]
     ao = g.n("ShaderNodeAmbientOcclusion", {"Distance": .9}, out="AO", samples=16)
     cav = g.m("MULTIPLY", g.rng(ao, .35, .95, 1, 0), g.rng(g.noise(pos, 2.6, 6), .3, .65, .45, 1))
-    col = g.mix(g.m("MULTIPLY", cav, .8), col, (30, 26, 21))
+    clean = o.get("clean")   # washed cloth: soft shade in the folds, no dirt, mud or stains
+    col = g.mix(g.m("MULTIPLY", g.rng(ao, .2, .9, 1, 0) if clean else cav, .35 if clean else .8), col, tuple(c * .5 for c in c2) if clean else (30, 26, 21))
     z = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(pos, z.inputs[0])
     mud = g.m("MULTIPLY", g.rng(z.outputs[2], 0, 1.3, 1, 0), g.rng(g.noise(pos, 1.8, 7, .65), .36, .6))
     mud = g.m("MULTIPLY", mud, g.n("ShaderNodeValue")); mud.node.inputs[1].links[0].from_node.name = "MUD"; nt.nodes["MUD"].outputs[0].default_value = .6
-    col = g.mix(mud, col, (74, 60, 43))
-    col = g.mix(g.rng(big, .5, .78, 0, .32), col, (48, 42, 34))
+    if not clean:
+        col = g.mix(mud, col, (74, 60, 43))
+        col = g.mix(g.rng(big, .5, .78, 0, .32), col, (48, 42, 34))
     metal = g.m("MULTIPLY", metal, g.m("SUBTRACT", 1.0, g.m("MAXIMUM", mud, g.m("MULTIPLY", cav, .5)))) if not isinstance(metal, float) or metal else 0.0
     bs = nt.nodes.new("ShaderNodeBsdfPrincipled"); out = nt.nodes.new("ShaderNodeOutputMaterial"); em = nt.nodes.new("ShaderNodeEmission")
     bump = g.n("ShaderNodeBump", {"Height": height, "Distance": hs * 1.6, "Strength": .9, "Normal": bev})
