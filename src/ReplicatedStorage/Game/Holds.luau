@@ -51,7 +51,7 @@ local HOLDS: { [string]: Hold } = {
 		twist = 15,
 	},
 	shovel = {
-		hold = pose(0.66, -0.85, -1.45, -72, 12, 4),
+		hold = pose(0.7, -1.0, -1.45, -72, 12, 4),
 		hand = pose(0, -0.75, 0, 0, 70, 0),
 		left = pose(0, 0.55, 0, 0, -150, 0),
 		body = pose(0.95, -0.45, -0.45, -70, 15, 0),

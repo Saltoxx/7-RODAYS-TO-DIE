@@ -57,9 +57,10 @@ for name, from in { WindowFrame = "PlankBlock", ConcreteWindowFrame = "ConcreteB
 		{ from = from, size = Vector3.new(0.6, 2.4, 4), at = CFrame.new(1.7, 2.1, 0) },
 	})
 end
+-- the imported leaves were made looking out, this looks in: they change places so that the handles meet
 make("Shutters", {
-	{ from = if buildings:FindFirstChild("ShutterLeft") then "ShutterLeft" else "PlankPanel", name = "Left", size = Vector3.new(2, 4, 0.3), at = CFrame.new(-1, 2, 0) },
-	{ from = if buildings:FindFirstChild("ShutterRight") then "ShutterRight" else "PlankPanel", name = "Right", size = Vector3.new(2, 4, 0.3), at = CFrame.new(1, 2, 0) },
+	{ from = if buildings:FindFirstChild("ShutterLeft") then "ShutterRight" else "PlankPanel", name = "Left", size = Vector3.new(2, 4, 0.3), at = CFrame.new(-1, 2, 0) },
+	{ from = if buildings:FindFirstChild("ShutterRight") then "ShutterLeft" else "PlankPanel", name = "Right", size = Vector3.new(2, 4, 0.3), at = CFrame.new(1, 2, 0) },
 })
 make("WallTorch", {
 	{ from = "Torch", size = Vector3.new(0.34, 1.75, 0.34), at = CFrame.new(0, 0.95, 0) * CFrame.Angles(-0.32, 0, 0) },
