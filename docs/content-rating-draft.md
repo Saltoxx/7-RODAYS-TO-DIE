@@ -20,14 +20,14 @@ These answers are for the blocky zombies, the default since 25 December 2026. If
 | How often, how close | Often and close up | First person, most of play |
 | How it is shown | Direct | Hits, shots and explosions |
 | Blood | No | The blocky zombies are plain coloured blocks with no blood. Defeated ones fade out in a puff of dust |
-| Blood not from violence | Same check for the town's walls and props | The map uses remade spikes, fences and weapons with no stains. The old knife and machete are shown plain while playing. Old pieces sit in storage in the map file |
+| Blood not from violence | Same check for the town's walls and props | The map uses remade spikes, fences and weapons with no stains. Old pieces sit in storage in the map file |
 | Gore | No | Bodies stay whole, no wounds or organs |
 | Fear, scary elements | Yes, very often | Zombies, dark nights, ominous music |
 | Fear, horrifying elements | No, but read Roblox's wording first | The blocky faces are cartoon-like, not disfigured. Horde nights do hold tension for several minutes, which Roblox also lists here |
 | Sexual content, dating | No | |
 | Gambling | No | Loot is found, never bought or wagered |
 | Language | None | |
-| Alcohol, tobacco, drugs | No | Players see bandage rolls where the first map had pill bottles (`CleanLook.luau`). The saved map file still holds the bottles until the clean models are imported |
+| Alcohol, tobacco, drugs | No | No bottles or pills anywhere in the map: bandage rolls stand in their place |
 | Crude humor | No | |
 | Digital purchases | No | The game sells nothing. Change this if passes are added |
 | Players can talk | Yes | Roblox text chat |

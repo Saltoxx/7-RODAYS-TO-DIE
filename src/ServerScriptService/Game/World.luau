@@ -6,7 +6,6 @@ local Items = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Items
 local Remade = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Remade"))
 local Loot = require(script.Parent.Loot)
 local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
-require(script.Parent.CleanLook)() -- before anything copies a model
 
 local World = {}
 
@@ -53,12 +52,6 @@ for id, item in Items.ALL do
 	for _, part in prop:GetDescendants() do
 		if part:IsA("BasePart") then
 			part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery, part.Massless, part.CastShadow = true, false, false, true, true, false
-			if part:GetAttribute("Trim") then
-				continue
-			end
-			if part:GetAttribute("Plain") and item.tint then
-				part.Color = item.tint
-			end
 			-- Keep the Blender grip point for held tools/lights (with part's -Z forward, +Y up), or bottom-centre for loose items.
 			if item.uses or item.light then
 				part.PivotOffset = CFrame.new(part.CFrame:PointToObjectSpace(savedPos))

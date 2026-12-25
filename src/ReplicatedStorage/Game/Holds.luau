@@ -67,7 +67,7 @@ local HOLDS: { [string]: Hold } = {
 	},
 	knife = {
 		hold = pose(0.56, -0.42, -1.16, -24, 34, 18),
-		hand = CFrame.new(0, -0.22, 0),
+		hand = CFrame.new(0, -0.08, 0),
 		body = pose(1.15, -0.15, -1.2, -60, 10, 0),
 	},
 	machete = {

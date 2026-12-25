@@ -27,7 +27,8 @@ State on 25 December 2026. Nothing here has been submitted or published.
 
 ## For the owner, in this order
 
-- [ ] Import the last three clean models (`HuntingKnife`, `Machete`, `ClothBandage`).
+- [x] Import the last three clean models.
+- [ ] Give the game permission to use the older models: see [texture-owners.md](texture-owners.md).
 - [ ] Publish the place from Studio.
 - [ ] Icon, 512 x 512.
 - [ ] Thumbnails, 1920 x 1080. Good subjects: a horde at a base by night, a town street, the minibike, a trader's shop.

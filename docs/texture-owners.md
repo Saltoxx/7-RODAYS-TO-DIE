@@ -45,13 +45,7 @@ It gives no limit on how many IDs can be pasted at once, so the list is in lines
 ## Left out of the list
 
 These had stained or medicine-label pictures: SpikeTrap, Palisade, WoodenClub, NailBat, FireAxe, HuntingKnife, Machete, Spear, Crowbar, PillBottle, MedicineCabinet, MedicineCabinetDoor.
-Their 44 pictures are not needed, because `CleanLook.luau` shows plain materials instead. PillBottle is swapped for a bandage roll
-and MedicineCabinetDoor is not used. The stand-ins for the other ten **still use the original shape (mesh)**, so if one of those
-meshes turns out to be restricted, that item would have no shape for players until its clean model is imported:
-
-```
-129453174532397,136550558204892,105274205845112,84715964679400,122959740151204,133963367434880,73684479468421,83044600058578,112416405517469,83515472892421
-```
+Clean models owned by the Saltoxx group have replaced all of them in the game, so they need no permission.
 
 ## The models
 
