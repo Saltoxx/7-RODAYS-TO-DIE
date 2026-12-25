@@ -23,12 +23,13 @@ local HIGHWAYS = {
 	{ 1, 2 }, { 1, 3 }, { 1, 4 }, { 1, 6 }, { 1, 8 }, { 2, 4 }, { 2, 8 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 10 }, { 3, 10 }, { 8, 9 }, { 9, 10 },
 }
 -- Lone clearings (farms, cabins, camps, base spots), each on a dirt track from the numbered town.
+-- yard = a trader outpost: dead level this far out, whatever the roads around it do.
 local SITES = {
-	{ x = -620, z = -480, town = 1 }, { x = 700, z = 620, town = 1 }, { x = 820, z = -700, town = 1 }, { x = -900, z = 900, town = 1 },
+	{ x = -620, z = -480, town = 1, yard = 54 }, { x = 700, z = 620, town = 1 }, { x = 820, z = -700, town = 1 }, { x = -900, z = 900, town = 1 },
 	{ x = 2900, z = -2300, town = 2 }, { x = 1500, z = -2300, town = 2 }, { x = 350, z = 2900, town = 3 }, { x = -1300, z = 2000, town = 3 },
-	{ x = 500, z = -4200, town = 4 }, { x = -1400, z = -4100, town = 4 }, { x = -4100, z = -3500, town = 5 }, { x = -3900, z = -400, town = 6 },
-	{ x = -2300, z = 1100, town = 6 }, { x = -4200, z = 3500, town = 7 }, { x = -2600, z = 3700, town = 7 }, { x = 4300, z = 200, town = 8 },
-	{ x = 2700, z = 1700, town = 8 }, { x = 4000, z = 4200, town = 9 }, { x = 2300, z = 4200, town = 9 }, { x = 600, z = 4300, town = 10 },
+	{ x = 500, z = -4200, town = 4, yard = 54 }, { x = -1400, z = -4100, town = 4 }, { x = -4100, z = -3500, town = 5 }, { x = -3900, z = -400, town = 6 },
+	{ x = -2300, z = 1100, town = 6, yard = 54 }, { x = -4200, z = 3500, town = 7 }, { x = -2600, z = 3700, town = 7 }, { x = 4300, z = 200, town = 8 },
+	{ x = 2700, z = 1700, town = 8, yard = 54 }, { x = 4000, z = 4200, town = 9 }, { x = 2300, z = 4200, town = 9 }, { x = 600, z = 4300, town = 10, yard = 54 },
 }
 local REGIONS = {
 	{ "forest", 0, 0 }, { "forest", 2500, -1700 }, { "forest", -1500, 2100 }, { "forest", 900, 2300 }, { "forest", 3900, -3300 },
@@ -103,7 +104,7 @@ local function wildHeight(x: number, z: number): number
 	return h
 end
 
-type Flat = { x: number, z: number, half: number, fade: number, y: number, round: boolean }
+type Flat = { x: number, z: number, half: number, fade: number, y: number, round: boolean, yard: number? }
 type Seg = { x: number, z: number, dx: number, dz: number, len2: number, y: number, dy: number, wide: number }
 type Bucket = { flats: { Flat }, segs: { Seg } }
 local BUCKET = 256
@@ -188,7 +189,7 @@ local function plan()
 		table.insert(flats, { x = t.x, z = t.z, half = t.half, fade = 300, y = math.max(math.round(wildHeight(t.x, t.z)), WATER_Y + 10), round = false })
 	end
 	for _, s in SITES do
-		table.insert(flats, { x = s.x, z = s.z, half = 62, fade = 110, y = math.max(wildHeight(s.x, s.z), WATER_Y + 8), round = true })
+		table.insert(flats, { x = s.x, z = s.z, half = 62, fade = 110, y = math.max(wildHeight(s.x, s.z), WATER_Y + 8), round = true, yard = s.yard })
 	end
 	for _, f in flats do
 		eachBucket(f.x - f.half, f.z - f.half, f.x + f.half, f.z + f.half, f.fade, function(bucket)
@@ -222,7 +223,7 @@ plan()
 local function survey(x: number, z: number): (number, number, number, boolean)
 	local bucket = buckets[key(math.floor(x / BUCKET), math.floor(z / BUCKET))] or EMPTY
 	local h = flatten(wildHeight(x, z), bucket.flats, x, z)
-	local near, wide, weight, bed = math.huge, 0, 0, 0
+	local near, wide, weight, bed, highway = math.huge, 0, 0, 0, math.huge
 	for _, s in bucket.segs do
 		local px, pz = x - s.x, z - s.z
 		local t = math.clamp((px * s.dx + pz * s.dz) / s.len2, 0, 1)
@@ -234,6 +235,9 @@ local function survey(x: number, z: number): (number, number, number, boolean)
 		bed += w * (s.y + t * s.dy)
 		if d < near then
 			near, wide = d, s.wide
+		end
+		if s.wide > 6 then
+			highway = math.min(highway, d)
 		end
 	end
 	local pavement = false
@@ -248,6 +252,14 @@ local function survey(x: number, z: number): (number, number, number, boolean)
 					h, pavement = flats[i].y + 0.5, true
 					break
 				end
+			end
+		end
+	end
+	for _, f in bucket.flats do
+		if f.yard then
+			local d = math.sqrt((x - f.x) ^ 2 + (z - f.z) ^ 2) - f.yard
+			if d < 30 then
+				h = mix(h, f.y, (1 - smooth(0, 30, d)) * smooth(0, 12, highway)) -- a passing highway keeps its own bed
 			end
 		end
 	end
@@ -307,6 +319,66 @@ local function ground(x: number, z: number, h: number, slope: number, near: numb
 	return if noise(x, z, 60, 22) + 0.8 * fine + 0.5 * speck > 0.02 then look.third else look.main
 end
 
+-- Writes the ground of the N x N cells whose low corner is (cx, cz).
+local N = 32
+local function writeChunk(cx: number, cz: number)
+	local terrain, under, SIZE = workspace.Terrain, SLOTS.under[1], N * CELL
+	local hs, nears, wides, paves = {}, {}, {}, {}
+	local low, high = math.huge, -math.huge
+	for i = 0, N + 1 do
+		hs[i], nears[i], wides[i], paves[i] = {}, {}, {}, {}
+		for k = 0, N + 1 do
+			local h, near, wide, pavement = survey(cx + (i - 0.5) * CELL, cz + (k - 0.5) * CELL)
+			hs[i][k], nears[i][k], wides[i][k], paves[i][k] = h, near, wide, pavement
+			low, high = math.min(low, h), math.max(high, h)
+		end
+	end
+	-- 64 studs of depth: thinner ground can vanish while streaming
+	local bottom = math.floor((low - 64) / CELL) * CELL
+	local top = math.ceil((math.max(high, WATER_Y) + 12) / CELL) * CELL
+	local layers = (top - bottom) / CELL
+	local slots, solid, liquid = {}, {}, {}
+	for i = 1, N do
+		slots[i], solid[i], liquid[i] = {}, {}, {}
+		for j = 1, layers do
+			slots[i][j], solid[i][j], liquid[i][j] = table.create(N, 0), table.create(N, 0), table.create(N, 0)
+		end
+		for k = 1, N do
+			local x, z, h = cx + (i - 0.5) * CELL, cz + (k - 0.5) * CELL, hs[i][k]
+			local sx, sz = hs[i + 1][k] - hs[i - 1][k], hs[i][k + 1] - hs[i][k - 1]
+			local slope = math.sqrt(sx * sx + sz * sz) / (2 * CELL)
+			local slot = SLOTS[ground(x, z, h, slope, nears[i][k], wides[i][k], paves[i][k], LOOKS[Gen.region(x, z)])][1]
+			local fade = CELL * math.max(1, slope) -- widening the fade with slope keeps cliffs from stepping
+			for j = 1, layers do
+				local middle = bottom + (j - 0.5) * CELL
+				-- measured: Studio draws the surface half a cell above a solid cell's fill, but not for water
+				local fill = math.clamp((h - middle) / fade, 0, 1)
+				if fill > 0.004 then
+					slots[i][j][k] = if h - middle > 12 + 3 * fade then under else slot
+					solid[i][j][k] = fill
+				end
+				if fill < 1 and middle < WATER_Y then
+					liquid[i][j][k] = 1
+				end
+			end
+		end
+	end
+	local corner = Vector3.new(cx, bottom, cz)
+	terrain:WriteVoxelChannels(Region3.new(corner, corner + Vector3.new(SIZE, top - bottom, SIZE)), CELL, { SolidMaterialIndex = slots, SolidOccupancy = solid, LiquidOccupancy = liquid })
+end
+
+-- Rebuilds only the chunks within `reach` of a point, after a change to height(). Loses hand edits and paving there.
+function Gen.redo(x: number, z: number, reach: number)
+	local size = N * CELL
+	for cx = math.floor((x - reach) / size) * size, x + reach, size do
+		for cz = math.floor((z - reach) / size) * size, z + reach, size do
+			workspace.Terrain:FillBlock(CFrame.new(cx + size / 2, 300, cz + size / 2), Vector3.new(size, 1000, size), Enum.Material.Air)
+			writeChunk(cx, cz)
+			task.wait()
+		end
+	end
+end
+
 -- Builds the square of chunks whose centres are within `limit` of the origin, skipping those already done by a smaller `from`.
 function Gen.run(limit: number, from: number?)
 	local terrain = workspace.Terrain
@@ -316,9 +388,7 @@ function Gen.run(limit: number, from: number?)
 	if not from then
 		terrain:Clear()
 	end
-	local N = 32
 	local SIZE = N * CELL
-	local under = SLOTS.under[1]
 	local done, total = 0, (2 * limit / SIZE) ^ 2
 	for cx = -limit, limit - 1, SIZE do
 		for cz = -limit, limit - 1, SIZE do
@@ -326,48 +396,7 @@ function Gen.run(limit: number, from: number?)
 			if from and cx >= -from and cx < from and cz >= -from and cz < from then
 				continue
 			end
-			local hs, nears, wides, paves = {}, {}, {}, {}
-			local low, high = math.huge, -math.huge
-			for i = 0, N + 1 do
-				hs[i], nears[i], wides[i], paves[i] = {}, {}, {}, {}
-				for k = 0, N + 1 do
-					local h, near, wide, pavement = survey(cx + (i - 0.5) * CELL, cz + (k - 0.5) * CELL)
-					hs[i][k], nears[i][k], wides[i][k], paves[i][k] = h, near, wide, pavement
-					low, high = math.min(low, h), math.max(high, h)
-				end
-			end
-			-- 64 studs of depth: thinner ground can vanish while streaming
-			local bottom = math.floor((low - 64) / CELL) * CELL
-			local top = math.ceil((math.max(high, WATER_Y) + 12) / CELL) * CELL
-			local layers = (top - bottom) / CELL
-			local slots, solid, liquid = {}, {}, {}
-			for i = 1, N do
-				slots[i], solid[i], liquid[i] = {}, {}, {}
-				for j = 1, layers do
-					slots[i][j], solid[i][j], liquid[i][j] = table.create(N, 0), table.create(N, 0), table.create(N, 0)
-				end
-				for k = 1, N do
-					local x, z, h = cx + (i - 0.5) * CELL, cz + (k - 0.5) * CELL, hs[i][k]
-					local sx, sz = hs[i + 1][k] - hs[i - 1][k], hs[i][k + 1] - hs[i][k - 1]
-					local slope = math.sqrt(sx * sx + sz * sz) / (2 * CELL)
-					local slot = SLOTS[ground(x, z, h, slope, nears[i][k], wides[i][k], paves[i][k], LOOKS[Gen.region(x, z)])][1]
-					local fade = CELL * math.max(1, slope) -- widening the fade with slope keeps cliffs from stepping
-					for j = 1, layers do
-						local middle = bottom + (j - 0.5) * CELL
-						-- measured: Studio draws the surface half a cell above a solid cell's fill, but not for water
-						local fill = math.clamp((h - middle) / fade, 0, 1)
-						if fill > 0.004 then
-							slots[i][j][k] = if h - middle > 12 + 3 * fade then under else slot
-							solid[i][j][k] = fill
-						end
-						if fill < 1 and middle < WATER_Y then
-							liquid[i][j][k] = 1
-						end
-					end
-				end
-			end
-			local corner = Vector3.new(cx, bottom, cz)
-			terrain:WriteVoxelChannels(Region3.new(corner, corner + Vector3.new(SIZE, top - bottom, SIZE)), CELL, { SolidMaterialIndex = slots, SolidOccupancy = solid, LiquidOccupancy = liquid })
+			writeChunk(cx, cz)
 			if done % 8 == 0 then
 				workspace:SetAttribute("TerrainProgress", done / total)
 				task.wait()

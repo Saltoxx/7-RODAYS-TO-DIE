@@ -39,6 +39,7 @@ type Rect2D = { number } -- { x0, y0, x1, y1 } in plan space
 
 local items: { Item } = {}
 local occupied: { Rect2D } = {}
+local solid: { { rect: Rect2D, group: string } } = {} -- the same without the margin, and whose it is
 local paveZones: { { rect: Rect2D, slot: string } } = {}
 local r = Random.new(1)
 
@@ -195,7 +196,7 @@ local function at(group: string, x0: number, y0: number, turn0: number, tint: Co
 	end
 end
 
-local function reserve(x: number, y: number, turn: number, minX: number, minY: number, maxX: number, maxY: number, pad: number?)
+local function reserve(x: number, y: number, turn: number, minX: number, minY: number, maxX: number, maxY: number, pad: number?, group: string?)
 	local p = pad or 4
 	local a = math.rad(turn)
 	local c, s = math.cos(a), math.sin(a)
@@ -207,6 +208,7 @@ local function reserve(x: number, y: number, turn: number, minX: number, minY: n
 		x1, y1 = math.max(x1, wx), math.max(y1, wy)
 	end
 	table.insert(occupied, { x0 - p, y0 - p, x1 + p, y1 + p })
+	table.insert(solid, { rect = { x0, y0, x1, y1 }, group = group or "" })
 end
 
 local function addPave(x: number, y: number, turn: number, minX: number, minY: number, maxX: number, maxY: number, slot: string)
@@ -225,6 +227,16 @@ end
 local function isOccupied(px: number, py: number): boolean
 	for _, box in occupied do
 		if px >= box[1] and px <= box[3] and py >= box[2] and py <= box[4] then
+			return true
+		end
+	end
+	return false
+end
+
+-- True when the spot is inside a building or yard that belongs to another group.
+local function taken(px: number, py: number, group: string): boolean
+	for _, s in solid do
+		if s.group ~= group and px >= s.rect[1] and px <= s.rect[3] and py >= s.rect[2] and py <= s.rect[4] then
 			return true
 		end
 	end
@@ -293,7 +305,7 @@ local function house(group: string, x: number, y: number, turn: number, bays: nu
 	local dmg = (opts and opts.damage) or 0.35
 	local put = at(group, x, y, turn, pick(palette))
 	local half = bays * 6
-	reserve(x, y, turn, -half - 4, -22, half + 8, 22, 4)
+	reserve(x, y, turn, -half - 4, -22, half + 8, 22, 4, group)
 	local function mid(i: number): number
 		return (i - 0.5) * 12 - half
 	end
@@ -344,7 +356,7 @@ end
 -- What fire and hordes leave: a floor, a chimney and a couple of walls.
 local function ruin(group: string, x: number, y: number, turn: number, heavy: boolean?, tint: Color3?)
 	local put = at(group, x, y, turn, tint or Town.TINTS[5])
-	reserve(x, y, turn, -16, -20, 18, 22, 4)
+	reserve(x, y, turn, -16, -20, 18, 22, 4, group)
 	for _, p in { { -6, -12, 0 }, { 6, -12, 0 }, { 12, -6, 90 }, { 12, 6, 90 }, { 6, 12, 180 }, { -6, 12, 180 }, { -12, 6, -90 }, { -12, -6, -90 } } do
 		put("HouseFoundation", p[1], p[2], 0, p[3])
 	end
@@ -364,7 +376,7 @@ local function ruin(group: string, x: number, y: number, turn: number, heavy: bo
 		put("StonePile", -4, -3, 1.5, 35)
 		put("ScrapMetalPile", 3, 2, 1.5, 110)
 		if chance(0.55) then
-			put("Safe", 8.5, 9.2, 1.5, -20)
+			put("Safe", 9, -8.6, 1.5, 160)
 		else
 			put("DuffelBag", -6, 6, 1.5, 45)
 		end
@@ -387,7 +399,7 @@ function STOCK.shelves(put, i, _bays, door)
 			end
 		end
 	end
-	put("FoodCan", 0.5, r:NextNumber(-5, 8), 0.3, 20)
+	put("FoodCan", 0.5, r:NextNumber(-5, -1.6), 0.3, 20)
 	put(pick({ "CardboardStack", "Backpack", "FuelCan", "TapeRoll", "CarBattery" }), r:NextNumber(-0.6, 0.6), r:NextNumber(0, 5), 0.3, r:NextInteger(0, 359))
 end
 
@@ -471,7 +483,7 @@ function STOCK.foundry(put, i)
 		put("Generator", -3.2, 9.2, 0.3, 12)
 		put("StorageCrate", 2.6, 9.2, 0.3, -18)
 		put("Pallet", -2.4, 2.6, 0.3, 15)
-		put("PlankBundle", -2.4, 3.0, 1.05, 18)
+		put("PlankBundle", -2.4, 2.6, 1.05, 18)
 		put("OilDrum", 3.8, 3.4, 0.3, 0)
 		put("StonePile", 3.2, -2.8, 0.3, 70)
 	end
@@ -495,7 +507,7 @@ local function shop(group: string, x: number, y: number, turn: number, spec: Sho
 	local palette = spec.palette or { Town.TINTS[1], Town.TINTS[2], Town.TINTS[4], Town.TINTS[5] }
 	local put = at(group, x, y, turn, pick(palette))
 	local bays, half = spec.bays, spec.bays * 6
-	reserve(x, y, turn, -half - 2, -14, half + 2, 14, 3)
+	reserve(x, y, turn, -half - 2, -14, half + 2, 14, 3, group)
 	local open = if spec.wrecked then r:NextInteger(1, bays) else 0
 	local back = r:NextInteger(1, bays)
 	local stories = spec.stories or (if spec.tall then 2 else 1)
@@ -536,7 +548,7 @@ local function shop(group: string, x: number, y: number, turn: number, spec: Sho
 			put("ShopBeam", m + 6, 6, 0, 90)
 		end
 		if i == open then
-			for k = -1, 1 do
+			for k = -1, 1, if i == spec.door then 3 else 1 do -- the counter stands to one side of the door
 				put("StonePile", m + k * 3.4, -7.4 - math.abs(k), 0.3, 40 + k * 70)
 			end
 			if i ~= spec.door then
@@ -597,12 +609,15 @@ local function shop(group: string, x: number, y: number, turn: number, spec: Sho
 
 	-- Rooftop sniper / scavenger cache on climbed roofs
 	if spec.roofLoot then
-		local rz = top + 1.4
-		put("SandbagWall", -half + 8, -8, rz, 0)
+		local rz = top + 0.3
+		local function front(x: number, y: number): number -- a wrecked bay has no front roof
+			return if open > 0 and math.ceil((x + half) / 12) == open then -y else y
+		end
+		put("SandbagWall", -half + 6, front(-half + 6, -8), rz, 0)
 		put("WeaponCrate", half - 7, 5, rz, -24)
 		put("AmmoBox", half - 4, 1, rz, 35)
 		put("DuffelBag", -3, 6, rz, 18)
-		put("Pallet", 2, -4, rz, 70)
+		put("Pallet", 2, front(2, -5), rz, 70)
 	end
 end
 
@@ -610,7 +625,7 @@ end
 -- Fortified concrete/steel watchtower (~24x24 footprint, climbable ladder to elevated lookout)
 local function watchtower(group: string, x: number, y: number, turn: number, heavySteel: boolean?)
 	local put = at(group, x, y, turn)
-	reserve(x, y, turn, -16, -16, 16, 16, 4)
+	reserve(x, y, turn, -16, -16, 16, 16, 4, group)
 	addPave(x, y, turn, -14, -14, 14, 14, "worn")
 	local wallBlk = if heavySteel then "SteelBlock" else "ConcreteBlock"
 	local dmgBlk = if heavySteel then "SteelBlockDamaged" else "ConcreteBlockDamaged"
@@ -653,7 +668,7 @@ end
 -- Fortified Survivor / Trader / Militia Compound (~52x44 footprint)
 local function compound(group: string, x: number, y: number, turn: number, desertMode: boolean?)
 	local put = at(group, x, y, turn)
-	reserve(x, y, turn, -28, -24, 28, 24, 5)
+	reserve(x, y, turn, -28, -24, 28, 24, 5, group)
 	addPave(x, y, turn, -24, -20, 24, 20, if desertMode then "redsoil" else "dirt")
 	-- Palisade perimeter: 8-stud wide segments
 	for _, px in { -20, -12, 12, 20 } do
@@ -662,7 +677,7 @@ local function compound(group: string, x: number, y: number, turn: number, deser
 	for _, px in { -20, -12, -4, 4, 12, 20 } do
 		put("Palisade", px, 20, 0, 180)
 	end
-	for _, py in { -14, -6, 2, 10, 18 } do
+	for _, py in { -16, -8, 0, 8, 16 } do
 		put("Palisade", -24, py, 0, -90)
 		put("Palisade", 24, py, 0, 90)
 	end
@@ -699,7 +714,7 @@ end
 -- Industrial Salvage / Logging / Scrap Yard (~56x48 footprint)
 local function salvageYard(group: string, x: number, y: number, turn: number, loggingMode: boolean?)
 	local put = at(group, x, y, turn)
-	reserve(x, y, turn, -30, -26, 30, 26, 5)
+	reserve(x, y, turn, -30, -26, 30, 26, 5, group)
 	addPave(x, y, turn, -26, -22, 26, 22, "worn")
 	-- Chain-link fence perimeter (12.6 wide segments)
 	for _, px in { -19, 19 } do
@@ -719,8 +734,8 @@ local function salvageYard(group: string, x: number, y: number, turn: number, lo
 	put("ToolChest", 3, 15, 0, 14)
 	put("Generator", 16, 14, 0, -15)
 	put("StorageCrate", 16, 6, 0, -80)
-	put("ScrapMetalPile", -14, -4, 0, 40)
-	put("TyreStack", 15, -6, 0, 25)
+	put("ScrapMetalPile", -22, -4, 0, 40)
+	put("TyreStack", 21.5, -3, 0, 25)
 	put("OilDrum", 19, -11, 0, 0)
 	put("OilDrumPaint", 17.5, -13.5, 0, 70)
 	put("Dumpster", -19, 3, 0, 90)
@@ -730,13 +745,13 @@ local function salvageYard(group: string, x: number, y: number, turn: number, lo
 		put("Pallet", 4, -5, 0, -12)
 		put("PlankBundle", 4, -5, 0.75, -10)
 		put("WreckedPickup", -6, 6, 0, 78)
-		put("FallenLog", 11, 1, 0, 22)
+		put("FallenLog", 9, 1, 0, 78)
 	else
-		put("WreckedSedanBurnt", -8, -5, 0, 32)
-		put("WreckedPickup", 6, 3, 0, -64)
-		put("WreckedSedan", -5, 5, 0, 142)
-		put("ScrapMetalPile", 4, -10, 0, 110)
-		put("CarBattery", -1, -1, 0, 25)
+		put("WreckedSedanBurnt", -12, -10, 0, 80)
+		put("WreckedPickup", 9, -4, 0, -12)
+		put("WreckedSedan", -6, 3, 0, 96)
+		put("ScrapMetalPile", 1, -10, 0, 110)
+		put("CarBattery", 2.6, -5, 0, 25)
 	end
 end
 
@@ -754,7 +769,7 @@ local function truckStop(group: string, x: number, y: number, turn: number, pale
 		ladder = true,
 		palette = palette,
 	})
-	reserve(x, y, turn, -24, -24, 24, 26, 4)
+	reserve(x, y, turn, -24, -24, 24, 26, 4, group)
 	addPave(x, y, turn, -22, -24, 22, 4, "worn")
 	local put = at(group, x, y, turn)
 	put("FuelPump", -10, -12, 0, 4)
@@ -762,9 +777,9 @@ local function truckStop(group: string, x: number, y: number, turn: number, pale
 	put("FuelPump", 10, -12, 0, 6)
 	put("WreckedPickup", -4, -19, 0, 84)
 	put("TyreStack", 17.5, -4, 0, 15)
-	put("OilDrum", 19.5, -1, 0, 60)
-	put("OilDrumPaint", 18.5, 2, 0, 15)
-	put("Dumpster", -19.5, 2, 0, -90)
+	put("OilDrum", 20.6, -1.4, 0, 60)
+	put("OilDrumPaint", 20.9, 1.6, 0, 15)
+	put("Dumpster", -22.4, 2, 0, -90)
 	put("FuelCan", 5.5, -10, 0, 30)
 end
 
@@ -788,7 +803,11 @@ local function yard(group: string, x: number, y: number, turn: number, bays: num
 	local ca, sa = math.cos(a), math.sin(a)
 	for _, spot in { { -bays * 6 - 3.6, r:NextNumber(4, 10) }, { r:NextNumber(-14, 14), 23.6 }, { if door == 1 then 3 + r:NextNumber(0, 4) else -r:NextNumber(3, 7), -16 } } do
 		if chance(0.7) then
-			plant(pick(bushes), x + spot[1] * ca - spot[2] * sa, y + spot[1] * sa + spot[2] * ca, r:NextNumber(0.65, 1.05))
+			local px, py = x + spot[1] * ca - spot[2] * sa, y + spot[1] * sa + spot[2] * ca
+			local kind, scale = pick(bushes), r:NextNumber(0.65, 1.05)
+			if not taken(px, py, group) then
+				plant(kind, px, py, scale)
+			end
 		end
 	end
 	for k = -1, 1 do
@@ -817,10 +836,10 @@ local function streetsGrid3x3(region: string, heavyFortify: boolean)
 	if heavyFortify then
 		put("SandbagWall", 16.2, 16.2, WALK, 222)
 		put("SandbagWall", 16.2, -16.2, WALK, -42)
-		put("Floodlight", 15.6, 15.6, WALK, -135)
-		put("Floodlight", -15.6, -15.6, WALK, 45)
-		put("WeaponCrate", -18.5, -18.5, WALK, 40)
-		put("AmmoBox", 18.2, 18.0, WALK, -35)
+		put("Floodlight", 19.6, 13.4, WALK, -135)
+		put("Floodlight", -19.6, -13.4, WALK, 45)
+		put("WeaponCrate", -18.9, -18.9, WALK, 42)
+		put("AmmoBox", 18.9, 18.9, WALK, -35)
 		put("SpikeTrap", 8, -14.2, 0, 0)
 		put("SpikeTrap", -8, 14.2, 0, 180)
 		put("RoadBarrier", 19, -5.6, 0, 88)
@@ -864,7 +883,10 @@ local function streetsGrid3x3(region: string, heavyFortify: boolean)
 			end
 		end
 		for _, other in { -160, 0, 160 } do
-			put("StopSign", line + 14.2, other - 14.2, WALK, r:NextInteger(-10, 10))
+			local lean = r:NextInteger(-10, 10)
+			if not (heavyFortify and line == 0 and other == 0) then -- sandbags stand on that corner
+				put("StopSign", line + 14.2, other - 14.2, WALK, lean)
+			end
 			if chance(0.6) then
 				put("FireHydrant", line - 14, other + 17.6, WALK, r:NextInteger(0, 359))
 			end
@@ -880,7 +902,9 @@ local function streetsGrid3x3(region: string, heavyFortify: boolean)
 		{ "Generator", 26, 17.4, 4 }, { "StorageCrate", -22, 18, 8 },
 		{ "TrashCan", 58, 17.6, 0 }, { "TrashCan", -58, -17.6, 90 }, { "TrashCan", 17.6, 58, 0 },
 	} do
-		put(p[1] :: string, p[2] :: number, p[3] :: number, if math.abs(p[3] :: number) < 20 or math.abs(p[2] :: number) < 20 then WALK else 0, p[4] :: number)
+		if not taken(p[2] :: number, p[3] :: number, "") then
+			put(p[1] :: string, p[2] :: number, p[3] :: number, if math.abs(p[3] :: number) < 20 or math.abs(p[2] :: number) < 20 then WALK else 0, p[4] :: number)
+		end
 	end
 end
 
@@ -930,8 +954,8 @@ local function streetsCrossroads(region: string, heavySouthGate: boolean?)
 	end
 	put("StopSign", 14.2, -14.2, WALK, -6)
 	put("StopSign", -14.2, 14.2, WALK, 174)
-	put("FireHydrant", -14.2, -16.8, WALK, 30)
-	put("FireHydrant", 14.2, 16.8, WALK, 210)
+	put("FireHydrant", -14.2, -23, WALK, 30)
+	put("FireHydrant", 14.2, 23, WALK, 210)
 
 	-- Street clutter
 	for _, p in {
@@ -940,7 +964,9 @@ local function streetsCrossroads(region: string, heavySouthGate: boolean?)
 		{ "Dumpster", 62, 26, 90 }, { "TrashPile", -56, -27, 45 },
 		{ "Pallet", -28, 56, 12 }, { "OilDrum", 26, -54, 0 },
 	} do
-		put(p[1] :: string, p[2] :: number, p[3] :: number, if math.abs(p[3] :: number) < 20 or math.abs(p[2] :: number) < 20 then WALK else 0, p[4] :: number)
+		if not taken(p[2] :: number, p[3] :: number, "") then
+			put(p[1] :: string, p[2] :: number, p[3] :: number, if math.abs(p[3] :: number) < 20 or math.abs(p[2] :: number) < 20 then WALK else 0, p[4] :: number)
+		end
 	end
 end
 
@@ -1328,9 +1354,156 @@ function BUILDERS.desert_stop(meta)
 	biomePlants(meta.region, meta.half, false)
 end
 
+-- TRADER OUTPOSTS ---------------------------------------------------------------------------------------------------------------------------
+-- One layout, dressed for each trader: a walled yard with its gate on the road, the store at the back, stations on the left, the trader's own trade on
+-- the right. Pieces are { model, x, y, turn, z }. Everything but the stations is renamed "Display…", so the goods can't be looted or broken.
+type Outpost = {
+	wall: string,
+	panel: string,
+	stories: number,
+	slot: string,
+	left: { { any } },
+	right: { { any } },
+	yard: { { any } },
+	shirt: number,
+	pants: number,
+	hair: number?,
+	hat: number?,
+	face: number?,
+	skin: Color3,
+	paint: Color3,
+}
+local STATIONS = { Forge = true, Workbench = true, Campfire = true }
+local YARD = 36 -- half the outer width; TerrainGen keeps 54 studs level, which covers the corners
+
+local OUTPOSTS: { [string]: Outpost } = {
+	rekt = {
+		wall = "Palisade", panel = "PlankPanel", stories = 1, slot = "dirt",
+		left = { { "ToolChest", 3.8, 3, -90 }, { "StorageCrate", -3.4, 3, 88 }, { "Pallet", 0, -3, 12 }, { "PlankBundle", 0, -3, 14, 1.02 } },
+		right = { { "ShelfGondola", -3.6, 2, 90 }, { "ShelfGondola", 3.6, 2, -90 }, { "WaterJar", -0.6, -3, 0 }, { "WaterJar", 0.2, -3.4, 40 } },
+		yard = {
+			{ "Pallet", 24, 6, 4 }, { "PlankBundle", 24, 6, 8, 0.72 }, { "Pallet", 24, 11, -6 }, { "PlankBundle", 24, 11, -3, 0.72 }, { "FallenLog", 30.5, -8, 90 },
+			{ "Stump", 25, -4, 20 }, { "StorageCrate", 31, 8, -90 }, { "StorageCrate", 31, 14, -86 }, { "TableWood", 24, -16, 12 }, { "CardboardStack", 30, -20, 20 },
+		},
+		shirt = 144076436, pants = 144076760, hat = 125886373, face = 158066137, skin = Color3.fromRGB(204, 158, 122), paint = Color3.fromRGB(196, 214, 150),
+	},
+	jen = {
+		wall = "CobbleBlock", panel = "PlankPanel", stories = 1, slot = "gravel",
+		left = { { "BedFrame", -3, 1, 0 }, { "MedicineCabinet", 4.9, 3, -90, 5.6 }, { "TableWood", 2.6, 3, 90 }, { "BandageRoll", 2.8, 3, 30, 3.45 } },
+		right = { { "ShelfGondola", -3.6, 2, 90 }, { "ShelfGondola", 3.6, 2, -90 }, { "Locker", 0, 3, 0 }, { "PillBottle", 0.4, -3, 0 } },
+		yard = {
+			{ "BedFrame", 24, 12, 0 }, { "BedFrame", 30.6, 12, 2 }, { "FloorLamp", 27.4, 15, 0 }, { "TableWood", 27, 1, 4 }, { "WaterJar", 26.4, 1, 0, 3.14 },
+			{ "ChairWood", 27, -4, 180 }, { "StorageCrate", 31, -12, -88 }, { "CardboardStack", 30.5, -19, 80 }, { "Backpack", 23.6, 4, 60 },
+		},
+		shirt = 398633584, pants = 398633812, hair = 62234425, skin = Color3.fromRGB(226, 178, 144), paint = Color3.fromRGB(226, 132, 110),
+	},
+	bob = {
+		wall = "ConcreteBlock", panel = "ConcretePanel", stories = 1, slot = "worn",
+		left = { { "TyreStack", -3.4, 4, 0 }, { "TyreStack", -3.4, 0, 30 }, { "ToolChest", 3.8, 2, -90 }, { "CarBattery", 0.6, -3, 20 } },
+		right = { { "Generator", -2.8, 3, 90 }, { "OilDrum", 3.4, 4, 0 }, { "OilDrumPaint", 3.6, 1.4, 60 }, { "FuelCan", 0.4, -3, 15 }, { "FuelCan", 1.6, -2.6, 50 } },
+		yard = {
+			{ "FuelPump", 23, -8, 90 }, { "FuelPump", 23, -16, 90 }, { "WreckedPickup", 30, -10, 2 }, { "WreckedSedan", 28.5, 10, 176 }, { "TyreStack", 22.6, 4, 10 },
+			{ "ScrapMetalPile", 22.6, 0, 40 }, { "Dumpster", 27, 24.5, 180 },
+		},
+		shirt = 607785314, pants = 129458426, hat = 22960008, face = 330294871, skin = Color3.fromRGB(180, 128, 94), paint = Color3.fromRGB(240, 190, 96),
+	},
+	hugh = {
+		wall = "PlankBlock", panel = "PlankPanel", stories = 2, slot = "frost",
+		left = { { "WeaponCrate", -3.2, 2, 90 }, { "WeaponCrate", 3.2, 2, 90 }, { "AmmoBox", 0, 3, 10 }, { "AmmoBox", 0.4, -3, 50 } },
+		right = { { "Locker", -4, 3.6, 90 }, { "Locker", -4, 1, 90 }, { "Safe", 3.4, 3, -90 }, { "WeaponCrate", 1.4, -3, 4 } },
+		yard = {
+			{ "SandbagWall", 26, -20, 0 }, { "AmmoBox", 23.6, -23, 20 }, { "WeaponCrate", 28.6, -23.4, 4 }, { "WoodFrame", 24, 14, 0 }, { "WoodFrame", 30, 14, 0 },
+			{ "OilDrum", 22.4, 0, 0 }, { "StorageCrate", 31, 0, -90 }, { "StorageCrate", 31, 5, -86 },
+		},
+		shirt = 382538295, pants = 382537569, hat = 56935215, skin = Color3.fromRGB(214, 168, 138), paint = Color3.fromRGB(176, 208, 230),
+	},
+	joel = {
+		wall = "SteelBlock", panel = "ConcretePanel", stories = 2, slot = "worn",
+		left = { { "Safe", -3.4, 4, 90 }, { "Safe", -3.4, 0.6, 90 }, { "WeaponCrate", 3.2, 2, 90 }, { "AmmoBox", 0.4, -3, 30 } },
+		right = { { "StorageCrate", -3.2, 2, 90 }, { "Locker", 4, 3.6, -90 }, { "Locker", 4, 1, -90 }, { "ScrapMetalPile", 0.4, -3, 0 } },
+		yard = {
+			{ "WreckedSedanBurnt", 28, -10, 4 }, { "Generator", 24, 6, 90 }, { "OilDrumPaint", 30, 4, 0 }, { "OilDrum", 32, 5.4, 40 }, { "Dumpster", 29, 13, -90 },
+			{ "ScrapMetalPile", 23, 0.6, 20 }, { "WeaponCrate", 23, 11, 90 },
+		},
+		shirt = 607785314, pants = 382537569, hat = 100425940, face = 74221074, skin = Color3.fromRGB(150, 106, 80), paint = Color3.fromRGB(214, 206, 180),
+	},
+}
+
+for id, look in OUTPOSTS do
+	STOCK["trader_" .. id] = function(put, i, _bays, door)
+		if i == door then -- the counter faces the door, the trader stands behind it
+			for _, x in { -2.4, 2.4 } do
+				put("Desk", x, 2, 0.3)
+			end
+			put("CashRegister", 2.8, 1.8, 2.86)
+			put("OilLantern", -3.2, 2.4, 4.72)
+			return
+		end
+		for _, p in if i < door then look.left else look.right do
+			put(p[1], p[2], p[3], 0.3 + (p[5] or 0), p[4])
+		end
+	end
+end
+
+local function outpost(id: string, turn: number)
+	local look = OUTPOSTS[id]
+	local put = at("Yard", 0, 0, turn)
+	shop("Store", -13 * math.sin(math.rad(turn)), 13 * math.cos(math.rad(turn)), turn, { bays = 3, door = 2, stock = "trader_" .. id, stories = look.stories, sign = "ShopSign" })
+
+	-- wall, with a 16 wide gate under a sign
+	if look.wall == "Palisade" then
+		for k = -32, 32, 8 do
+			put("Palisade", k, YARD, 0, 180)
+			put("Palisade", -YARD, k, 0, -90)
+			put("Palisade", YARD, k, 0, 90)
+			if math.abs(k) > 8 then
+				put("Palisade", k, -YARD)
+			end
+		end
+	else
+		local function stack(x: number, y: number)
+			for z = 0, 4, 4 do
+				put(if chance(0.1) then look.wall .. "Damaged" else look.wall, x, y, z)
+			end
+		end
+		for k = -34, 34, 4 do
+			stack(k, 34)
+			if math.abs(k) > 12 then
+				stack(k, -34)
+			end
+			if math.abs(k) < 34 then
+				stack(-34, k)
+				stack(34, k)
+			end
+		end
+	end
+	local post = if look.wall == "Palisade" then "PlankBlock" else look.wall
+	for side = -1, 1, 2 do
+		for z = 0, 8, 4 do
+			put(post, 10 * side, -34, z)
+		end
+		put("SandbagWall", 15 * side, -41, 0, -14 * side)
+		put("Floodlight", 14 * side, -28.5, 0, 180 + 20 * side)
+	end
+	for x = -6, 6, 4 do
+		put(look.panel, x, -34, 8)
+	end
+
+	put("Forge", -29.5, 17, 0, 270)
+	put("Workbench", -31, 4, 0, 90)
+	put("Campfire", -22, -15, 0, 15)
+	put("ChairWood", -27.2, -16.4, 0, 62)
+	put("ChairWood", -17, -17.2, 0, -58)
+	put("Generator", -30, -27, 0, 90)
+	put("OilDrum", -30, -23, 0, 40)
+	for _, p in look.yard do
+		put(p[1], p[2], p[3], p[5] or 0, p[4])
+	end
+end
+
 -- PLAN ENTRYPOINTS --------------------------------------------------------------------------------------------------------------------------
 function Town.plan(seed: number): { Item }
-	items, occupied, paveZones, r = {}, {}, {}, Random.new(seed)
+	items, occupied, solid, paveZones, r = {}, {}, {}, {}, Random.new(seed)
 	harlowShops()
 	populateRingHouses("forest", 0.14, 0.35, false, nil)
 	streetsGrid3x3("forest", false)
@@ -1341,7 +1514,7 @@ end
 function Town.planCity(id: string): ({ Item }, { { rect: Rect2D, slot: string } }, CityMeta)
 	local meta = CITIES_BY_ID[id]
 	assert(meta, `Unknown city id: {id}`)
-	items, occupied, paveZones, r = {}, {}, {}, Random.new(meta.seed)
+	items, occupied, solid, paveZones, r = {}, {}, {}, {}, Random.new(meta.seed)
 	local builder = BUILDERS[meta.style]
 	if builder then
 		builder(meta)
@@ -1462,6 +1635,10 @@ local function enhancePiece(piece: Model, modelName: string, pivotCF: CFrame)
 			fire.Acceleration = Vector3.new(0, 4, 0)
 			fire.Parent = spot
 		end
+	elseif modelName == "OilLantern" then
+		local lamp = Instance.new("PointLight")
+		lamp.Color, lamp.Brightness, lamp.Range = Color3.fromRGB(255, 190, 110), 1.6, 26
+		lamp.Parent = piece:FindFirstChildWhichIsA("BasePart")
 	elseif modelName == "Floodlight" then
 		local part = piece:FindFirstChildWhichIsA("BasePart")
 		if part then
@@ -1599,6 +1776,105 @@ end
 function Town.placeCity(id: string): ({ string }, number)
 	local plan, extraPaves, meta = Town.planCity(id)
 	return instantiatePlan(meta.id, meta.x, meta.y, meta.z, meta.region, meta.displayName, meta.skulls, plan, extraPaves)
+end
+
+-- Which way the road leaves a clearing, in degrees of plan turn.
+local function roadTurn(x: number, z: number): number
+	local best, turn = math.huge, 0
+	for deg = 0, 355, 5 do
+		local a = math.rad(deg)
+		local _, near, wide = Gen.survey(x + 48 * math.sin(a), z + 48 * math.cos(a))
+		if wide == 6 and near < best then
+			best, turn = near, deg
+		end
+	end
+	return turn
+end
+
+local function dressTrader(root: Folder, t: any, look: Outpost, stand: CFrame)
+	local desc = Instance.new("HumanoidDescription")
+	desc.HeadColor, desc.TorsoColor, desc.LeftArmColor, desc.RightArmColor = look.skin, look.skin, look.skin, look.skin
+	desc.LeftLegColor, desc.RightLegColor = look.skin, look.skin
+	desc.Shirt, desc.Pants = look.shirt, look.pants
+	desc.HairAccessory, desc.HatAccessory, desc.FaceAccessory = tostring(look.hair or ""), tostring(look.hat or ""), tostring(look.face or "")
+	local npc = game:GetService("Players"):CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+	npc.Name = "TraderNPC_" .. t.id
+	for _, child in npc:GetChildren() do
+		if child:IsA("LuaSourceContainer") then
+			child:Destroy()
+		end
+	end
+	local human = npc:FindFirstChildOfClass("Humanoid") :: Humanoid
+	human.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	local core = npc:FindFirstChild("HumanoidRootPart") :: BasePart
+	core.Anchored = true
+	npc:PivotTo(stand * CFrame.new(0, human.HipHeight + core.Size.Y / 2, 0))
+	npc:SetAttribute("TraderId", t.id)
+	npc:SetAttribute("TraderName", t.name)
+	npc:SetAttribute("TraderSpecialty", t.specialty)
+	npc.Parent = root
+end
+
+-- Builds a trader's outpost (an entry of Traders.ALL) into workspace.Trader_<id>. The ground must already be TerrainGen's.
+function Town.placeOutpost(t: any): { string }
+	local look = OUTPOSTS[t.id]
+	local turn = roadTurn(t.x, t.z)
+	items, occupied, solid, paveZones, r = {}, {}, {}, {}, Random.new(500 + #t.id + t.x)
+	outpost(t.id, turn)
+
+	-- the turned square yard, as strips
+	local a = math.rad(turn)
+	local c, s = math.cos(a), math.sin(a)
+	for row = -52, 48, 4 do
+		local low, high = -60, 60
+		for _, axis in { { c, s }, { -s, c } } do -- |x * axis.x + y * axis.y| <= YARD at the middle of the strip
+			local middle = (row + 2) * axis[2]
+			if math.abs(axis[1]) > 0.01 then
+				local p, q = (-YARD - middle) / axis[1], (YARD - middle) / axis[1]
+				low, high = math.max(low, math.min(p, q)), math.min(high, math.max(p, q))
+			elseif math.abs(middle) > YARD then
+				low, high = 0, 0
+			end
+		end
+		if high - low >= 4 then
+			table.insert(paveZones, { rect = { low, row, high, row + 4 }, slot = look.slot })
+		end
+	end
+
+	local name, y = "Trader_" .. t.id, Gen.height(t.x, t.z)
+	local missing = instantiatePlan(name, t.x, y, t.z, t.region, t.name, 0, items, paveZones)
+	local root = workspace:FindFirstChild(name) :: Folder
+	root:SetAttribute("IsTown", nil)
+	for _, group in root:GetChildren() do
+		for _, piece in group:GetChildren() do
+			if not STATIONS[piece.Name] then
+				piece.Name = "Display" .. piece.Name
+			end
+		end
+	end
+
+	local here = CFrame.new(t.x, y, t.z) * CFrame.Angles(0, a, 0) -- front is +Z from here on
+	local board = Instance.new("Part")
+	board.Name = "Sign"
+	board.Size = Vector3.new(15.4, 3.4, 0.1)
+	board.CFrame = here * CFrame.new(0, 10, 34.62) * CFrame.Angles(0, math.pi, 0)
+	board.Transparency, board.Anchored, board.CanCollide, board.CanQuery, board.CastShadow = 1, true, false, false, false
+	local face = Instance.new("SurfaceGui")
+	face.Face = Enum.NormalId.Front
+	face.SizingMode, face.PixelsPerStud = Enum.SurfaceGuiSizingMode.PixelsPerStud, 40
+	face.LightInfluence, face.MaxDistance = 1, 260
+	face.Parent = board
+	for _, line in { { t.name:upper(), 0.02, 0.62 }, { t.specialty, 0.64, 0.3 } } do
+		local text = Instance.new("TextLabel")
+		text.BackgroundTransparency, text.TextTransparency = 1, 0.12
+		text.Position, text.Size = UDim2.fromScale(0.02, line[2]), UDim2.fromScale(0.96, line[3])
+		text.FontFace = Font.fromEnum(Enum.Font.Oswald)
+		text.TextScaled, text.TextColor3, text.Text = true, look.paint, line[1]
+		text.Parent = face
+	end
+	board.Parent = root
+	dressTrader(root, t, look, here * CFrame.new(0, 0.41, -18.5) )
+	return missing
 end
 
 -- Builds all cities (skipping Harlow by default so existing Harlow edits stay intact).

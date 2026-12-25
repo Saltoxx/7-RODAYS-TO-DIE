@@ -543,6 +543,18 @@ function Traders.start(spawnZ: (kind: string?, at: Vector3, opts: any) -> Model?
 		table.insert(list, { id = t.id, name = t.name, specialty = t.specialty, x = t.x, z = t.z })
 	end
 	ReplicatedStorage:SetAttribute("Traders", HttpService:JSONEncode(list))
+	local idle = Instance.new("Animation")
+	idle.AnimationId = "rbxassetid://507766388" -- Roblox's own R15 idle
+	for _, id in Traders.ORDER do
+		local folder = workspace:FindFirstChild("Trader_" .. id)
+		local npc = folder and folder:FindFirstChild("TraderNPC_" .. id)
+		local animator = npc and npc:FindFirstChildWhichIsA("Animator", true)
+		if animator then
+			local track = animator:LoadAnimation(idle)
+			track.Looped = true
+			track:Play()
+		end
+	end
 end
 
 return Traders

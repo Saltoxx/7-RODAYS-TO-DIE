@@ -39,11 +39,8 @@ local function registerTown(inst: Instance)
 	townZones[inst.Name] = { x0 = x0, z0 = z0, x1 = x1, z1 = z1, rects = decoded :: { { number } } }
 end
 
-for _, t in Gen.TOWNS do
-	local folder = workspace:FindFirstChild(t.name)
-	if folder then
-		registerTown(folder)
-	end
+for _, folder in workspace:GetChildren() do -- towns and trader outposts
+	registerTown(folder)
 end
 if not townZones.Harlow then
 	registerTown(workspace:WaitForChild("Harlow"))
