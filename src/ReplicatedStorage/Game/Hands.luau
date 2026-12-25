@@ -46,7 +46,6 @@ local SPRINT_TOOL = turn(-0.14, -0.18, 0.06, -14, 18, 16)
 local SPRINT_GUN = turn(-0.10, -0.14, 0.04, -12, 28, 10)
 local CONTACT = 0.42 -- share of a swing at which it lands
 local AWAY = turn(0, -1.25, 0.28, -28, 0, 0)
-local PALM = CFrame.new(0.02, 0.14, 0.04) * CFrame.Angles(0, 0, -math.pi / 2) -- loose items sit in hand
 -- True-to-tool human first-person arm proportions (keeps blocky Roblox hands from swallowing realistic Blender tools
 -- while giving natural forearm length so elbows stay comfortably tucked instead of stretching forward).
 local ARM_SCALE = Vector3.new(0.58, 1.18, 0.58)
@@ -327,17 +326,35 @@ local function poseArm(arm: ArmRig, shoulder: Vector3, pole: Vector3, gripTarget
 	end
 end
 
--- The poses are made for the first-person view, which can cheat. On a real body the item comes in until both hands get to it.
+-- A swing can carry the item too far for a real body. It comes in until both hands get to it.
 local ARM = 1.95
 local function withinReach(at: CFrame, item: Items.Item): CFrame
+	local chest, size = CFrame.Angles(0, -rad(item.twist or 0), 0), item.size or 1
 	for _, side in { 1, -1 } do
-		local hand = if side == 1 then item.hand or CFrame.identity else item.left
+		local hand = if side == 1 then item.hand else item.left
 		if hand then
-			local gap = Vector3.new(0.92 * side, 0.67, 0) - (at * hand).Position
+			local gap = chest * Vector3.new(0.92 * side, 0.67, 0) - at * (hand.Position * size)
 			at += gap.Unit * math.max(0, gap.Magnitude - ARM)
 		end
 	end
 	return at
+end
+
+-- Where the grip sits from the root part of a body somebody else is looking at.
+-- rise: 0 to 1 while it is being taken out. t: share of the swing in progress, 1 or more at rest. aim, run, load: 0 to 1.
+local EYE = CFrame.new(0, 1.15, -0.2)
+local RELOAD = turn(0, 0, 0, 16, 10, 18)
+-- How far into the dip of a reload, 0 to 1, from the share of it done.
+local function dipAt(t: number): number
+	return if t >= 0 and t < 1 then math.sin(math.pi * t) ^ 0.5 else 0
+end
+function Hands.onBody(item: Items.Item, rise: number, t: number, aim: number, run: number, load: number): CFrame
+	local rest = item.body :: CFrame
+	rest = CFrame.new(0, -0.15 * run, 0.1 * run) * rest:Lerp(item.bodyAim or rest, aim)
+	rest *= CFrame.identity:Lerp(CFrame.Angles(rad(if item.ammo then -14 else 10), 0, 0), run):Lerp(RELOAD, load)
+	rest *= CFrame.new(-(item.hand :: CFrame).Position * (item.size or 1))
+	local moves = if item.thrust then THRUST elseif item.left then SWING_HEAVY else SWING_LIGHT
+	return withinReach(EYE * AWAY:Lerp(CFrame.identity, rise) * EYE:Inverse() * rest * (if t < 1 then along(moves, t) else CFrame.identity), item)
 end
 
 -- state: the shared client state. act.send talks to the server, act.say writes on screen, act.changed redraws the HUD.
@@ -348,6 +365,7 @@ function Hands.new(state: any, act: any)
 	local kick, sway, aim, step, sprintBlend = 0, Vector2.zero, 0, 0, 0
 	local reloadFrom, reloadFor = -9, 1
 	local down, aiming, sentAim = false, false, false
+	local eased: { [Model]: { aim: number, run: number } } = setmetatable({}, { __mode = "k" }) :: any -- other players' poses
 	local last = camera.CFrame
 	local lastHeld: Model? = nil
 
@@ -657,12 +675,24 @@ function Hands.new(state: any, act: any)
 			local id = held:GetAttribute("Item") :: string
 			local item = Items.ALL[id]
 			local mine = player == me
-			local rest = item.hold or turn(0.65, -0.78, -1.45, 0, 10, 0)
+			local rest = item.hold :: CFrame
 			local moves = if item.thrust then THRUST elseif item.left then SWING_HEAVY else SWING_LIGHT
 			local rise = math.clamp((server - (held:GetAttribute("Since") :: number)) / 0.28, 0, 1)
 			if not mine then
 				local t = if item.effort then (server - (held:GetAttribute("Swing") or 0)) / (item.seconds :: number) else 2
-				weld.C0 = withinReach(CFrame.new(0, 1.15, -0.2) * AWAY:Lerp(CFrame.identity, rise) * rest * (if t < 1 then along(moves, t) else CFrame.identity), item)
+				local load = dipAt((server - (held:GetAttribute("Reload") or 0)) / (held:GetAttribute("ReloadFor") or 1))
+				local ease = eased[held] or { aim = 0, run = 0 }
+				eased[held] = ease
+				local pace = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
+				local settle = 1 - math.exp(-12 * dt)
+				ease.aim += ((if held:GetAttribute("Aim") and load == 0 then 1 else 0) - ease.aim) * settle
+				ease.run += ((if pace > 15 and t >= 1 and load == 0 then 1 else 0) - ease.run) * settle
+				weld.C0 = Hands.onBody(item, rise, t, ease.aim, ease.run, load)
+				local left = part:FindFirstChild("Left") :: Attachment?
+				if left and item.left and item.mag then
+					local at = item.left:Lerp(item.mag, load)
+					left.CFrame = weld.C1 * (CFrame.new(at.Position * (item.size or 1)) * at.Rotation)
+				end
 				continue
 			end
 
@@ -701,7 +731,7 @@ function Hands.new(state: any, act: any)
 				sway.Y * swayScale - math.abs(math.sin(step)) * 0.045 * bob + math.sin(now * 1.6) * 0.007 * swayScale,
 				0
 			) * CFrame.Angles(sway.Y * 0.8 * swayScale, -sway.X * 0.8 * swayScale, 0)
-			local act2 = CFrame.identity
+			local act2, loading = CFrame.identity, 0
 			if item.effort then
 				local t = (now - swingAt) / (item.seconds :: number)
 				act2 = if t < 1 then along(moves, t) else CFrame.identity
@@ -722,10 +752,8 @@ function Hands.new(state: any, act: any)
 				local adsKick = 1 - 0.5 * aim
 				act2 = CFrame.new(0, 0.018 * kick * adsKick, 0.13 * kick * adsKick) * CFrame.Angles(rad(6 * kick * adsKick), 0, 0)
 				local t = (now - reloadFrom) / reloadFor
-				if t < 1 then
-					local dip = math.sin(math.pi * math.clamp(t, 0, 1)) ^ 0.5
-					act2 *= turn(-0.12, -0.28, 0.12, 24, 14, 26):Lerp(CFrame.identity, 1 - dip)
-				end
+				loading = dipAt(t)
+				act2 *= CFrame.identity:Lerp(turn(-0.12, -0.28, 0.12, 24, 14, 26), loading)
 			end
 
 			local scopedIn = item.optic == "scope" and aim > 0.78
@@ -751,14 +779,14 @@ function Hands.new(state: any, act: any)
 					else
 						local rShoulder = camera.CFrame:PointToWorldSpace(Vector3.new(0.72, -0.94, 0.18))
 						local rPole = camera.CFrame:PointToWorldSpace(Vector3.new(1.65, -1.55, 0.35))
-						local rightGrip = gripWorld * (if item.uses or item.light then item.hand or CFrame.identity else PALM)
+						local rightGrip = gripWorld * (item.hand :: CFrame)
 						setArmVisible(vmRight, true)
 						poseArm(vmRight, rShoulder, rPole, rightGrip)
 						if item.left then
 							local lShoulder = camera.CFrame:PointToWorldSpace(Vector3.new(-0.68, -0.94, 0.12))
 							local lPole = camera.CFrame:PointToWorldSpace(Vector3.new(-1.65, -1.55, 0.35))
 							setArmVisible(vmLeft, true)
-							poseArm(vmLeft, lShoulder, lPole, gripWorld * item.left)
+							poseArm(vmLeft, lShoulder, lPole, gripWorld * item.left:Lerp(item.mag or item.left, loading))
 						else
 							setArmVisible(vmLeft, false)
 						end

@@ -38,8 +38,8 @@ export type Item = {
 	-- food, first aid & status cures/buffs
 	food: number?, water: number?, health: number?, said: string?,
 	cureBleed: boolean?, cureInfect: number?, cureLeg: boolean?, buff: string?, buffDur: number?,
-	-- how it is held: where the model's grip sits from the eye, and the second hand from the grip
-	hold: CFrame?, aim: CFrame?, left: CFrame?, hand: CFrame?,
+	-- how it is held, from Holds
+	hold: CFrame?, aim: CFrame?, left: CFrame?, hand: CFrame?, body: CFrame?, bodyAim: CFrame?, twist: number?, size: number?, mag: CFrame?,
 }
 export type Thing = {
 	name: string,
@@ -51,35 +51,28 @@ export type Thing = {
 	falls: boolean?,
 }
 
-local rad = math.rad
-local function pose(x: number, y: number, z: number, pitch: number?, yaw: number?, roll: number?): CFrame
-	return CFrame.new(x, y, z) * CFrame.fromOrientation(rad(pitch or 0), rad(yaw or 0), rad(roll or 0))
-end
-local ONE = pose(0.62, -0.68, -1.36, -14, 20, 8)
-local UNDER = CFrame.Angles(0, 0, math.pi / 2) -- palm up under a barrel or shaft
-
 Items.ALL = {
 	-- melee and tools (each individually posed for first-person clarity, blade angle, and grip seat)
-	stoneaxe = { name = "Stone Axe", text = "A sharp rock tied to a stick. Chops, digs, and upgrades frames.", model = "StoneAxe", uses = 120, damage = 14, wood = 22, stone = 20, metal = 9, dig = 42, upgradePower = 1, seconds = 0.85, reach = 7, effort = 7, hold = pose(0.68, -0.72, -1.52, -14, 24, 12), hand = CFrame.new(0, -0.1, 0) },
-	woodclub = { name = "Wooden Club", text = "A heavy branch with the bark still on it.", model = "WoodenClub", uses = 110, damage = 20, wood = 7, stone = 4, metal = 3, seconds = 0.9, reach = 7.5, effort = 8, hold = pose(0.76, -0.68, -1.6, -16, 18, 12), hand = CFrame.new(0, -0.08, 0) },
-	club = { name = "Nailed Bat", text = "Slow swing, heavy hit. Best aimed at the head.", model = "NailBat", uses = 140, damage = 32, wood = 9, stone = 4, metal = 4, seconds = 1, reach = 7.5, effort = 11, hold = pose(0.66, -0.84, -1.94, -12, 18, 28), hand = CFrame.new(0, 0.28, 0), left = pose(0, -0.22, 0, 0, -24, 0) },
-	axe = { name = "Fire Axe", text = "Cuts wood fast. Cuts other things too.", model = "FireAxe", uses = 260, damage = 36, wood = 46, stone = 12, metal = 12, dig = 28, seconds = 1.05, reach = 7.5, effort = 11, hold = pose(0.72, -1.04, -2.02, -14, 30, 26), hand = CFrame.new(0, 0.48, 0), left = pose(0, -0.38, 0, 0, -26, 0) },
-	sledge = { name = "Sledgehammer", text = "Breaks stone, doors, and digs rock fast.", model = "Sledgehammer", uses = 260, damage = 46, wood = 18, stone = 50, metal = 20, dig = 95, seconds = 1.35, reach = 7.5, effort = 16, hold = pose(0.68, -0.88, -1.88, -14, 28, 28), hand = CFrame.new(0, 0.36, 0), left = pose(0, -0.52, 0, 0, -26, 0) },
-	hammer = { name = "Claw Hammer", text = "Right-click any base block to repair or upgrade it fast.", model = "ClawHammer", scale = 1.24, uses = 200, damage = 15, wood = 16, stone = 10, metal = 12, upgradePower = 2, seconds = 0.65, reach = 6.5, effort = 5, hold = pose(0.62, -0.44, -1.26, -12, 28, 12), hand = CFrame.new(0, -0.32, 0) },
-	wrench = { name = "Wrench", text = "Takes cars and machines apart for more than a hammer will.", model = "Wrench", scale = 1.26, uses = 260, damage = 14, wood = 6, stone = 4, metal = 42, upgradePower = 1, seconds = 0.8, reach = 6.5, effort = 6, hold = pose(0.62, -0.44, -1.22, -12, 34, 12), hand = CFrame.new(0, -0.28, 0) },
-	crowbar = { name = "Crowbar", text = "Pries open doors and digs stubborn dirt.", model = "Crowbar", uses = 300, damage = 24, wood = 20, stone = 8, metal = 24, dig = 36, seconds = 0.85, reach = 7, effort = 8, hold = pose(0.68, -0.52, -1.5, -14, 28, 12), hand = CFrame.new(0, -0.58, 0) },
-	knife = { name = "Hunting Knife", text = "Quick and quiet. You have to be close.", model = "HuntingKnife", scale = 1.22, uses = 160, damage = 18, wood = 4, stone = 2, metal = 2, seconds = 0.5, reach = 6, effort = 4, thrust = true, hold = pose(0.56, -0.42, -1.16, -24, 34, 18), hand = CFrame.new(0, -0.22, 0) },
-	machete = { name = "Machete", text = "Clears brush, clears a doorway.", model = "Machete", uses = 200, damage = 28, wood = 14, stone = 3, metal = 3, seconds = 0.7, reach = 7, effort = 7, hold = pose(0.66, -0.56, -1.44, -16, 36, 14), hand = CFrame.new(0, -0.06, 0) },
-	spear = { name = "Spear", text = "Keeps them a body length away.", model = "Spear", uses = 120, damage = 27, wood = 6, stone = 3, metal = 3, seconds = 0.95, reach = 10, effort = 9, thrust = true, hold = pose(0.76, -0.54, -1.36, -60, 14, 6), hand = CFrame.new(0, -0.28, 0) * CFrame.Angles(rad(18), 0, 0), left = pose(0, 0.72, 0, 0, -10, 0) * UNDER },
-	torch = { name = "Torch", text = "Light, heat, and a bad idea indoors.", model = "Torch", uses = 90, damage = 11, wood = 4, stone = 2, metal = 2, seconds = 0.85, reach = 6.5, effort = 6, light = Color3.fromRGB(255, 158, 74), hold = pose(0.72, -0.62, -1.44, -10, 14, -6), hand = CFrame.new(0, -0.18, 0) },
-	lantern = { name = "Oil Lantern", text = "Light for one room.", model = "OilLantern", stack = 5, light = Color3.fromRGB(255, 190, 110), hold = pose(0.66, 0.14, -1.46, 0, -18, 0), hand = CFrame.new(-0.04, -0.02, 0.02) * CFrame.Angles(rad(-72), 0, 0) },
+	stoneaxe = { name = "Stone Axe", text = "A sharp rock tied to a stick. Chops, digs, and upgrades frames.", model = "StoneAxe", uses = 120, damage = 14, wood = 22, stone = 20, metal = 9, dig = 42, upgradePower = 1, seconds = 0.85, reach = 7, effort = 7 },
+	woodclub = { name = "Wooden Club", text = "A heavy branch with the bark still on it.", model = "WoodenClub", uses = 110, damage = 20, wood = 7, stone = 4, metal = 3, seconds = 0.9, reach = 7.5, effort = 8 },
+	club = { name = "Nailed Bat", text = "Slow swing, heavy hit. Best aimed at the head.", model = "NailBat", uses = 140, damage = 32, wood = 9, stone = 4, metal = 4, seconds = 1, reach = 7.5, effort = 11 },
+	axe = { name = "Fire Axe", text = "Cuts wood fast. Cuts other things too.", model = "FireAxe", uses = 260, damage = 36, wood = 46, stone = 12, metal = 12, dig = 28, seconds = 1.05, reach = 7.5, effort = 11 },
+	sledge = { name = "Sledgehammer", text = "Breaks stone, doors, and digs rock fast.", model = "Sledgehammer", uses = 260, damage = 46, wood = 18, stone = 50, metal = 20, dig = 95, seconds = 1.35, reach = 7.5, effort = 16 },
+	hammer = { name = "Claw Hammer", text = "Right-click any base block to repair or upgrade it fast.", model = "ClawHammer", scale = 1.24, uses = 200, damage = 15, wood = 16, stone = 10, metal = 12, upgradePower = 2, seconds = 0.65, reach = 6.5, effort = 5 },
+	wrench = { name = "Wrench", text = "Takes cars and machines apart for more than a hammer will.", model = "Wrench", scale = 1.26, uses = 260, damage = 14, wood = 6, stone = 4, metal = 42, upgradePower = 1, seconds = 0.8, reach = 6.5, effort = 6 },
+	crowbar = { name = "Crowbar", text = "Pries open doors and digs stubborn dirt.", model = "Crowbar", uses = 300, damage = 24, wood = 20, stone = 8, metal = 24, dig = 36, seconds = 0.85, reach = 7, effort = 8 },
+	knife = { name = "Hunting Knife", text = "Quick and quiet. You have to be close.", model = "HuntingKnife", scale = 1.22, uses = 160, damage = 18, wood = 4, stone = 2, metal = 2, seconds = 0.5, reach = 6, effort = 4, thrust = true },
+	machete = { name = "Machete", text = "Clears brush, clears a doorway.", model = "Machete", uses = 200, damage = 28, wood = 14, stone = 3, metal = 3, seconds = 0.7, reach = 7, effort = 7 },
+	spear = { name = "Spear", text = "Keeps them a body length away.", model = "Spear", uses = 120, damage = 27, wood = 6, stone = 3, metal = 3, seconds = 0.95, reach = 10, effort = 9, thrust = true },
+	torch = { name = "Torch", text = "Light, heat, and a bad idea indoors.", model = "Torch", uses = 90, damage = 11, wood = 4, stone = 2, metal = 2, seconds = 0.85, reach = 6.5, effort = 6, light = Color3.fromRGB(255, 158, 74) },
+	lantern = { name = "Oil Lantern", text = "Light for one room.", model = "OilLantern", stack = 5, light = Color3.fromRGB(255, 190, 110) },
 	-- guns (pistol untouched; long guns tucked into right shoulder pocket at chest-ready height)
-	pistol = { name = "Old Pistol", text = "Loud. Every shot tells them where you are.", model = "Pistol", scale = 1.24, uses = 300, damage = 26, wood = 3, stone = 2, metal = 3, seconds = 0.2, reach = 260, ammo = "bullets", clip = 12, pellets = 1, spread = 0.9, reload = 1.7, sound = "pistol", muzzle = Vector3.new(0, 0.32, -0.68), aimFov = 0.82, hold = pose(0.36, -0.34, -1.26, 2, 6, 0), aim = pose(0, -0.38, -1.14), hand = CFrame.new(0.01, -0.08, 0.04), left = pose(-0.06, -0.18, 0.08, 0, -24, 10) },
-	rifle = { name = "Hunting Rifle", text = "One round at a time. Make it count.", model = "HuntingRifle", uses = 300, damage = 85, wood = 8, stone = 5, metal = 8, seconds = 1.15, reach = 700, ammo = "rounds", clip = 5, pellets = 1, spread = 0.25, reload = 2.6, sound = "rifle", muzzle = Vector3.new(0, 0.2, -3.05), optic = "scope", aimFov = 0.3, hold = pose(0.48, -0.62, -0.74, 1, 3, 0), aim = pose(0, -0.38, -0.82), hand = CFrame.new(0.02, -0.1, 0.06), left = pose(-0.02, -0.04, -0.96, 0, -14, 0) * UNDER },
-	ar = { name = "Assault Rifle", text = "Eats rounds faster than you can find them.", model = "AssaultRifle", uses = 500, damage = 32, wood = 4, stone = 3, metal = 5, seconds = 0.11, reach = 450, ammo = "rounds", clip = 30, pellets = 1, spread = 1.1, reload = 2.3, auto = true, sound = "ar", muzzle = Vector3.new(0, 0.22, -2.14), optic = "holo", aimFov = 0.66, hold = pose(0.48, -0.64, -0.68, 1, 3, 0), aim = pose(0, -0.5, -0.86), hand = CFrame.new(0.02, -0.12, 0.05), left = pose(-0.02, -0.06, -0.98, 0, -14, 0) * UNDER },
-	shotgun = { name = "Shotgun", text = "Clears a hallway. Then you had better be moving.", model = "Shotgun", uses = 260, damage = 17, wood = 3, stone = 2, metal = 3, seconds = 0.95, reach = 110, ammo = "shells", clip = 6, pellets = 9, spread = 4, reload = 2.8, sound = "shotgun", muzzle = Vector3.new(0, 0.16, -2.78), aimFov = 0.8, hold = pose(0.48, -0.58, -0.74, 2, 4, 0), aim = pose(0, -0.28, -0.84), hand = CFrame.new(0.02, -0.17, 0.06) * CFrame.Angles(rad(10), 0, 0), left = pose(-0.02, -0.06, -0.98, 0, -14, 0) * UNDER },
-	bow = { name = "Wooden Bow", text = "Silent stealth weapon. Crouch [C/Ctrl] for 2.5x sneak headshots.", model = "Bow", scale = 0.72, uses = 180, damage = 40, wood = 2, stone = 1, metal = 1, seconds = 0.85, reach = 220, ammo = "arrows", clip = 1, pellets = 1, spread = 0.45, reload = 0.8, sound = "swing", silent = true, aimFov = 0.82, hold = pose(0.32, -0.32, -1.35, 0, 12, -8), aim = pose(0.08, -0.20, -1.25, 0, 4, -5), hand = CFrame.new(0, 0, 0), left = pose(-0.22, 0.04, 0.24, 0, 0, 0), value = 48 },
-	crossbow = { name = "Heavy Crossbow", text = "Heavy silent bolt launcher. Devastating sneak damage.", model = "Crossbow", scale = 0.78, uses = 280, damage = 78, wood = 4, stone = 2, metal = 3, seconds = 1.05, reach = 360, ammo = "bolts", clip = 1, pellets = 1, spread = 0.2, reload = 1.35, sound = "swing", silent = true, aimFov = 0.68, hold = pose(0.42, -0.46, -1.06, 2, 5, 0), aim = pose(0, -0.32, -0.96), hand = CFrame.new(0.02, -0.06, 0.24), left = pose(-0.02, -0.04, -0.52, 0, -14, 0) * UNDER, value = 185 },
+	pistol = { name = "Old Pistol", text = "Loud. Every shot tells them where you are.", model = "Pistol", scale = 1.24, uses = 300, damage = 26, wood = 3, stone = 2, metal = 3, seconds = 0.2, reach = 260, ammo = "bullets", clip = 12, pellets = 1, spread = 0.9, reload = 1.7, sound = "pistol", muzzle = Vector3.new(0, 0.32, -0.68), aimFov = 0.82 },
+	rifle = { name = "Hunting Rifle", text = "One round at a time. Make it count.", model = "HuntingRifle", uses = 300, damage = 85, wood = 8, stone = 5, metal = 8, seconds = 1.15, reach = 700, ammo = "rounds", clip = 5, pellets = 1, spread = 0.25, reload = 2.6, sound = "rifle", muzzle = Vector3.new(0, 0.2, -3.05), optic = "scope", aimFov = 0.3 },
+	ar = { name = "Assault Rifle", text = "Eats rounds faster than you can find them.", model = "AssaultRifle", uses = 500, damage = 32, wood = 4, stone = 3, metal = 5, seconds = 0.11, reach = 450, ammo = "rounds", clip = 30, pellets = 1, spread = 1.1, reload = 2.3, auto = true, sound = "ar", muzzle = Vector3.new(0, 0.22, -2.14), optic = "holo", aimFov = 0.66 },
+	shotgun = { name = "Shotgun", text = "Clears a hallway. Then you had better be moving.", model = "Shotgun", uses = 260, damage = 17, wood = 3, stone = 2, metal = 3, seconds = 0.95, reach = 110, ammo = "shells", clip = 6, pellets = 9, spread = 4, reload = 2.8, sound = "shotgun", muzzle = Vector3.new(0, 0.16, -2.78), aimFov = 0.8 },
+	bow = { name = "Wooden Bow", text = "Silent stealth weapon. Crouch [C/Ctrl] for 2.5x sneak headshots.", model = "Bow", scale = 0.72, uses = 180, damage = 40, wood = 2, stone = 1, metal = 1, seconds = 0.85, reach = 220, ammo = "arrows", clip = 1, pellets = 1, spread = 0.45, reload = 0.8, sound = "swing", silent = true, aimFov = 0.82, value = 48 },
+	crossbow = { name = "Heavy Crossbow", text = "Heavy silent bolt launcher. Devastating sneak damage.", model = "Crossbow", scale = 0.78, uses = 280, damage = 78, wood = 4, stone = 2, metal = 3, seconds = 1.05, reach = 360, ammo = "bolts", clip = 1, pellets = 1, spread = 0.2, reload = 1.35, sound = "swing", silent = true, aimFov = 0.68, value = 185 },
 	bullets = { name = "9mm Rounds", text = "Count them twice.", model = "AmmoBox", scale = 0.34, stack = 150, value = 4 },
 	rounds = { name = "Rifle Rounds", text = "For the hunting rifle and the assault rifle.", model = "AmmoBox", scale = 0.42, tint = Color3.fromRGB(196, 206, 170), stack = 150, value = 7 },
 	shells = { name = "Shotgun Shells", text = "Buckshot. Two still have price tags on.", model = "AmmoBox", scale = 0.38, tint = Color3.fromRGB(236, 150, 128), stack = 100, value = 6 },
@@ -143,7 +136,7 @@ Items.ALL = {
 	bedroll = { name = "Bedroll", text = "Sets your respawn point and keeps ambient zombies from spawning nearby.", model = "Rug", scale = 0.16, tint = Color3.fromRGB(118, 146, 104), stack = 1, place = "bedroll" },
 	claimblock = { name = "Base Marker", text = "Claims your base (110-stud safe zone from ambient spawns & PvP protection).", model = "SteelBlock", scale = 0.2, tint = Color3.fromRGB(122, 198, 134), stack = 1, place = "claimblock" },
 	-- electricity grid & powered traps
-	wiretool = { name = "Wire Tool", text = "Left-click a Generator then Left-click traps or posts to connect power wires.", model = "Wrench", scale = 1.15, tint = Color3.fromRGB(246, 206, 66), stack = 1, value = 65, hold = pose(0.62, -0.44, -1.22, -12, 34, 12), hand = CFrame.new(0, -0.28, 0) },
+	wiretool = { name = "Wire Tool", text = "Left-click a Generator then Left-click traps or posts to connect power wires.", model = "Wrench", scale = 1.15, tint = Color3.fromRGB(246, 206, 66), stack = 1, value = 65 },
 	generator = { name = "Generator", text = "Burns Gas Cans to output 300W to wired traps & lights. Press [E] to toggle/refuel.", model = "Generator", scale = 0.14, stack = 2, place = "generator", value = 340 },
 	efence = { name = "Shock Fence Post", text = "Wire two powered posts together to create a shocking stun-arc fence!", model = "IronBars", scale = 0.2, tint = Color3.fromRGB(96, 178, 236), stack = 10, place = "efence", value = 160 },
 	bladetrap = { name = "Floor Saw", text = "Powered rotary steel blades that shred zombies stepping over it.", model = "SpikeTrap", scale = 0.2, tint = Color3.fromRGB(174, 182, 194), stack = 10, place = "bladetrap", value = 280 },
@@ -177,6 +170,12 @@ Items.ALL = {
 	mod_grip = { name = "Ergonomic Grip Mod", text = "Weapon Mod. Cuts melee stamina cost & weapon fire cooldown by 18%.", model = "TapeRoll", scale = 0.8, tint = Color3.fromRGB(88, 152, 212), stack = 5, modEffect = "grip", value = 220 },
 	mod_radremover = { name = "Neutralizer Mod", text = "Weapon Mod. Stops Toxic zombie HP regeneration for 12s on hit.", model = "TapeRoll", scale = 0.8, tint = Color3.fromRGB(92, 242, 86), stack = 5, modEffect = "radremover", value = 340 },
 } :: { [string]: Item }
+local Holds = require(script.Parent.Holds) :: any
+for id, item in Items.ALL :: any do
+	for key, at in Holds[id] or Holds.loose do
+		item[key] = at
+	end
+end
 
 Items.BELT, Items.BAG, Items.LOOT = 10, 45, 21
 

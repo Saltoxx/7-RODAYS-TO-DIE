@@ -20,7 +20,7 @@ These answers are for the blocky zombies, the default since 25 December 2026. If
 | How often, how close | Often and close up | First person, most of play |
 | How it is shown | Direct | Hits, shots and explosions |
 | Blood | No | The blocky zombies are plain coloured blocks with no blood. Defeated ones fade out in a puff of dust |
-| Blood not from violence | Same check for the town's walls and props | Stained spikes, fences and weapons are shown plain while playing. The saved map file still holds the old pictures |
+| Blood not from violence | Same check for the town's walls and props | The map uses remade spikes, fences and weapons with no stains. The old knife and machete are shown plain while playing. Old pieces sit in storage in the map file |
 | Gore | No | Bodies stay whole, no wounds or organs |
 | Fear, scary elements | Yes, very often | Zombies, dark nights, ominous music |
 | Fear, horrifying elements | No, but read Roblox's wording first | The blocky faces are cartoon-like, not disfigured. Horde nights do hold tension for several minutes, which Roblox also lists here |

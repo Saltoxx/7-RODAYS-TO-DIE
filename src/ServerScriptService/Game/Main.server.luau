@@ -15,6 +15,7 @@ local Survivor = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Su
 local Town = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Town"))
 local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
 local World = require(script.Parent.World)
+local Holding = require(script.Parent.Holding)
 local Base = require(script.Parent.Base)
 local Dig = require(script.Parent.Dig)
 local Guard = require(script.Parent.Guard)
@@ -273,122 +274,7 @@ local function equip(player: Player)
 		return
 	end
 	data.reloading, data.swing, data.aim = 0, nil, false
-	if old then
-		old:Destroy()
-	end
-	for _, name in { "HoldRight", "HoldLeft" } do
-		local ik = humanoid:FindFirstChild(name)
-		if ik then
-			ik:Destroy()
-		end
-	end
-	if not stack then
-		return
-	end
-	local item = Items.ALL[stack.id]
-	local held = World.prop(stack.id)
-	held.Name = "Held"
-	held:SetAttribute("Item", stack.id)
-	local part = held.PrimaryPart :: BasePart
-	local grip = part.CFrame:ToObjectSpace(held:GetPivot())
-	part.Anchored, part.CanQuery = false, false
-	local weld = Instance.new("Weld")
-	weld.Name = "Hold"
-	weld.Part0, weld.Part1 = root, part
-	weld.C0, weld.C1 = CFrame.new(0.6, 0.4, -1.5), grip
-	weld.Parent = part
-	for _, trim in held:GetDescendants() do
-		if trim:IsA("BasePart") and trim ~= part then
-			local stick = Instance.new("Weld")
-			stick.Part0, stick.Part1, stick.C0 = part, trim, part.CFrame:ToObjectSpace(trim.CFrame)
-			stick.Parent = trim
-			trim.Anchored = false
-		end
-	end
-	local palm = CFrame.new(0, 0.1, 0) * CFrame.Angles(0, 0, -math.pi / 2) -- small things sit on an open hand
-	local torso = character:FindFirstChild("UpperTorso") :: BasePart?
-	for _, side in { { "Right", if item.uses or item.light then item.hand or CFrame.identity else palm, 1 }, { "Left", item.left, -1 } } :: { { any } } do
-		local hand = character:FindFirstChild(side[1] .. "Hand")
-		local root2 = character:FindFirstChild(side[1] .. "UpperArm")
-		local touch = hand and hand:FindFirstChild(side[1] .. "GripAttachment")
-		if side[2] and touch and root2 then
-			local at = Instance.new("Attachment")
-			at.Name = side[1]
-			at.CFrame = grip * side[2]
-			at.Parent = part
-			local pole: Attachment? = nil
-			if torso then
-				local poleName = side[1] .. "ElbowPole"
-				pole = torso:FindFirstChild(poleName) :: Attachment?
-				if not pole then
-					pole = Instance.new("Attachment")
-					pole.Name = poleName
-					pole.Position = Vector3.new(1.5 * side[3], -0.9, 1.1)
-					pole.Parent = torso
-				end
-			end
-			local ik = Instance.new("IKControl")
-			ik.Name = "Hold" .. side[1]
-			ik.Type = Enum.IKControlType.Transform
-			ik.Priority = 1
-			ik.ChainRoot, ik.EndEffector, ik.Target = root2, touch, at
-			ik.Pole = pole
-			ik.SmoothTime = 0.05
-			ik.Parent = humanoid
-		end
-	end
-	if item.light then
-		local glowSpot = Instance.new("Attachment")
-		glowSpot.Name = "LightSpot"
-		glowSpot.CFrame = grip * CFrame.new(0, if stack.id == "torch" then 1.48 elseif stack.id == "lantern" then -0.68 else 0.5, 0)
-		glowSpot.Parent = part
-		local lamp = Instance.new("PointLight")
-		lamp.Color, lamp.Brightness, lamp.Range, lamp.Shadows = item.light, 2.4, 28, true
-		lamp.Parent = glowSpot
-		if stack.id == "torch" then
-			local fire = Instance.new("ParticleEmitter")
-			fire.Texture = "rbxasset://textures/particles/fire_main.dds"
-			fire.Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 224, 130)),
-				ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255, 132, 34)),
-				ColorSequenceKeypoint.new(1, Color3.fromRGB(140, 28, 8)),
-			})
-			fire.LightEmission = 1
-			fire.LightInfluence = 0
-			fire.Size = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.34),
-				NumberSequenceKeypoint.new(0.5, 0.24),
-				NumberSequenceKeypoint.new(1, 0.04),
-			})
-			fire.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.15),
-				NumberSequenceKeypoint.new(0.7, 0.35),
-				NumberSequenceKeypoint.new(1, 1),
-			})
-			fire.Lifetime = NumberRange.new(0.24, 0.45)
-			fire.Rate = 36
-			fire.Speed = NumberRange.new(1.3, 2.6)
-			fire.SpreadAngle = Vector2.new(15, 15)
-			fire.Acceleration = Vector3.new(0, 4.5, 0)
-			fire.RotSpeed = NumberRange.new(-120, 120)
-			fire.Rotation = NumberRange.new(0, 360)
-			fire.LockedToPart = true
-			fire.Parent = glowSpot
-			local smoke = Instance.new("ParticleEmitter")
-			smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
-			smoke.Color = ColorSequence.new(Color3.fromRGB(48, 44, 40))
-			smoke.Size = NumberSequence.new(0.18, 0.55)
-			smoke.Transparency = NumberSequence.new(0.75, 1)
-			smoke.Lifetime = NumberRange.new(0.5, 1.0)
-			smoke.Rate = 8
-			smoke.Speed = NumberRange.new(1.5, 2.8)
-			smoke.SpreadAngle = Vector2.new(16, 16)
-			smoke.Acceleration = Vector3.new(0, 3, 0)
-			smoke.Parent = glowSpot
-		end
-	end
-	held:SetAttribute("Since", workspace:GetServerTimeNow())
-	held.Parent = character
+	Holding.set(character, stack and stack.id)
 end
 
 -- Belt first for things you hold, bag for the rest. Whatever does not fit is returned.
@@ -1058,8 +944,12 @@ function DO.crouch(player, data, on)
 	player:SetAttribute("Crouching", data.crouch)
 end
 
-function DO.aim(_, data, on)
+function DO.aim(player, data, on)
 	data.aim = on == true
+	local held = player.Character and player.Character:FindFirstChild("Held")
+	if held then
+		held:SetAttribute("Aim", data.aim)
+	end
 	if data.aim then
 		data.sprint = false
 	end
@@ -1639,6 +1529,11 @@ function DO.reload(player, data)
 	data.reloading = mark
 	local reloadTime = (item.reload :: number) / (1 + (data.prog.perks.marksman or 0) * 0.10)
 	Tell:FireClient(player, "reload", reloadTime)
+	local held = player.Character and player.Character:FindFirstChild("Held")
+	if held then
+		held:SetAttribute("ReloadFor", reloadTime)
+		held:SetAttribute("Reload", workspace:GetServerTimeNow())
+	end
 	task.wait(reloadTime)
 	if data.reloading ~= mark or data.belt[data.held] ~= stack then
 		return -- switched away before it was done
