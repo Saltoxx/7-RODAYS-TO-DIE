@@ -56,7 +56,7 @@ Progression.PERKS = {
 		name = "Dead Eye",
 		attr = "AGI",
 		maxRank = 5,
-		desc = "+12% firearm & bow damage and -10% reload time per rank.",
+		desc = "+12% firearm & bow damage and +10% reload speed per rank.",
 	},
 	engineer = {
 		id = "engineer",
