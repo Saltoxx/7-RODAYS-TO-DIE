@@ -23,6 +23,29 @@ local function tint(words: string, color: Color3): string
 	return `<font color="#{color:ToHex()}">{words}</font>`
 end
 
+-- Under a first step that has to be made: what is still missing and where it comes from, or what to press.
+local FROM: { [string]: string } = { wood = "hit trees", stone = "hit boulders", cloth = "hit sofas, beds and rugs" }
+local function howTo(view: View, state: any, id: string): string
+	if id == "trader" then
+		return if view.touch or view.pad then "Open MAP" else "Map: M"
+	end
+	for _, recipe in Data.RECIPES do
+		if recipe.id == id then
+			if Data.ALL[id].place and Data.count(state.bag, id) + Data.count(state.belt, id) > 0 then
+				return "Hold it from the bar, then place it"
+			end
+			for _, need in recipe.needs do
+				local short = need[2] - Data.count(state.bag, need[1]) - Data.count(state.belt, need[1])
+				if short > 0 then
+					return `{short} more {Data.ALL[need[1]].name:lower()}: {FROM[need[1]]}`
+				end
+			end
+			return if view.touch then "Open your BAG" elseif view.pad then "Open your bag: Y" else "Open your bag: Tab"
+		end
+	end
+	return ""
+end
+
 function Hud.new(root: Frame, view: View, state: any, act: any)
 	local w, h, compact, touch = view.w, view.h, view.compact, view.touch
 	local small = if compact then 14 else 17
@@ -470,12 +493,13 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		alarm.Visible = horde and not state.menuOpen
 		countdown.Position = UDim2.fromOffset(middle - 200, (if compact then 55 else 60) + (if horde then (if compact then 24 else 29) else 0))
 		danger.Visible = horde
-		local qText = state.questText or ""
+		local qText, how = state.questText or "", ""
 		if qText == "" then -- a trader's job comes before the first steps
-			qText = Progression.nextStep(state.prog) or ""
+			local words, id = Progression.nextStep(state.prog)
+			qText, how = words or "", if id then howTo(view, state, id) else ""
 		end
 		goals[1].Text = if horde then "SURVIVE THE HORDE" elseif qText ~= "" then tint(qText, rgb(246, 206, 66)) elseif (state.kills or 0) > 0 then `Kills: {tint(tostring(state.kills), Kit.AMBER)}` else ""
-		goals[2].Text = if horde then `Infected alive: {tint(tostring(state.zombieCount or 0), rgb(232, 68, 56))}` else if (state.zombieCount or 0) > 0 then `Nearby: {tint(tostring(state.zombieCount), Kit.DIM)}` else ""
+		goals[2].Text = if horde then `Infected alive: {tint(tostring(state.zombieCount or 0), rgb(232, 68, 56))}` elseif how ~= "" then how elseif (state.zombieCount or 0) > 0 then `Nearby: {tint(tostring(state.zombieCount), Kit.DIM)}` else ""
 		goals[3].Text = if horde then `Base: {tint(tostring(state.baseBlocks or 0), Kit.AMBER)}  ·  Spikes: {tint(tostring(state.baseSpikes or 0), Kit.AMBER)}` elseif (state.baseBlocks or 0) > 0 then `Base: {tint(tostring(state.baseBlocks), Kit.DIM)} blocks` else ""
 		devBtn.Visible = state.isAdmin == true
 		devText.Text = if touch then "DEV" else "DEV  [F2]"

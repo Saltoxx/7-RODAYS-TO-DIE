@@ -179,13 +179,14 @@ Progression.FIRST_STEPS = {
 	{ "trader", "Find a trader on your map" },
 }
 
-function Progression.nextStep(prog: State): string?
+-- The next thing to do, in words, and its id.
+function Progression.nextStep(prog: State): (string?, string?)
 	for _, step in Progression.FIRST_STEPS do
 		if not prog.first[step[1]] then
-			return step[2]
+			return step[2], step[1]
 		end
 	end
-	return nil
+	return nil, nil
 end
 
 function Progression.xpForNext(level: number): number

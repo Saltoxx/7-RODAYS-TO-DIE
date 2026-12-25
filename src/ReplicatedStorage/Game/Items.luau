@@ -297,6 +297,15 @@ take("StonePile", "stone", 18)
 take("ScrapMetalPile", "scrap", 20)
 take("ClothPile", "cloth", 6)
 take("Wrench", "wrench", 1)
+take("BlackCoffee", "coffee", 1)
+take("TrailMix", "trailmix", 1)
+take("HoneyJar", "honey", 1)
+take("HotBroth", "broth", 1)
+take("MeatStew", "stew", 1)
+take("FirstAidKit", "firstaid", 1)
+take("WireTool", "wiretool", 1)
+take("ForgedIron", "forgediron", 4)
+take("Gunpowder", "gunpowder", 6)
 THINGS.Schematic = { name = "Crafting Magazine", takeMag = true }
 THINGS.Forge = { name = "Forge", station = "forge" }
 THINGS.Campfire = { name = "Campfire", station = "campfire" }

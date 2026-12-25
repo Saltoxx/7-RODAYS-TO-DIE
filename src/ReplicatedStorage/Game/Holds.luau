@@ -88,7 +88,7 @@ local HOLDS: { [string]: Hold } = {
 		body = pose(1.15, 0.05, -1.2, -15, 0, -6),
 	},
 	lantern = {
-		hold = pose(0.62, -0.52, -2.15, 0, -18, 0),
+		hold = pose(0.25, -0.1, -2.3, 0, -18, 0),
 		hand = CFrame.new(-0.04, -0.02, 0.02) * CFrame.Angles(rad(-72), 0, 0),
 		body = pose(1.1, 0.1, -1.2, 0, 0, 0),
 	},
