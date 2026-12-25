@@ -1,6 +1,7 @@
 --!strict
 -- The look: worn grey metal, black headers, square joined slots, condensed lettering, stencil glyphs.
 local ItemModels = require(script.Parent.ItemModels)
+local Progression = require(game:GetService("ReplicatedStorage"):WaitForChild("Game"):WaitForChild("Progression"))
 local rgb = Color3.fromRGB
 
 local Kit = {}
@@ -184,6 +185,7 @@ function Kit.slot(parent: Instance, x: number, y: number, size: number, press: (
 	local view = ItemModels.new(button, UDim2.fromScale(0.5, 0.48), UDim2.fromScale(0.92, 0.92))
 	local grade = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 5), Visible = false, ZIndex = 3 }, button)
 	local wear = new("Frame", { Size = UDim2.fromScale(1, 1), ZIndex = 3 }, grade)
+	local qBadge = Kit.text(button, "", 12, { Body = true, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -2, 0, 1), Size = UDim2.fromOffset(22, 14), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 4 }, true)
 	local count = Kit.text(button, "", 17, { Body = true, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -3, 1, -3), Size = UDim2.fromOffset(size, 18), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 3 }, true)
 	local ring = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 1, -2), Visible = false, ZIndex = 4 }, button)
 	Kit.edge(ring, Kit.WHITE, 2)
@@ -196,6 +198,10 @@ function Kit.slot(parent: Instance, x: number, y: number, size: number, press: (
 			if item and item.grade then
 				wear.BackgroundColor3 = Kit.wear(item.wear or 1)
 				wear.Size = UDim2.fromScale(item.wear or 1, 1)
+				qBadge.Text = `Q{item.grade}`
+				qBadge.TextColor3 = Progression.QUALITY_COLORS[item.grade] or Kit.WHITE
+			else
+				qBadge.Text = ""
 			end
 		end,
 		pick = function(on)

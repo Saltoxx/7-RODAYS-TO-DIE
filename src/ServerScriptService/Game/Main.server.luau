@@ -2,14 +2,22 @@
 -- The server's side of the game: it owns every inventory and decides what each request really does.
 -- Clients ask through Remotes.Act and are told through Remotes.Tell.
 local Players = game:GetService("Players")
+local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Items = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Items"))
 local Building = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Building"))
+local Progression = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Progression"))
+local Town = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Town"))
+local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
 local World = require(script.Parent.World)
 local Base = require(script.Parent.Base)
 local Dig = require(script.Parent.Dig)
 local Zombies = require(script.Parent.Zombies)
+local Airdrops = require(script.Parent.Airdrops)
+local Vehicles = require(script.Parent.Vehicles)
+local Traders = require(script.Parent.Traders)
+local Electricity = require(script.Parent.Electricity)
 
 local Tell = Instance.new("RemoteEvent")
 Tell.Name = "Tell"
@@ -25,9 +33,11 @@ local QUEUE = 4
 
 type Job = { recipe: number, left: number, ends: number }
 type Data = {
-	belt: Items.Store, bag: Items.Store, held: number, queue: { Job }, open: Instance?,
-	playing: boolean, sprint: boolean, aim: boolean, tired: number, ready: number, swing: Items.Stack?, reloading: number, tokens: number, dirty: boolean,
-	god: boolean, infAmmo: boolean, speedMult: number,
+	belt: Items.Store, bag: Items.Store, armor: { [string]: Items.Stack }, held: number, queue: { Job }, open: Instance?,
+	prog: Progression.State,
+	playing: boolean, sprint: boolean, aim: boolean, crouch: boolean, tired: number, ready: number, swing: Items.Stack?, reloading: number, tokens: number, dirty: boolean,
+	bleed: number, infection: number, brokenLeg: number, buffVitamins: number, buffSteroids: number, buffCoffee: number, lastFallVy: number,
+	god: boolean, infAmmo: boolean, speedMult: number, diedOnce: boolean,
 }
 local all: { [Player]: Data } = {}
 
@@ -68,10 +78,135 @@ local function sync(player: Player)
 	end)
 end
 
+local function syncProg(player: Player)
+	local data = all[player]
+	if data and player.Parent then
+		player:SetAttribute("Level", data.prog.level)
+		player:SetAttribute("Dukes", data.prog.dukes)
+		Tell:FireClient(player, "prog", data.prog)
+	end
+end
+
+local function syncStatus(player: Player, data: Data)
+	if not player.Parent then
+		return
+	end
+	player:SetAttribute("Crouching", data.crouch)
+	player:SetAttribute("Bleed", math.ceil(math.max(0, data.bleed)))
+	player:SetAttribute("Infection", math.floor(math.clamp(data.infection, 0, 100) * 10) / 10)
+	player:SetAttribute("BrokenLeg", math.ceil(math.max(0, data.brokenLeg)))
+	player:SetAttribute("BuffCoffee", math.ceil(math.max(0, data.buffCoffee)))
+	player:SetAttribute("BuffVitamins", math.ceil(math.max(0, data.buffVitamins)))
+	player:SetAttribute("BuffSteroids", math.ceil(math.max(0, data.buffSteroids)))
+end
+
+local function syncArmor(player: Player)
+	local data = all[player]
+	if data and player.Parent then
+		Tell:FireClient(player, "armor", data.armor)
+	end
+end
+
+local function armorSummary(data: Data?): (number, string?)
+	if not data then
+		return 0, nil
+	end
+	local dr = 0
+	local setCounts: { [string]: number } = {}
+	for _, slot in Progression.ARMOR_SLOTS do
+		local st = data.armor[slot]
+		if st then
+			local item = Items.ALL[st.id]
+			if item and item.armorDR then
+				local qScale = 1 + ((st.grade or 1) - 1) * 0.06
+				dr += item.armorDR * qScale
+			end
+			if item and item.armorSet then
+				setCounts[item.armorSet] = (setCounts[item.armorSet] or 0) + 1
+			end
+		end
+	end
+	local fullSet: string? = nil
+	for setId, count in setCounts do
+		if count >= 4 then
+			fullSet = setId
+			break
+		end
+	end
+	return math.clamp(dr, 0, 0.72), fullSet
+end
+
+local function hasMod(stack: Items.Stack?, modId: string): boolean
+	if not stack or not stack.mods then
+		return false
+	end
+	return table.find(stack.mods, modId) ~= nil
+end
+
+local function clipMax(stack: Items.Stack, item: Items.Item): number
+	local base = item.clip or 0
+	return if hasMod(stack, "mod_extmag") then math.ceil(base * 1.5) else base
+end
+
+local function addXp(player: Player, amount: number)
+	local data = all[player]
+	if not data or amount <= 0 then
+		return
+	end
+	local engRank = data.prog.perks.engineer or 0
+	local _, fullSet = armorSummary(data)
+	local setXp = if fullSet == "scav" then 1.15 else 1.0
+	local gained = math.max(1, math.floor(amount * (1 + engRank * 0.10) * setXp + 0.5))
+	data.prog.xp += gained
+	local leveled = false
+	while data.prog.xp >= Progression.xpForNext(data.prog.level) do
+		data.prog.xp -= Progression.xpForNext(data.prog.level)
+		data.prog.level += 1
+		data.prog.points += 1
+		leveled = true
+	end
+	if leveled then
+		say(player, `LEVEL UP! Level {data.prog.level} (+1 Skill Point)`, "green")
+	end
+	syncProg(player)
+end
+
+local function nearStation(player: Player, stationName: string): boolean
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return false
+	end
+	local params = OverlapParams.new()
+	params.MaxParts = 120
+	local parts = workspace:GetPartBoundsInRadius(root.Position, 18, params)
+	for _, part in parts do
+		local blk = Base.getBlock(part)
+		if blk and blk.piece.station == stationName then
+			return true
+		end
+		local _, def = Items.thing(part)
+		if def and def.station == stationName then
+			return true
+		end
+	end
+	return false
+end
+
+local function playerLootStage(player: Player, data: Data): number
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local region = if root then Gen.region(root.Position.X, root.Position.Z) else "forest"
+	local stage = Progression.lootStage(data.prog.level, worldDay, region, data.prog.perks.looter or 0)
+	local _, fullSet = armorSummary(data)
+	if fullSet == "scav" then
+		stage = math.floor(stage * 1.25)
+	end
+	return stage
+end
+
 -- Everyone looking into the same box sees the same thing.
-local function show(thing: Instance)
+local function show(thing: Instance, lootStage: number?)
 	local _, def = Items.thing(thing)
-	local store = World.inside(thing)
+	local store = World.inside(thing, lootStage)
 	if store then
 		World.mark(thing)
 	end
@@ -253,7 +388,10 @@ local function wearDown(player: Player, stack: Items.Stack)
 	if data and data.infAmmo then
 		return
 	end
-	stack.wear = math.max(0, (stack.wear or 1) - 1 / (Items.ALL[stack.id].uses :: number))
+	local _, fullSet = armorSummary(data)
+	local minerWear = if fullSet == "miner" then 1.25 else 1.0
+	local uses = (Items.ALL[stack.id].uses :: number) * Progression.wearMult(stack.grade) * minerWear
+	stack.wear = math.max(0, (stack.wear or 1) - 1 / uses)
 	if stack.wear == 0 then
 		say(player, `Your {Items.ALL[stack.id].name} broke. Fix it with duct tape`, "red")
 	end
@@ -297,13 +435,29 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any)
 	if wall and (wall.Position - at).Magnitude > 5 and wall.Instance ~= owner and not wall.Instance:IsDescendantOf(owner) then
 		return -- something solid stands between them
 	end
+	local data = all[player]
+	local _, fullSet = armorSummary(data)
+	local qMult = Progression.damageMult(stack.grade)
+	local minerMult = (1 + (if data then (data.prog.perks.miner or 0) * 0.18 else 0)) * (if fullSet == "miner" then 1.35 else 1)
+	local brawlerMult = 1 + (if data then (data.prog.perks.brawler or 0) * 0.14 else 0)
+	local marksmanMult = (1 + (if data then (data.prog.perks.marksman or 0) * 0.12 else 0)) * (if fullSet == "cmd" then 1.20 else 1)
+
 	if humanoid and body then
 		if not Players:GetPlayerFromCharacter(body) then
 			local headshot = part.Name:find("^Head") ~= nil
-			local dmg = (item.damage :: number) * (if headshot then 2.5 else 1)
-			if Zombies.isZombie(body) then
-				local killed, hp, maxHp, zName = Zombies.hurt(body, player, dmg, headshot, part, at, gap)
-				Tell:FireClient(player, "zHit", zName, hp, maxHp, headshot, killed)
+			local perkMult = if item.ammo then marksmanMult else brawlerMult
+			local isZ = Zombies.isZombie(body)
+			local sneak = isZ and data ~= nil and data.crouch and Zombies.isUnaware(body, player)
+			local sneakMult = if sneak then (if fullSet == "rogue" then 3.1 else 2.5) else 1
+			local dmg = math.round((item.damage :: number) * qMult * perkMult * sneakMult * (if headshot then 2.5 else 1))
+			if isZ then
+				local radRem = hasMod(stack, "mod_radremover")
+				local killed, hp, maxHp, zName = Zombies.hurt(body, player, dmg, headshot, part, at, gap, radRem)
+				Tell:FireClient(player, "zHit", zName, hp, maxHp, headshot, killed, sneak)
+				if killed then
+					addXp(player, if headshot then 65 elseif sneak then 60 else 45)
+					Traders.onZombieKilled(player, body)
+				end
 			else
 				humanoid:TakeDamage(dmg)
 			end
@@ -312,7 +466,7 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any)
 	end
 	-- Voxel Terrain Digging
 	if isTerrain and item.dig then
-		local res = Dig.strike(at, gap, item.dig)
+		local res = Dig.strike(at, gap, math.round(item.dig * qMult * minerMult))
 		if not res.ok then
 			if res.reason then
 				say(player, res.reason, "red")
@@ -321,6 +475,7 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any)
 		end
 		Tell:FireClient(player, "bHit", res.label, res.hp, res.maxHp)
 		if res.carved and res.yieldId and res.yieldAmount > 0 then
+			addXp(player, 8)
 			local left = give(player, { id = res.yieldId, n = res.yieldAmount })
 			if left > 0 then
 				World.drop({ id = res.yieldId, n = left }, World.ground(head.Position + head.CFrame.LookVector * 3, { player.Character :: Instance }))
@@ -330,7 +485,10 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any)
 	end
 	-- Damaging Player-Built Base Blocks
 	if baseBlock then
-		local dmg = (item :: any)[baseBlock.piece.made] or item.damage or 5
+		local dmg = math.round(((item :: any)[baseBlock.piece.made] or item.damage or 5) * qMult * minerMult)
+		if Base.isClaimedByOther(baseBlock.model, player) then
+			dmg = math.max(1, math.floor(dmg * 0.25))
+		end
 		local broken, hp, maxHp, bName = Base.damage(baseBlock.model, dmg)
 		Tell:FireClient(player, "bHit", bName, hp, maxHp)
 		if broken then
@@ -346,14 +504,23 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any)
 	if not thing or not def then
 		return
 	end
-	local came, broken = World.hurt(thing, def, (item :: any)[def.made :: string] or item.damage or 1)
+	local power = math.round(((item :: any)[def.made :: string] or item.damage or 1) * qMult * minerMult)
+	local came, broken = World.hurt(thing, def, power)
 	if came > 0 then
+		addXp(player, math.clamp(math.floor(came * 0.35), 2, 16))
 		local left = give(player, { id = (def.gives :: { any })[1], n = came })
 		if left > 0 then
 			World.drop({ id = (def.gives :: { any })[1], n = left }, World.ground(head.Position + head.CFrame.LookVector * 3, { player.Character :: Instance }))
 		end
 	end
 	if broken then
+		if thing.Name == "Stump" and math.random() < 0.35 then
+			local left = give(player, Items.new("honey", 1))
+			if left > 0 then
+				World.drop(Items.new("honey", left), World.ground(head.Position + head.CFrame.LookVector * 3, { player.Character :: Instance }))
+			end
+			say(player, "Found a Jar of Honey inside the stump!", "green")
+		end
 		for p, d in all do
 			if d.open == thing then
 				d.open = nil
@@ -369,12 +536,16 @@ local DO: { [string]: (player: Player, data: Data, ...any) -> () } = {}
 
 function DO.sync(player)
 	sync(player)
+	syncProg(player)
+	syncArmor(player)
 	equip(player)
 end
 
 function DO.play(player, data)
 	data.playing = true
 	sync(player)
+	syncProg(player)
+	syncArmor(player)
 	equip(player)
 end
 
@@ -386,10 +557,21 @@ function DO.hold(player, data, place)
 end
 
 function DO.sprint(_, data, on)
-	data.sprint = on == true
+	data.sprint = on == true and data.brokenLeg <= 0
 	if data.sprint then
 		data.aim = false
+		if data.crouch then
+			data.crouch = false
+		end
 	end
+end
+
+function DO.crouch(player, data, on)
+	data.crouch = on == true
+	if data.crouch then
+		data.sprint = false
+	end
+	player:SetAttribute("Crouching", data.crouch)
 end
 
 function DO.aim(_, data, on)
@@ -416,10 +598,49 @@ function DO.take(player, _, thing)
 end
 
 function DO.open(player, data, thing)
-	if near(player, thing) and World.inside(thing) then
-		data.open = thing
-		show(thing)
+	if not near(player, thing) then
+		return
 	end
+	local fresh = not thing:GetAttribute("Searched")
+	local stage = playerLootStage(player, data)
+	if World.inside(thing, stage) then
+		data.open = thing
+		show(thing, stage)
+		if fresh then
+			addXp(player, 10)
+		end
+	end
+end
+
+function DO.station(player, _, thing)
+	if not near(player, thing) then
+		return
+	end
+	local _, def = Items.thing(thing)
+	if def and def.station then
+		Tell:FireClient(player, "station", def.station)
+	end
+end
+
+function DO.perk(player, data, perkId)
+	if type(perkId) ~= "string" then
+		return
+	end
+	local def = Progression.PERKS[perkId]
+	if not def then
+		return
+	end
+	local cur = data.prog.perks[perkId] or 0
+	if data.prog.points < 1 then
+		return say(player, "No skill points available", "red")
+	end
+	if cur >= def.maxRank then
+		return say(player, `{def.name} is already max rank`)
+	end
+	data.prog.points -= 1
+	data.prog.perks[perkId] = cur + 1
+	say(player, `Upgraded {def.name} to Rank {cur + 1}/{def.maxRank}`, "green")
+	syncProg(player)
 end
 
 function DO.close(_, data)
@@ -486,6 +707,56 @@ function DO.use(player, data, which, place)
 		return
 	end
 	local item = Items.ALL[stack.id]
+	if item.armorSlot then
+		local slotName = item.armorSlot
+		local prev = data.armor[slotName]
+		data.armor[slotName] = stack
+		list[place] = prev
+		sync(player)
+		syncArmor(player)
+		local dr, fullSet = armorSummary(data)
+		local bonusMsg = if fullSet then ` — 4/4 {Progression.ARMOR_SETS[fullSet].name} ACTIVE!` else ""
+		say(player, `Equipped {item.name} (Armor DR: {math.round(dr * 100)}%{bonusMsg})`, "green")
+		return
+	end
+	if item.modEffect then
+		local target = data.belt[data.held]
+		local tItem = target and Items.ALL[target.id]
+		if not target or not tItem or not tItem.uses then
+			return say(player, "Hold a weapon or tool in your belt first to install this mod", "red")
+		end
+		local maxSlots = Progression.modSlots(target.grade)
+		target.mods = target.mods or {}
+		if table.find(target.mods :: { string }, stack.id) then
+			return say(player, `{item.name} is already installed on {tItem.name}`, "red")
+		end
+		if #(target.mods :: { string }) >= maxSlots then
+			return say(player, `{tItem.name} (Q{target.grade or 1}) only has {maxSlots} mod slot(s)`, "red")
+		end
+		table.insert(target.mods :: { string }, stack.id)
+		stack.n -= 1
+		if stack.n <= 0 then
+			list[place] = nil
+		end
+		sync(player)
+		say(player, `Installed {item.name} onto {tItem.name}`, "green")
+		return
+	end
+	if item.mag then
+		local magId = item.mag
+		stack.n -= 1
+		if stack.n <= 0 then
+			list[place] = nil
+		end
+		data.prog.mags[magId] = (data.prog.mags[magId] or 0) + 1
+		local rank = data.prog.mags[magId]
+		say(player, `Read {Progression.magazineName(magId)} (Rank {rank})`, "green")
+		Tell:FireClient(player, "used", stack.id)
+		addXp(player, 35)
+		sync(player)
+		equip(player)
+		return
+	end
 	if item.uses then
 		if (stack.wear or 1) > 0.95 then
 			return say(player, "It is in good shape")
@@ -500,8 +771,18 @@ function DO.use(player, data, which, place)
 		stack.wear = 1
 		say(player, `Fixed the {item.name}`, "green")
 	elseif item.said then
-		if item.health and not item.food and humanoid.Health >= humanoid.MaxHealth then
-			return say(player, "You are not hurt")
+		local hasEffect = (item.food ~= nil) or (item.water ~= nil) or (item.buff ~= nil)
+			or (item.cureBleed and data.bleed > 0)
+			or (item.cureInfect ~= nil and data.infection > 0)
+			or (item.cureLeg and data.brokenLeg > 0)
+			or (item.health ~= nil and humanoid.Health < humanoid.MaxHealth)
+		if not hasEffect then
+			if item.cureLeg then
+				return say(player, "Your legs are fine")
+			elseif item.cureInfect then
+				return say(player, "You are not infected")
+			end
+			return say(player, "You don't need that right now")
 		end
 		stack.n -= 1
 		if stack.n == 0 then
@@ -509,12 +790,67 @@ function DO.use(player, data, which, place)
 		end
 		feed(player, "Food", item.food)
 		feed(player, "Water", item.water)
-		humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + (item.health or 0))
+		if item.health then
+			humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + item.health)
+		end
+		if item.cureBleed then
+			data.bleed = 0
+		end
+		if item.cureInfect then
+			data.infection = math.max(0, data.infection - item.cureInfect)
+		end
+		if item.cureLeg then
+			data.brokenLeg = 0
+		end
+		if item.buff == "coffee" then
+			data.buffCoffee = math.max(data.buffCoffee, item.buffDur or 180)
+		elseif item.buff == "vitamins" then
+			data.buffVitamins = math.max(data.buffVitamins, item.buffDur or 180)
+		elseif item.buff == "steroids" then
+			data.buffSteroids = math.max(data.buffSteroids, item.buffDur or 120)
+		end
+		syncStatus(player, data)
 		say(player, item.said, "green")
 		Tell:FireClient(player, "used", stack.id)
 	end
 	sync(player)
 	equip(player)
+end
+
+function DO.unequipArmor(player, data, slotName)
+	if type(slotName) ~= "string" then
+		return
+	end
+	local piece = data.armor[slotName]
+	if not piece then
+		return
+	end
+	local left = Items.add(data.bag, piece, Items.BAG)
+	if left > 0 then
+		return say(player, "No room in your bag to unequip armor", "red")
+	end
+	data.armor[slotName] = nil
+	sync(player)
+	syncArmor(player)
+	say(player, `Unequipped {Items.ALL[piece.id].name}`)
+end
+
+function DO.removeMod(player, data, modIndex)
+	local target = data.belt[data.held]
+	if not target or not target.mods or type(modIndex) ~= "number" then
+		return
+	end
+	local modId = target.mods[modIndex]
+	if not modId then
+		return
+	end
+	local left = Items.add(data.bag, Items.new(modId, 1), Items.BAG)
+	if left > 0 then
+		return say(player, "No room in your bag to remove mod", "red")
+	end
+	table.remove(target.mods, modIndex)
+	sync(player)
+	say(player, `Removed {Items.ALL[modId].name}`)
 end
 
 -- Swaps two places, or joins two stacks of the same thing.
@@ -573,6 +909,17 @@ function DO.make(player, data, index, amount)
 	if not recipe or not whole(amount, 99) or recipe.locked then
 		return
 	end
+	if recipe.magReq then
+		local magId, req = recipe.magReq[1] :: string, recipe.magReq[2] :: number
+		local have = data.prog.mags[magId] or 0
+		if have < req then
+			return say(player, `Requires {Progression.magazineName(magId)} Rank {req} (you have {have})`, "red")
+		end
+	end
+	if recipe.station and not nearStation(player, recipe.station) then
+		local stName = recipe.station:sub(1, 1):upper() .. recipe.station:sub(2)
+		return say(player, `Stand near a {stName} to craft this`, "red")
+	end
 	if #data.queue >= QUEUE then
 		return say(player, "Crafting queue is full", "red")
 	end
@@ -590,7 +937,9 @@ function DO.make(player, data, index, amount)
 			Items.remove(data.belt, need[1], want - got)
 		end
 	end
-	table.insert(data.queue, { recipe = index, left = amount, ends = workspace:GetServerTimeNow() + recipe.seconds })
+	local speedMult = 1 + (data.prog.perks.engineer or 0) * 0.15
+	local secs = math.max(0.5, recipe.seconds / speedMult)
+	table.insert(data.queue, { recipe = index, left = amount, ends = workspace:GetServerTimeNow() + secs })
 	sync(player)
 	equip(player)
 end
@@ -600,13 +949,15 @@ function DO.swing(player, data)
 	local stack, now = data.belt[data.held], os.clock()
 	local item = stack and Items.ALL[stack.id]
 	local stamina = player:GetAttribute("Stamina") or 0
-	if not stack or not item or not item.effort or stack.wear == 0 or now < data.ready or stamina < item.effort then
+	local gripMult = if hasMod(stack, "mod_grip") then 0.82 else 1.0
+	local effort = if item and item.effort then item.effort * math.max(0.42, (1 - (data.prog.perks.brawler or 0) * 0.08) * gripMult) else 0
+	if not stack or not item or not item.effort or stack.wear == 0 or now < data.ready or stamina < effort then
 		return
 	end
-	data.ready = now + (item.seconds :: number) * 0.85
+	data.ready = now + (item.seconds :: number) * 0.85 * gripMult
 	data.tired = now + 0.9
 	data.swing = stack
-	player:SetAttribute("Stamina", stamina - item.effort)
+	player:SetAttribute("Stamina", stamina - effort)
 	local held = player.Character and player.Character:FindFirstChild("Held")
 	if held then
 		held:SetAttribute("Swing", workspace:GetServerTimeNow())
@@ -631,7 +982,8 @@ function DO.shoot(player, data, hits)
 	if not stack or not item or not item.ammo or (not data.infAmmo and (stack.clip or 0) < 1) or stack.wear == 0 or now < data.ready or data.reloading > 0 or type(hits) ~= "table" then
 		return
 	end
-	data.ready = now + (item.seconds :: number) * 0.8
+	local gripMult = if hasMod(stack, "mod_grip") then 0.85 else 1.0
+	data.ready = now + (item.seconds :: number) * 0.8 * gripMult
 	if not data.infAmmo then
 		stack.clip = (stack.clip :: number) - 1
 	end
@@ -644,8 +996,12 @@ function DO.shoot(player, data, hits)
 	end
 	local head = player.Character and player.Character:FindFirstChild("Head") :: BasePart?
 	if head then
-		local noise = if stack.id == "pistol" then 110 elseif stack.id == "shotgun" then 145 else 175
+		local suppressed = hasMod(stack, "mod_suppressor")
+		local baseNoise = if item.silent then 14 elseif stack.id == "pistol" then 110 elseif stack.id == "shotgun" then 145 else 175
+		local noise = if suppressed then math.max(18, math.floor(baseNoise * 0.25)) else baseNoise
 		Zombies.alert(head.Position, noise, player)
+		local heatAmt = if item.silent then 0.8 elseif suppressed then 1.4 else 5.5
+		Zombies.addHeat(head.Position, heatAmt, player)
 	end
 	for other in all do
 		if other ~= player then
@@ -654,10 +1010,137 @@ function DO.shoot(player, data, hits)
 	end
 end
 
+function DO.throw(player, data, origin, dir)
+	local stack, now = data.belt[data.held], os.clock()
+	local item = stack and Items.ALL[stack.id]
+	local head = player.Character and player.Character:FindFirstChild("Head") :: BasePart?
+	if not stack or not item or not item.throwable or not head or now < data.ready then
+		return
+	end
+	if typeof(dir) ~= "Vector3" or dir.Magnitude < 0.05 then
+		return
+	end
+	data.ready = now + 0.8
+	local kind = item.throwable
+	if not data.infAmmo then
+		stack.n -= 1
+		if stack.n <= 0 then
+			data.belt[data.held] = nil
+		end
+		sync(player)
+		equip(player)
+	end
+
+	local startPos = if typeof(origin) == "Vector3" and (origin - head.Position).Magnitude < 8 then origin else head.Position + dir.Unit * 2.2
+	local proj = Instance.new("Part")
+	proj.Name = "Thrown_" .. kind
+	proj.Shape = Enum.PartType.Ball
+	proj.Size = Vector3.new(0.75, 0.75, 0.75)
+	proj.Material = Enum.Material.Metal
+	proj.Color = if kind == "molotov" then Color3.fromRGB(255, 118, 38) elseif kind == "pipebomb" then Color3.fromRGB(130, 134, 142) else Color3.fromRGB(78, 108, 68)
+	proj.CFrame = CFrame.new(startPos)
+	proj.CanCollide = true
+	proj.Parent = workspace
+	proj.AssemblyLinearVelocity = dir.Unit * 72 + Vector3.new(0, 15, 0)
+
+	local spark = Instance.new("ParticleEmitter")
+	spark.Texture = "rbxasset://textures/particles/fire_main.dds"
+	spark.Color = ColorSequence.new(Color3.fromRGB(255, 196, 80), Color3.fromRGB(220, 68, 22))
+	spark.LightEmission = 1
+	spark.Size = NumberSequence.new(0.28, 0.05)
+	spark.Lifetime = NumberRange.new(0.15, 0.3)
+	spark.Rate = 40
+	spark.Speed = NumberRange.new(1, 3)
+	spark.Parent = proj
+
+	if kind == "molotov" then
+		local triggered = false
+		local function ignite(atPos: Vector3)
+			if triggered then
+				return
+			end
+			triggered = true
+			if proj.Parent then
+				proj:Destroy()
+			end
+			local groundPos = World.ground(atPos + Vector3.new(0, 3, 0), { player.Character :: Instance })
+			Tell:FireAllClients("boom", groundPos, "fire")
+			Zombies.alert(groundPos, 95, player)
+			local pool = Instance.new("Part")
+			pool.Name = "FirePool"
+			pool.Anchored = true
+			pool.CanCollide = false
+			pool.CanQuery = false
+			pool.Transparency = 1
+			pool.Size = Vector3.new(14, 1, 14)
+			pool.Position = groundPos + Vector3.new(0, 0.6, 0)
+			pool.Parent = workspace
+			local pl = Instance.new("PointLight")
+			pl.Color = Color3.fromRGB(255, 128, 42)
+			pl.Brightness = 3.5
+			pl.Range = 28
+			pl.Parent = pool
+			local fire = Instance.new("ParticleEmitter")
+			fire.Texture = "rbxasset://textures/particles/fire_main.dds"
+			fire.Color = ColorSequence.new(Color3.fromRGB(255, 210, 96), Color3.fromRGB(210, 42, 12))
+			fire.LightEmission = 1
+			fire.Size = NumberSequence.new(2.2, 0.4)
+			fire.Lifetime = NumberRange.new(0.45, 0.85)
+			fire.Rate = 55
+			fire.Speed = NumberRange.new(4, 9)
+			fire.SpreadAngle = Vector2.new(35, 35)
+			fire.Parent = pool
+			Debris:AddItem(pool, 10.5)
+			task.spawn(function()
+				for _ = 1, 20 do
+					if not pool.Parent then
+						break
+					end
+					local kills = Zombies.blastArea(groundPos, 11.5, 20, player, 0)
+					if kills > 0 then
+						addXp(player, kills * 45)
+					end
+					task.wait(0.5)
+				end
+			end)
+		end
+		proj.Touched:Connect(function(hit)
+			if not hit:IsDescendantOf(player.Character :: Instance) then
+				ignite(proj.Position)
+			end
+		end)
+		task.delay(1.8, function()
+			if proj.Parent then
+				ignite(proj.Position)
+			end
+		end)
+	else
+		local fuse = if kind == "pipebomb" then 2.4 else 2.0
+		local radius = if kind == "pipebomb" then 16 else 22
+		local dmg = if kind == "pipebomb" then 185 else 330
+		local kb = if kind == "pipebomb" then 110 else 190
+		task.delay(fuse, function()
+			if not proj.Parent then
+				return
+			end
+			local pos = proj.Position
+			proj:Destroy()
+			Tell:FireAllClients("boom", pos, kind)
+			Zombies.alert(pos, if kind == "pipebomb" then 155 else 195, player)
+			Zombies.addHeat(pos, 22, player)
+			local kills = Zombies.blastArea(pos, radius, dmg, player, kb)
+			if kills > 0 then
+				addXp(player, kills * 50)
+			end
+		end)
+	end
+end
+
 function DO.reload(player, data)
 	local stack = data.belt[data.held]
 	local item = stack and Items.ALL[stack.id]
-	if not stack or not item or not item.ammo or data.reloading > 0 or stack.clip == item.clip then
+	local maxClip = if stack and item and item.clip then clipMax(stack, item) else 0
+	if not stack or not item or not item.ammo or data.reloading > 0 or stack.clip == maxClip then
 		return
 	end
 	if Items.count(data.bag, item.ammo) + Items.count(data.belt, item.ammo) == 0 then
@@ -665,13 +1148,14 @@ function DO.reload(player, data)
 	end
 	local mark = os.clock()
 	data.reloading = mark
-	Tell:FireClient(player, "reload", item.reload)
-	task.wait(item.reload)
+	local reloadTime = (item.reload :: number) / (1 + (data.prog.perks.marksman or 0) * 0.10)
+	Tell:FireClient(player, "reload", reloadTime)
+	task.wait(reloadTime)
 	if data.reloading ~= mark or data.belt[data.held] ~= stack then
 		return -- switched away before it was done
 	end
 	data.reloading = 0
-	local want = (item.clip :: number) - (stack.clip or 0)
+	local want = maxClip - (stack.clip or 0)
 	local got = Items.remove(data.bag, item.ammo, want)
 	got += Items.remove(data.belt, item.ammo, want - got)
 	stack.clip = (stack.clip or 0) + got
@@ -705,6 +1189,11 @@ function DO.place(player, data, gx, gy, gz, rot)
 		equip(player)
 	end
 	local piece = Building.PIECES[item.place]
+	local children = Base.folder():GetChildren()
+	local newest = children[#children]
+	if newest and newest:IsA("Model") and piece.electric then
+		Electricity.registerBlock(newest, piece)
+	end
 	Tell:FireAllClients("built", Building.gridToWorld(gx, gy, gz) + Vector3.new(0, 2, 0), piece.made)
 end
 
@@ -741,6 +1230,7 @@ function DO.upgrade(player, data, target)
 	if status == "repaired" or status == "upgraded" then
 		wearDown(player, stack)
 		sync(player)
+		addXp(player, if status == "upgraded" then 14 else 6)
 		say(player, msg, "green")
 		Tell:FireAllClients("built", center, block.piece.made)
 		Tell:FireClient(player, "bHit", block.piece.name, block.hp, block.piece.health)
@@ -765,6 +1255,25 @@ function DO.interact(player, data, target)
 	if block.piece.door then
 		Base.toggleDoor(block.model)
 		Tell:FireAllClients("built", center, block.piece.made)
+	elseif block.piece.electric == "generator" then
+		local held = data.belt[data.held]
+		local holdingGas = held ~= nil and held.id == "gas"
+		local function takeGas(): boolean
+			local got = Items.remove(data.bag, "gas", 1)
+			if got == 0 then
+				got = Items.remove(data.belt, "gas", 1)
+			end
+			if got > 0 then
+				sync(player)
+				equip(player)
+				return true
+			end
+			return false
+		end
+		local ok, msg = Electricity.interactGenerator(block.model, holdingGas, data.infAmmo, takeGas)
+		say(player, msg, if ok then "green" else "red")
+	elseif block.piece.station then
+		Tell:FireClient(player, "station", block.piece.station)
 	elseif block.piece.storage then
 		data.open = block.model
 		local store = World.makeContainer(block.model)
@@ -780,6 +1289,183 @@ function DO.interact(player, data, target)
 	end
 end
 
+function DO.wire(player, data, fromModel, toModel)
+	local held = data.belt[data.held]
+	if not held or held.id ~= "wiretool" then
+		return say(player, "Equip a Wire Tool to connect power cables", "red")
+	end
+	if typeof(fromModel) ~= "Instance" or typeof(toModel) ~= "Instance" or not fromModel:IsA("Model") or not toModel:IsA("Model") then
+		return
+	end
+	local ok, msg = Electricity.wire(fromModel, toModel)
+	say(player, msg, if ok then "green" else "red")
+end
+
+-- VEHICLE ACTIONS (deploy, mount, trunk, refuel, lights, pack up) ----------------------------------------
+function DO.deployVehicle(player, data)
+	local stack = data.belt[data.held]
+	local item = stack and Items.ALL[stack.id]
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not stack or not item or not item.vehicle or not root then
+		return
+	end
+	local fwd = (root.CFrame.LookVector * Vector3.new(1, 0, 1))
+	fwd = if fwd.Magnitude > 0.05 then fwd.Unit else Vector3.new(0, 0, -1)
+	local spawnPos = root.Position + fwd * 12
+	local yaw = math.atan2(-fwd.X, -fwd.Z) + math.pi * 0.5
+	local m, err = Vehicles.spawn(player, item.vehicle, spawnPos, yaw)
+	if not m then
+		return say(player, err or "Could not deploy vehicle", "red")
+	end
+	if not data.infAmmo then
+		stack.n -= 1
+		if stack.n <= 0 then
+			data.belt[data.held] = nil
+		end
+		sync(player)
+		equip(player)
+	end
+	say(player, `Deployed {item.name} ([E] Drive, [T] Trunk, [R] Refuel, [P] Pack)`, "green")
+end
+
+function DO.vehicle(player, data, action, target)
+	if type(action) ~= "string" then
+		return
+	end
+	if action == "lights" then
+		Vehicles.toggleLights(player)
+		return
+	end
+	if typeof(target) ~= "Instance" then
+		return
+	end
+	local entry = Vehicles.getEntry(target)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not entry or not root or (entry.chassis.Position - root.Position).Magnitude > 18 then
+		return
+	end
+	if action == "mount" then
+		if not Vehicles.mount(player, entry.model) then
+			say(player, "Vehicle seats are full", "red")
+		end
+	elseif action == "trunk" then
+		data.open = entry.model
+		local store = World.makeContainer(entry.model)
+		Tell:FireClient(player, "loot", `{entry.spec.name} Trunk`, Items.pack(store))
+	elseif action == "refuel" then
+		if entry.spec.fuelMax <= 0 then
+			return say(player, "Bicycle runs on stamina, not gas")
+		end
+		if not data.infAmmo then
+			local took = Items.remove(data.bag, "gas", 1)
+			if took == 0 then
+				took = Items.remove(data.belt, "gas", 1)
+			end
+			if took == 0 then
+				return say(player, "Need a Gas Can to refuel", "red")
+			end
+			sync(player)
+		end
+		local ok, msg = Vehicles.refuel(entry.model, 65)
+		say(player, msg, if ok then "green" else "red")
+	elseif action == "pack" then
+		local kind, err = Vehicles.packUp(entry.model)
+		if not kind then
+			return say(player, err or "Cannot pack vehicle", "red")
+		end
+		local left = give(player, Items.new(kind, 1))
+		if left > 0 then
+			World.drop(Items.new(kind, left), World.ground(root.Position + Vector3.new(0, 2, 0), { player.Character :: Instance }))
+		end
+		say(player, `Packed {Items.ALL[kind].name} into inventory`, "green")
+	end
+end
+
+-- TRADER OUTPOST & QUEST ACTIONS ------------------------------------------------------------------------
+function DO.trader(player, data, action, traderId, arg)
+	if type(action) ~= "string" or type(traderId) ~= "string" then
+		return
+	end
+	if not Traders.nearTrader(player, traderId) then
+		return say(player, "Move closer to the Trader", "red")
+	end
+	if action == "open" then
+		local payload = Traders.payload(player, traderId)
+		if payload then
+			Tell:FireClient(player, "trader", payload)
+		end
+	elseif action == "buy" and type(arg) == "number" then
+		local ok, msg, cost, stack = Traders.buy(player, traderId, arg, data.prog.dukes)
+		if not ok or not stack then
+			return say(player, msg, "red")
+		end
+		data.prog.dukes -= cost
+		local left = give(player, stack)
+		if left > 0 then
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if root then
+				stack.n = left
+				World.drop(stack, World.ground(root.Position + Vector3.new(0, 2, 0), { player.Character :: Instance }))
+			end
+		end
+		syncProg(player)
+		say(player, msg, "green")
+		Tell:FireClient(player, "trader", Traders.payload(player, traderId))
+	elseif action == "sell" and type(arg) == "number" then
+		local list, stack = store(data, "bag", arg)
+		if not list or not stack then
+			return
+		end
+		local payout = Traders.sellValue(stack)
+		local iName = Items.ALL[stack.id].name
+		local qty = stack.n
+		list[arg] = nil
+		data.prog.dukes += payout
+		sync(player)
+		syncProg(player)
+		say(player, `Sold {qty}x {iName} for +{payout} Dukes`, "green")
+		Tell:FireClient(player, "trader", Traders.payload(player, traderId))
+	elseif action == "accept" and type(arg) == "string" then
+		local ok, msg = Traders.acceptQuest(player, traderId, arg)
+		say(player, msg, if ok then "green" else "red")
+		Tell:FireClient(player, "trader", Traders.payload(player, traderId))
+	elseif action == "abandon" then
+		local ok, msg = Traders.abandonQuest(player)
+		say(player, msg, if ok then nil else "red")
+		Tell:FireClient(player, "trader", Traders.payload(player, traderId))
+	elseif action == "turnIn" then
+		local ok, msg, dukes, xp, rewards = Traders.turnIn(player)
+		if not ok then
+			return say(player, msg, "red")
+		end
+		data.prog.dukes += dukes
+		addXp(player, xp)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		for _, rew in rewards do
+			local left = give(player, rew)
+			if left > 0 and root then
+				rew.n = left
+				World.drop(rew, World.ground(root.Position + Vector3.new(0, 2, 0), { player.Character :: Instance }))
+			end
+		end
+		syncProg(player)
+		say(player, msg, "green")
+		Tell:FireClient(player, "trader", Traders.payload(player, traderId))
+	end
+end
+
+function DO.takeSatchel(player, _, satchel)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root or typeof(satchel) ~= "Instance" or not satchel:IsA("Model") or not satchel:GetAttribute("QuestSatchel") then
+		return
+	end
+	if (satchel:GetPivot().Position - root.Position).Magnitude > 16 then
+		return
+	end
+	local ok, msg = Traders.takeSatchel(player, satchel)
+	say(player, msg, if ok then "green" else "red")
+end
+
 -- ADMIN / DEV TESTING PANEL ACTIONS (strictly validated on server) ----------------------------------------
 local TELEPORTS: { [string]: Vector3 } = {
 	spawn = Vector3.new(3, 114, 60),
@@ -787,6 +1473,21 @@ local TELEPORTS: { [string]: Vector3 } = {
 	garage = Vector3.new(-108, 114, 28),
 	tower = Vector3.new(124, 114, -140),
 }
+local TELEPORT_NAMES: { [string]: string } = {
+	spawn = "Harlow Spawn",
+	street = "Harlow Main St",
+	garage = "Harlow Garage",
+	tower = "Harlow Tower",
+}
+for _, city in Town.CITIES do
+	TELEPORTS[city.id] = Vector3.new(city.x + 2, city.y + 3, city.z + 34)
+	TELEPORT_NAMES[city.id] = `{city.displayName} ({city.id})`
+end
+for _, tid in Traders.ORDER do
+	local t = Traders.ALL[tid]
+	TELEPORTS["trader_" .. tid] = Vector3.new(t.x, Gen.height(t.x, t.z) + 3, t.z + 18)
+	TELEPORT_NAMES["trader_" .. tid] = t.name
+end
 
 local function makeLoaded(id: string, n: number): Items.Stack
 	local s = Items.new(id, n)
@@ -837,10 +1538,15 @@ function DO.admin(player, data, cmd, a, b)
 			say(player, "Equipped all melee tools", "green")
 		elseif a == "meds" then
 			give(player, Items.new("bandage", 5))
+			give(player, Items.new("firstaid", 3))
 			give(player, Items.new("pills", 5))
-			give(player, Items.new("can", 5))
+			give(player, Items.new("honey", 3))
+			give(player, Items.new("antibiotics", 2))
+			give(player, Items.new("splint", 2))
+			give(player, Items.new("coffee", 3))
+			give(player, Items.new("stew", 4))
 			give(player, Items.new("water", 5))
-			say(player, "Added meds & food", "green")
+			say(player, "Added full medical, buff & food supplies", "green")
 		elseif a == "mats" then
 			for _, pair in { { "wood", 250 }, { "stone", 250 }, { "scrap", 250 }, { "nails", 100 }, { "cloth", 50 }, { "tape", 10 }, { "gas", 5 }, { "spikes", 20 } } do
 				give(player, Items.new(pair[1] :: string, pair[2] :: number))
@@ -895,7 +1601,15 @@ function DO.admin(player, data, cmd, a, b)
 	elseif cmd == "spawn" then
 		local kind = if type(a) == "string" then a else "mixed"
 		local count = if type(b) == "number" then math.clamp(math.floor(b), 1, 15) else 1
-		local made = Zombies.spawnNear(player, kind, count, 28)
+		local variant: string? = nil
+		if kind:sub(1, 6) == "feral:" then
+			variant = "feral"
+			kind = kind:sub(7)
+		elseif kind:sub(1, 4) == "rad:" then
+			variant = "radiated"
+			kind = kind:sub(5)
+		end
+		local made = Zombies.spawnNear(player, kind, count, 28, variant)
 		say(player, `Spawned {made} zombie{if made == 1 then "" else "s"}`, "green")
 	elseif cmd == "clearZombies" then
 		local n = Zombies.clear()
@@ -932,10 +1646,12 @@ function DO.admin(player, data, cmd, a, b)
 		if hum then
 			hum.Health = hum.MaxHealth
 		end
+		data.bleed, data.infection, data.brokenLeg = 0, 0, 0
+		syncStatus(player, data)
 		player:SetAttribute("Food", 100)
 		player:SetAttribute("Water", 100)
 		player:SetAttribute("Stamina", 100)
-		say(player, "Vitals restored to 100%", "green")
+		say(player, "Vitals & status effects restored to 100%", "green")
 	elseif cmd == "speed" then
 		data.speedMult = if data.speedMult < 1.5 then 1.8 elseif data.speedMult < 2.5 then 3 else 1
 		player:SetAttribute("SpeedMult", data.speedMult)
@@ -943,9 +1659,19 @@ function DO.admin(player, data, cmd, a, b)
 	elseif cmd == "tp" and type(a) == "string" and TELEPORTS[a] then
 		local char = player.Character
 		if char then
-			local dest = World.ground(TELEPORTS[a] + Vector3.new(0, 25, 0), { char }) + Vector3.new(0, 4, 0)
-			char:PivotTo(CFrame.new(dest))
-			say(player, `Teleported to {a}`)
+			local targetPos = TELEPORTS[a]
+			local dest = World.ground(targetPos + Vector3.new(0, 25, 0), { char }) + Vector3.new(0, 4, 0)
+			local label = TELEPORT_NAMES[a] or a
+			say(player, `Traveling to {label}...`)
+			task.spawn(function()
+				pcall(function()
+					player:RequestStreamAroundAsync(dest, 8)
+				end)
+				if char.Parent then
+					char:PivotTo(CFrame.new(dest))
+					say(player, `Teleported to {label}`, "green")
+				end
+			end)
 		end
 	elseif cmd == "time" and type(a) == "number" then
 		clockHour = a % 24
@@ -969,6 +1695,20 @@ function DO.admin(player, data, cmd, a, b)
 		pauseClock = not pauseClock
 		syncClock()
 		say(player, if pauseClock then "Day clock paused" else "Day clock running")
+	elseif cmd == "airdrop" then
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		Airdrops.trigger(if root then root.Position else nil)
+	elseif cmd == "allMags" then
+		for _, mid in Progression.MAG_ORDER do
+			data.prog.mags[mid] = math.max(data.prog.mags[mid] or 0, 10)
+		end
+		data.prog.points += 10
+		data.prog.dukes += 5000
+		syncProg(player)
+		say(player, "Unlocked all magazines (Rank 10), +10 Skill Points, +5,000 Dukes", "green")
+	elseif cmd == "addXp" then
+		addXp(player, 500)
+		say(player, "+500 XP granted", "green")
 	end
 end
 
@@ -989,9 +1729,11 @@ end)
 local function join(player: Player)
 	all[player] = {
 		belt = { Items.new("woodclub", 1), Items.new("torch", 1), Items.new("bandage", 2), Items.new("can", 1), Items.new("water", 2) },
-		bag = { Items.new("cloth", 4) }, held = 1, queue = {}, open = nil,
-		playing = false, sprint = false, aim = false, tired = 0, ready = 0, swing = nil, reloading = 0, tokens = 40, dirty = false,
-		god = false, infAmmo = false, speedMult = 1,
+		bag = { Items.new("cloth", 4) }, armor = {}, held = 1, queue = {}, open = nil,
+		prog = Progression.defaultState(),
+		playing = false, sprint = false, aim = false, crouch = false, tired = 0, ready = 0, swing = nil, reloading = 0, tokens = 40, dirty = false,
+		bleed = 0, infection = 0, brokenLeg = 0, buffVitamins = 0, buffSteroids = 0, buffCoffee = 0, lastFallVy = 0,
+		god = false, infAmmo = false, speedMult = 1, diedOnce = false,
 	}
 	player:SetAttribute("IsAdmin", isAdmin(player))
 	player:SetAttribute("GodMode", false)
@@ -1008,7 +1750,27 @@ local function join(player: Player)
 		player:SetAttribute("Stamina", 100)
 		equip(player)
 		sync(player)
+		syncProg(player)
+		syncArmor(player)
+		data.bleed, data.infection, data.brokenLeg, data.crouch, data.lastFallVy = 0, 0, 0, false, 0
+		syncStatus(player, data)
+		if data.diedOnce then
+			local bedPos = Base.getBedroll(player)
+			if bedPos then
+				task.spawn(function()
+					local dest = bedPos + Vector3.new(0, 3.5, 0)
+					pcall(function()
+						player:RequestStreamAroundAsync(dest, 6)
+					end)
+					if character.Parent then
+						character:PivotTo(CFrame.new(dest))
+						say(player, "Respawned at your Bedroll", "green")
+					end
+				end)
+			end
+		end
 		humanoid.Died:Once(function()
+			data.diedOnce = true
 			local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 			data.open, data.swing, data.reloading, data.aim = nil, nil, 0, false
 			if root and next(data.bag) then -- the belt stays with you, the bag stays where you fell
@@ -1028,10 +1790,19 @@ for _, player in Players:GetPlayers() do
 	task.spawn(join, player)
 end
 Players.PlayerRemoving:Connect(function(player)
+	Traders.cleanupPlayer(player)
 	all[player] = nil
 end)
 
-task.spawn(World.scatter, workspace:WaitForChild("Harlow"))
+task.spawn(function()
+	for _, city in Town.CITIES do
+		local folder = workspace:FindFirstChild(city.id)
+		if folder then
+			World.scatter(folder)
+			task.wait()
+		end
+	end
+end)
 
 Base.setHooks(
 	function(pos: Vector3, made: string)
@@ -1054,13 +1825,80 @@ Zombies.start({
 	isNight = function(): boolean
 		return clockHour >= 20 or clockHour < 5
 	end,
+	getGameStage = function(): number
+		local bestLvl = 1
+		for _, d in all do
+			if d.prog and d.prog.level > bestLvl then
+				bestLvl = d.prog.level
+			end
+		end
+		return bestLvl * 2 + worldDay * 2
+	end,
+	getPlayerDR = function(player: Player): number
+		local dr = armorSummary(all[player])
+		return dr
+	end,
+	onExplosion = function(pos: Vector3, kind: string)
+		Tell:FireAllClients("boom", pos, kind)
+	end,
 	onPlayerHit = function(player: Player, damage: number, fromPos: Vector3)
 		Tell:FireClient(player, "hurt", damage, fromPos)
+		local d = all[player]
+		if d and not d.god then
+			local changed = false
+			if math.random() < 0.22 then
+				if d.bleed <= 0 then
+					say(player, "BLEEDING! Use a Bandage", "red")
+				end
+				d.bleed = math.max(d.bleed, 16)
+				changed = true
+			end
+			if d.buffVitamins <= 0 and math.random() < 0.18 then
+				if d.infection <= 0 then
+					say(player, "INFECTED! Take Honey or Antibiotics", "red")
+				end
+				d.infection = math.min(100, d.infection + 4.5)
+				changed = true
+			end
+			if changed then
+				syncStatus(player, d)
+			end
+		end
 	end,
 	onSayAll = function(words: string, color: string?)
 		Tell:FireAllClients("say", words, color)
 	end,
 })
+
+Airdrops.start(
+	function(words: string, color: string?)
+		Tell:FireAllClients("say", words, color)
+	end,
+	function(): number
+		return clockHour
+	end,
+	function(): boolean
+		for _, d in all do
+			if d.playing then
+				return true
+			end
+		end
+		return false
+	end
+)
+
+Vehicles.start(function(pos: Vector3, radius: number, dmg: number, driver: Player?)
+	local kills = Zombies.blastArea(pos, radius, dmg, driver, 120)
+	if kills > 0 and driver then
+		addXp(driver, kills * 40)
+	end
+end)
+
+Traders.start(Zombies.spawn, say)
+Base.setStaticZones(Traders.getSafeZones())
+Electricity.setShotFx(function(fromPos: Vector3, _toPos: Vector3, kind: string)
+	Tell:FireAllClients("turretShot", fromPos, kind)
+end)
 
 local FOOD, WATER = 100 / (40 * 60), 100 / (28 * 60) -- a full stomach lasts 40 minutes, a full drink 28
 local clockSync = 0
@@ -1100,20 +1938,28 @@ while true do
 		local job = data.queue[1]
 		if job and workspace:GetServerTimeNow() >= job.ends then
 			local recipe = Items.RECIPES[job.recipe]
-			local made = Items.new(recipe.id, recipe.makes)
+			local rItem = Items.ALL[recipe.id]
+			local grade: number? = nil
+			if rItem and (rItem.uses or rItem.armorSlot) then
+				local rank = if recipe.magReq then (data.prog.mags[recipe.magReq[1] :: string] or 0) else math.floor(data.prog.level / 2)
+				grade = Progression.craftedGrade(rank)
+			end
+			local made = Items.new(recipe.id, recipe.makes, 1, grade)
 			made.n = give(player, made)
 			local body = player.Character
 			if made.n > 0 and body then -- a full bag never costs you what you made
 				World.drop(made, World.ground(body:GetPivot().Position, { body }))
 				say(player, "Your bag is full. It is on the ground")
 			end
+			addXp(player, 15)
 			job.left -= 1
 			if job.left == 0 then
 				table.remove(data.queue, 1)
 			end
 			local nextJob = data.queue[1]
 			if nextJob then
-				nextJob.ends = workspace:GetServerTimeNow() + Items.RECIPES[nextJob.recipe].seconds
+				local speedMult = 1 + (data.prog.perks.engineer or 0) * 0.15
+				nextJob.ends = workspace:GetServerTimeNow() + math.max(0.5, Items.RECIPES[nextJob.recipe].seconds / speedMult)
 			end
 			sync(player)
 		end
@@ -1129,23 +1975,85 @@ while true do
 		end
 		local moving = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude > 3
 		local stamina = player:GetAttribute("Stamina") :: number
-		local running = data.sprint and moving and stamina > 0
+		local coffeeOn = data.buffCoffee > 0
+		local _, fullSet = armorSummary(data)
+		local running = data.sprint and moving and stamina > 0 and not data.crouch and data.brokenLeg <= 0
 		if running then
 			data.tired = now + 0.8
-			stamina -= 9 * dt
+			stamina -= (if coffeeOn then 6.5 else 9) * dt
 			if stamina <= 0 then
 				data.sprint = false
 			end
 		elseif now > data.tired then
-			stamina += 16 * dt
+			local infectPenalty = 1 - math.min(0.6, data.infection / 140)
+			local cmdStam = if fullSet == "cmd" then 1.15 else 1.0
+			stamina += (if coffeeOn then 24 else 16) * infectPenalty * cmdStam * dt
 		end
-		player:SetAttribute("Stamina", math.clamp(stamina, 0, 100))
+		local maxStam = math.max(35, 100 - data.infection * 0.5)
+		player:SetAttribute("Stamina", math.clamp(stamina, 0, maxStam))
+
+		-- Fall damage & Sprained/Broken Leg detection
+		local vy = root.AssemblyLinearVelocity.Y
+		if humanoid.FloorMaterial == Enum.Material.Air then
+			if vy < data.lastFallVy then
+				data.lastFallVy = vy
+			end
+		else
+			if data.lastFallVy < -54 and not data.god then
+				local fallDmg = math.min(75, math.floor((math.abs(data.lastFallVy) - 48) * 1.45))
+				humanoid:TakeDamage(fallDmg)
+				Tell:FireClient(player, "hurt", fallDmg, root.Position)
+				if data.brokenLeg <= 0 then
+					say(player, "BROKEN LEG! Craft & use a Splint", "red")
+				end
+				data.brokenLeg = math.max(data.brokenLeg, 45)
+			end
+			data.lastFallVy = 0
+		end
+
+		-- Tick status effects & active buffs
+		local hadStatus = data.bleed > 0 or data.infection > 0 or data.brokenLeg > 0 or data.buffCoffee > 0 or data.buffVitamins > 0 or data.buffSteroids > 0
+		if data.god then
+			data.bleed, data.infection, data.brokenLeg = 0, 0, 0
+		else
+			if data.bleed > 0 then
+				data.bleed = math.max(0, data.bleed - dt)
+				humanoid:TakeDamage(2.2 * dt)
+			end
+			if data.infection > 0 then
+				data.infection = math.min(100, data.infection + 0.055 * dt)
+				if data.infection >= 100 then
+					humanoid.Health = 0
+					say(player, "Succumbed to Zombie Infection!", "red")
+				end
+			end
+			if data.brokenLeg > 0 then
+				data.brokenLeg = math.max(0, data.brokenLeg - dt)
+			end
+		end
+		if data.buffCoffee > 0 then
+			data.buffCoffee = math.max(0, data.buffCoffee - dt)
+		end
+		if data.buffVitamins > 0 then
+			data.buffVitamins = math.max(0, data.buffVitamins - dt)
+		end
+		if data.buffSteroids > 0 then
+			data.buffSteroids = math.max(0, data.buffSteroids - dt)
+		end
+		if hadStatus then
+			syncStatus(player, data)
+		end
+
 		local used = 0
 		for _ in data.bag do
 			used += 1
 		end
-		local baseSpeed = if running then SPRINT elseif data.aim then AIM_WALK else WALK
-		humanoid.WalkSpeed = baseSpeed * data.speedMult * (if used > LIGHT then 0.7 else 1)
+		local baseSpeed = if running then SPRINT elseif data.crouch then WALK * 0.54 elseif data.aim then AIM_WALK else WALK
+		local encumber = if used > LIGHT and data.buffSteroids <= 0 then 0.7 else 1
+		local legMult = if data.brokenLeg > 0 then 0.52 else 1
+		local steroidMult = if data.buffSteroids > 0 then 1.22 else 1
+		local rogueMult = if fullSet == "rogue" then 1.15 else 1
+		humanoid.WalkSpeed = baseSpeed * data.speedMult * encumber * legMult * steroidMult * rogueMult
 		if data.god then
 			humanoid.Health = humanoid.MaxHealth
 			player:SetAttribute("Food", 100)

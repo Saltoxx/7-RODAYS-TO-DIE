@@ -16,12 +16,56 @@ for _, model in templates:GetChildren() do
 	plants[model.Name] = { part = part, offset = model:GetPivot():ToObjectSpace(part.CFrame) }
 end
 
--- floors Town.place marked: { x0, z0, x1, z1 }
-local floors: { { number } } = game:GetService("HttpService"):JSONDecode(workspace:WaitForChild("Harlow"):GetAttribute("Floors"))
+-- floors Town.place / Town.placeCity marked across every town: { x0, z0, x1, z1 }
+local HttpService = game:GetService("HttpService")
+local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen")) :: any
+type TownBounds = { x0: number, z0: number, x1: number, z1: number, rects: { { number } } }
+local townZones: { [string]: TownBounds } = {}
+
+local function registerTown(inst: Instance)
+	local raw = inst:GetAttribute("Floors")
+	if type(raw) ~= "string" then
+		return
+	end
+	local ok, decoded = pcall(HttpService.JSONDecode, HttpService, raw)
+	if not ok or type(decoded) ~= "table" then
+		return
+	end
+	local x0, z0, x1, z1 = math.huge, math.huge, -math.huge, -math.huge
+	for _, f in decoded :: { { number } } do
+		x0, z0 = math.min(x0, f[1] - 1), math.min(z0, f[2] - 1)
+		x1, z1 = math.max(x1, f[3] + 1), math.max(z1, f[4] + 1)
+	end
+	townZones[inst.Name] = { x0 = x0, z0 = z0, x1 = x1, z1 = z1, rects = decoded :: { { number } } }
+end
+
+for _, t in Gen.TOWNS do
+	local folder = workspace:FindFirstChild(t.name)
+	if folder then
+		registerTown(folder)
+	end
+end
+if not townZones.Harlow then
+	registerTown(workspace:WaitForChild("Harlow"))
+end
+workspace.ChildAdded:Connect(function(child)
+	if child:GetAttribute("Floors") then
+		registerTown(child)
+	else
+		child:GetAttributeChangedSignal("Floors"):Connect(function()
+			registerTown(child)
+		end)
+	end
+end)
+
 local function indoors(at: Vector3): boolean
-	for _, f in floors do
-		if at.X > f[1] - 1 and at.X < f[3] + 1 and at.Z > f[2] - 1 and at.Z < f[4] + 1 then
-			return true
+	for _, zone in townZones do
+		if at.X >= zone.x0 and at.X <= zone.x1 and at.Z >= zone.z0 and at.Z <= zone.z1 then
+			for _, f in zone.rects do
+				if at.X > f[1] - 1 and at.X < f[3] + 1 and at.Z > f[2] - 1 and at.Z < f[4] + 1 then
+					return true
+				end
+			end
 		end
 	end
 	return false

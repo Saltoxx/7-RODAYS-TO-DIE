@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Kit = require(script.Parent.Kit)
 local Data = require(game:GetService("ReplicatedStorage"):WaitForChild("Game"):WaitForChild("Items"))
+local Progression = require(game:GetService("ReplicatedStorage"):WaitForChild("Game"):WaitForChild("Progression"))
 local ItemModels = require(script.Parent.ItemModels)
 
 local new, text = Kit.new, Kit.text
@@ -14,7 +15,13 @@ local RIGHT, CENTER = Enum.TextXAlignment.Right, Enum.TextXAlignment.Center
 
 local BAG_PLACES, LIGHT_PLACES, LOOT_PLACES, QUEUE_PLACES = 45, 36, 21, 4
 local KEY, KEY_ON, KEY_GO = rgb(38, 38, 37), rgb(104, 104, 102), Kit.ACTION
-local PAGES = { { "craft", "hammer", "CRAFTING", 78 }, { "loot", "crate", "LOOTING", 72 }, { "horde", "skull", "HORDE", 58 } } -- last: width of the word
+local PAGES = {
+	{ "craft", "hammer", "CRAFTING", 78 },
+	{ "loot", "crate", "LOOTING", 72 },
+	{ "skills", "check", "SKILLS", 60 },
+	{ "gear", "bag", "GEAR", 52 },
+	{ "horde", "skull", "HORDE", 58 },
+} -- last: width of the word
 
 local Menus = {}
 
@@ -65,8 +72,29 @@ local function haveCount(state: any, id: string): number
 	return Data.count(state.bag, id) + Data.count(state.belt, id)
 end
 
-local function most(state: any, recipe: any): number
+local function magLock(state: any, recipe: any): string?
 	if recipe.locked then
+		return recipe.locked
+	end
+	if recipe.magReq then
+		local magId, req = recipe.magReq[1] :: string, recipe.magReq[2] :: number
+		local have = if state.prog and state.prog.mags then (state.prog.mags[magId] or 0) else 0
+		if have < req then
+			return `{Progression.magazineName(magId)} {have}/{req}`
+		end
+	end
+	return nil
+end
+
+local function stationLabel(st: string?): string?
+	if not st then
+		return nil
+	end
+	return st:sub(1, 1):upper() .. st:sub(2)
+end
+
+local function most(state: any, recipe: any): number
+	if magLock(state, recipe) then
 		return 0
 	end
 	local times = 99
@@ -106,8 +134,8 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 
 	-- TAB STRIP -----------------------------------------------------------
 	local tabH = if compact then 50 else 40
-	local tabS, tabL = if compact then 50 else 52, if compact then 138 else 158
-	local stripW = tabS * 2 + tabL + tabH + 4
+	local tabS, tabL = if compact then 46 else 50, if compact then 132 else 150
+	local stripW = tabS * (#PAGES - 1) + tabL + tabH + 4
 	local low, high = if compact then view.topLeft else 0, if compact then view.topRight else view.w
 	local strip = new("Frame", {
 		Position = UDim2.fromOffset(math.floor(math.clamp((view.w - stripW) / 2, low, math.max(low, high - stripW))), if compact then 5 else 8),
@@ -145,6 +173,9 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		local info = Data.KINDS[i] or { nil, "All" }
 		local button = key(craft.body, math.round(i * kindW), 0, math.round((i + 1) * kindW) - math.round(i * kindW), HEAD, if i == 0 then "ALL" else "", function()
 			kind = info[2] :: string
+			if i == 0 then
+				state.station = nil
+			end
 			refresh()
 		end, info[1])
 		kinds[info[2] :: string] = button
@@ -164,11 +195,10 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		ItemModels.show(ItemModels.new(cell, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(ROW - 4, ROW - 4)), item.id)
 		local title = text(row, name(item.id), 21, { Position = UDim2.fromOffset(ROW + 16, if item.locked then -8 else -1), Size = UDim2.new(1, -ROW - 120, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd })
 		local note = text(row, "", BODY, { Body = true, Position = UDim2.new(1, -122, 0, 0), Size = UDim2.new(0, 110, 1, 0), TextXAlignment = RIGHT, TextColor3 = DIM })
-		local lack = text(row, item.locked or "", if compact then 14 else 16, { Body = true, TextColor3 = DIM, Position = UDim2.new(0, ROW + 16, 0.5, 2), Size = UDim2.new(1, -ROW - 60, 0, 17), TextTruncate = Enum.TextTruncate.AtEnd })
-		if item.locked then
-			Kit.glyph(row, "lock", LEFT - 34, (ROW - 20) / 2, 20, DIM, rgb(50, 48, 46))
-		end
-		rows[i] = { button = row, title = title, note = note, lack = lack }
+		local lack = text(row, "", if compact then 14 else 15, { Body = true, TextColor3 = DIM, Position = UDim2.new(0, ROW + 16, 0.5, 2), Size = UDim2.new(1, -ROW - 60, 0, 17), TextTruncate = Enum.TextTruncate.AtEnd })
+		local lockIcon = Kit.glyph(row, "lock", LEFT - 34, (ROW - 20) / 2, 20, DIM, rgb(50, 48, 46))
+		lockIcon.Visible = false
+		rows[i] = { button = row, title = title, note = note, lack = lack, lockIcon = lockIcon }
 	end
 
 	-- DETAIL --------------------------------------------------------------
@@ -207,8 +237,9 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 	local makeKey, makeText
 
 	local function make()
-		if recipe.locked then
-			return act.say(recipe.locked, Kit.AMBER)
+		local locked = magLock(state, recipe)
+		if locked then
+			return act.say(`Need {locked}`, Kit.AMBER)
 		end
 		act.send("make", table.find(Data.RECIPES, recipe), amount)
 		amount = 1
@@ -284,6 +315,187 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 	end)
 	takeText.TextSize = 23
 	worn(takeKey)
+
+	-- SKILLS & MAGAZINES --------------------------------------------------
+	local skills = bigger(Kit.panel(screen, X, TOP, LEFT, TALL, "Skills & Magazines", "check", HEAD))
+	local spBadge = text(skills.head, "SP: 0", 17, { Body = true, Position = UDim2.new(1, -110, 0, 0), Size = UDim2.new(0, 100, 1, 0), TextXAlignment = RIGHT, TextColor3 = Kit.AMBER })
+	local xpBarWrap = new("Frame", { Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(LEFT, 52), BackgroundColor3 = rgb(24, 24, 22), BackgroundTransparency = 0.2 }, skills.body)
+	Kit.edge(xpBarWrap)
+	local lvlLabel = text(xpBarWrap, "LEVEL 1", 20, { Position = UDim2.fromOffset(10, 4), Size = UDim2.fromOffset(120, 22), TextColor3 = Kit.WHITE })
+	local dukesLabel = text(xpBarWrap, "100 DUKES", 17, { Body = true, Position = UDim2.new(1, -140, 0, 6), Size = UDim2.fromOffset(130, 20), TextXAlignment = RIGHT, TextColor3 = rgb(246, 206, 66) })
+	local xpTrack = new("Frame", { Position = UDim2.fromOffset(10, 30), Size = UDim2.fromOffset(LEFT - 20, 12), BackgroundColor3 = rgb(16, 16, 15) }, xpBarWrap)
+	Kit.edge(xpTrack)
+	local xpFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Kit.ACTION }, xpTrack)
+	local xpText = text(xpTrack, "0 / 120 XP", 12, { Body = true, Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, ZIndex = 2 })
+
+	local skillScroll = scroller(skills.body, 0, 54, LEFT, TALL - HEAD - 2 - 54, 0)
+	local perkRows: { [string]: { rankLbl: TextLabel, btn: TextButton, btnLbl: TextLabel } } = {}
+	local magRows: { [string]: { rankLbl: TextLabel, fill: Frame, nextLbl: TextLabel } } = {}
+	local sy = 6
+	text(skillScroll, "SURVIVOR PERKS", 15, { Position = UDim2.fromOffset(10, sy), Size = UDim2.fromOffset(LEFT - 20, 20), TextColor3 = Kit.AMBER })
+	sy += 22
+	for _, perkId in Progression.PERK_ORDER do
+		local p = Progression.PERKS[perkId]
+		local row = new("Frame", { Position = UDim2.fromOffset(0, sy), Size = UDim2.fromOffset(LEFT - 6, 56), BackgroundColor3 = rgb(36, 35, 33), BackgroundTransparency = 0.25 }, skillScroll)
+		Kit.edge(row)
+		text(row, `[{p.attr}] {p.name}`, 18, { Position = UDim2.fromOffset(10, 4), Size = UDim2.fromOffset(LEFT - 110, 22), TextColor3 = Kit.WHITE })
+		local rLbl = text(row, `0/{p.maxRank}`, 16, { Body = true, Position = UDim2.new(1, -104, 0, 6), Size = UDim2.fromOffset(48, 20), TextXAlignment = RIGHT, TextColor3 = Kit.AMBER })
+		text(row, p.desc, 13, { Body = true, Position = UDim2.fromOffset(10, 27), Size = UDim2.fromOffset(LEFT - 70, 26), TextWrapped = true, TextColor3 = DIM })
+		local upBtn, upLbl = key(row, LEFT - 56, 10, 42, 36, "+", function()
+			act.send("perk", perkId)
+		end)
+		upLbl.TextSize = 24
+		perkRows[perkId] = { rankLbl = rLbl, btn = upBtn, btnLbl = upLbl }
+		sy += 60
+	end
+	sy += 6
+	text(skillScroll, "CRAFTING MAGAZINES", 15, { Position = UDim2.fromOffset(10, sy), Size = UDim2.fromOffset(LEFT - 20, 20), TextColor3 = Kit.AMBER })
+	sy += 22
+	for _, magId in Progression.MAG_ORDER do
+		local m = Progression.MAGS[magId]
+		local row = new("Frame", { Position = UDim2.fromOffset(0, sy), Size = UDim2.fromOffset(LEFT - 6, 48), BackgroundColor3 = rgb(32, 31, 30), BackgroundTransparency = 0.25 }, skillScroll)
+		Kit.edge(row)
+		text(row, m.name, 17, { Position = UDim2.fromOffset(10, 3), Size = UDim2.fromOffset(LEFT - 90, 20), TextColor3 = m.color })
+		local rLbl = text(row, "Lv 0/10", 15, { Body = true, Position = UDim2.new(1, -82, 0, 4), Size = UDim2.fromOffset(72, 18), TextXAlignment = RIGHT, TextColor3 = Kit.WHITE })
+		local bar = new("Frame", { Position = UDim2.fromOffset(10, 24), Size = UDim2.fromOffset(LEFT - 26, 6), BackgroundColor3 = rgb(16, 16, 15) }, row)
+		local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = m.color }, bar)
+		local nextLbl = text(row, "", 12, { Body = true, Position = UDim2.fromOffset(10, 31), Size = UDim2.fromOffset(LEFT - 26, 15), TextColor3 = DIM, TextTruncate = Enum.TextTruncate.AtEnd })
+		magRows[magId] = { rankLbl = rLbl, fill = fill, nextLbl = nextLbl }
+		sy += 52
+	end
+	skillScroll.CanvasSize = UDim2.fromOffset(0, sy + 8)
+
+	local function showSkills()
+		local prog = state.prog
+		if not prog then
+			return
+		end
+		local needXp = Progression.xpForNext(prog.level or 1)
+		lvlLabel.Text = `LEVEL {prog.level or 1}`
+		spBadge.Text = `SP: {prog.points or 0}`
+		spBadge.TextColor3 = if (prog.points or 0) > 0 then Kit.GREEN else DIM
+		dukesLabel.Text = `{prog.dukes or 0} DUKES`
+		xpFill.Size = UDim2.fromScale(math.clamp((prog.xp or 0) / math.max(1, needXp), 0, 1), 1)
+		xpText.Text = `{prog.xp or 0} / {needXp} XP`
+
+		for _, perkId in Progression.PERK_ORDER do
+			local p = Progression.PERKS[perkId]
+			local r = (prog.perks and prog.perks[perkId]) or 0
+			local ui = perkRows[perkId]
+			ui.rankLbl.Text = `{r}/{p.maxRank}`
+			local canBuy = (prog.points or 0) > 0 and r < p.maxRank
+			tone(ui.btn, if canBuy then KEY_GO else KEY)
+			ui.btnLbl.TextColor3 = if canBuy then Kit.WHITE else DIM
+			ui.btnLbl.Text = if r >= p.maxRank then "MAX" else "+"
+			ui.btnLbl.TextSize = if r >= p.maxRank then 14 else 24
+		end
+		for _, magId in Progression.MAG_ORDER do
+			local m = Progression.MAGS[magId]
+			local r = (prog.mags and prog.mags[magId]) or 0
+			local ui = magRows[magId]
+			ui.rankLbl.Text = `Lv {r}/10`
+			ui.fill.Size = UDim2.fromScale(math.clamp(r / 10, 0, 1), 1)
+			local nextText = "All tiers unlocked!"
+			for _, ms in m.milestones do
+				if r < ms.rank then
+					nextText = `Next (Lv {ms.rank}): {ms.label}`
+					break
+				end
+			end
+			ui.nextLbl.Text = nextText
+		end
+	end
+
+	-- GEAR (4-SLOT ARMOR & WEAPON MODS) -----------------------------------
+	local gear = bigger(Kit.panel(screen, X, TOP, LEFT, TALL, "Armor & Weapon Mods", "bag", HEAD))
+	local drBadge = text(gear.head, "DR: 0%", 17, { Body = true, Position = UDim2.new(1, -110, 0, 0), Size = UDim2.new(0, 100, 1, 0), TextXAlignment = RIGHT, TextColor3 = Kit.GREEN })
+	local gearScroll = scroller(gear.body, 0, 0, LEFT, TALL - HEAD - 2, 0)
+
+	local function showGear()
+		gearScroll:ClearAllChildren()
+		local armor = state.armor or {}
+		local gy = 8
+		text(gearScroll, "EQUIPPED ARMOR (CLICK TO UNEQUIP)", 14, { Position = UDim2.fromOffset(10, gy), Size = UDim2.fromOffset(LEFT - 20, 20), TextColor3 = Kit.AMBER })
+		gy += 24
+		local drTotal = 0
+		local setCounts: { [string]: number } = {}
+		local slotLabels = { head = "HEAD", chest = "CHEST", gloves = "GLOVES", boots = "BOOTS" }
+		for _, slotName in Progression.ARMOR_SLOTS do
+			local st = armor[slotName]
+			local item = st and Data.ALL[st.id]
+			if item and item.armorDR then
+				local qScale = 1 + ((st.grade or 1) - 1) * 0.06
+				drTotal += item.armorDR * qScale
+			end
+			if item and item.armorSet then
+				setCounts[item.armorSet] = (setCounts[item.armorSet] or 0) + 1
+			end
+			local row = Kit.button(gearScroll, 6, gy, LEFT - 18, 48, function()
+				if st then
+					act.send("unequipArmor", slotName)
+				end
+			end)
+			tone(row, if st then rgb(44, 43, 40) else rgb(28, 28, 26))
+			Kit.edge(row)
+			if st and item then
+				ItemModels.show(ItemModels.new(row, UDim2.fromOffset(26, 24), UDim2.fromOffset(38, 38)), st.id)
+				local g = math.clamp(math.floor(st.grade or 1), 1, 6)
+				text(row, `{slotLabels[slotName]}: {item.name} [Q{g}]`, 16, { Position = UDim2.fromOffset(50, 4), Size = UDim2.new(1, -60, 0, 20), TextColor3 = Progression.QUALITY_COLORS[g], TextTruncate = Enum.TextTruncate.AtEnd })
+				text(row, `+{math.round((item.armorDR or 0) * (1 + (g - 1) * 0.06) * 100)}% Damage Reduction · Click to Unequip`, 12, { Body = true, Position = UDim2.fromOffset(50, 26), Size = UDim2.new(1, -60, 0, 16), TextColor3 = DIM })
+			else
+				text(row, `{slotLabels[slotName]}: Empty`, 16, { Position = UDim2.fromOffset(14, 13), Size = UDim2.new(1, -24, 0, 22), TextColor3 = DIM })
+			end
+			gy += 52
+		end
+
+		local drPct = math.round(math.min(0.72, drTotal) * 100)
+		drBadge.Text = `DR: {drPct}%`
+		local activeSetName, activeBonus = "No 4-Piece Set Active", "Equip 4 pieces of Rogue, Scavenger, Miner, or Commando armor."
+		local bonusColor = DIM
+		for setId, count in setCounts do
+			if count >= 4 and Progression.ARMOR_SETS[setId] then
+				activeSetName = `4/4 {Progression.ARMOR_SETS[setId].name} ACTIVE`
+				activeBonus = Progression.ARMOR_SETS[setId].bonus
+				bonusColor = Kit.GREEN
+				break
+			end
+		end
+		local setCard = new("Frame", { Position = UDim2.fromOffset(6, gy + 4), Size = UDim2.fromOffset(LEFT - 18, 52), BackgroundColor3 = rgb(28, 30, 26), BackgroundTransparency = 0.2 }, gearScroll)
+		Kit.edge(setCard, if bonusColor == Kit.GREEN then Kit.GREEN else rgb(64, 64, 60), 1)
+		text(setCard, activeSetName, 15, { Position = UDim2.fromOffset(10, 4), Size = UDim2.new(1, -20, 0, 20), TextColor3 = bonusColor })
+		text(setCard, activeBonus, 12, { Body = true, Position = UDim2.fromOffset(10, 25), Size = UDim2.new(1, -20, 0, 24), TextWrapped = true, TextColor3 = Kit.WHITE })
+		gy += 64
+
+		-- Held Weapon Mods Section
+		text(gearScroll, "HELD BELT WEAPON MODS", 14, { Position = UDim2.fromOffset(10, gy), Size = UDim2.fromOffset(LEFT - 20, 20), TextColor3 = Kit.AMBER })
+		gy += 24
+		local held = state.belt[state.held]
+		local hItem = held and Data.ALL[held.id]
+		if held and hItem and hItem.uses then
+			local maxS = Progression.modSlots(held.grade)
+			local mods = held.mods or {}
+			text(gearScroll, `{hItem.name} (Q{held.grade or 1}) — {#mods}/{maxS} Slots`, 16, { Position = UDim2.fromOffset(10, gy), Size = UDim2.fromOffset(LEFT - 20, 22), TextColor3 = Kit.WHITE })
+			gy += 26
+			for idx, modId in mods do
+				local mItem = Data.ALL[modId]
+				local b = Kit.button(gearScroll, 6, gy, LEFT - 18, 38, function()
+					act.send("removeMod", idx)
+				end)
+				tone(b, rgb(42, 48, 44))
+				Kit.edge(b, Kit.GREEN, 1)
+				text(b, `{if mItem then mItem.name else modId}   [CLICK TO REMOVE]`, 14, { Body = true, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 1, 0), TextColor3 = Kit.WHITE })
+				gy += 42
+			end
+			if #mods == 0 then
+				text(gearScroll, "Select any Mod in your Inventory and click INSTALL to attach it here.", 13, { Body = true, Position = UDim2.fromOffset(10, gy), Size = UDim2.fromOffset(LEFT - 24, 34), TextWrapped = true, TextColor3 = DIM })
+				gy += 38
+			end
+		else
+			text(gearScroll, "Hold a weapon or tool in your belt to view or install Weapon Mods.", 13, { Body = true, Position = UDim2.fromOffset(10, gy), Size = UDim2.fromOffset(LEFT - 24, 34), TextWrapped = true, TextColor3 = DIM })
+			gy += 38
+		end
+		gearScroll.CanvasSize = UDim2.fromOffset(0, gy + 8)
+	end
 
 	-- HORDE ---------------------------------------------------------------
 	local hours = state.hoursToHorde or 62
@@ -398,7 +610,8 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 	end
 
 	local function showList()
-		craft.title.Text = if kind == "All" then "All Recipes" else kind
+		local st = stationLabel(state.station)
+		craft.title.Text = if st then `{st} Recipes` elseif kind == "All" then "All Recipes" else kind
 		tone(filterKey, if makeableOnly then KEY_ON else Kit.INK)
 		filterText.TextColor3 = if makeableOnly then Kit.WHITE else DIM
 		for title, button in kinds do
@@ -407,15 +620,28 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		local order = {}
 		for i, item in Data.RECIPES do
 			local times = most(state, item)
+			local locked = magLock(state, item)
 			local row = rows[i]
-			row.button.Visible = (kind == "All" or item.kind == kind) and (times > 0 or not makeableOnly)
+			local stationMatch = (not state.station) or (item.station == state.station)
+			row.button.Visible = stationMatch and (kind == "All" or item.kind == kind) and (times > 0 or not makeableOnly)
 			row.note.Text = if times > 0 then `can make {times * item.makes}` else ""
-			if not item.locked then
+			row.lockIcon.Visible = locked ~= nil
+			if locked then
+				row.lack.Text = `Read {locked}`
+				row.lack.TextColor3 = Kit.AMBER
+				row.title.Position = UDim2.fromOffset(ROW + 16, -8)
+			else
 				local short = ""
 				for _, need in item.needs do
 					if short == "" and haveCount(state, need[1]) < need[2] then
 						short = `Short on {name(need[1])}`
 					end
+				end
+				if short == "" and item.station and state.station ~= item.station then
+					short = `Requires {stationLabel(item.station)}`
+					row.lack.TextColor3 = Kit.AMBER
+				else
+					row.lack.TextColor3 = DIM
 				end
 				row.lack.Text = short
 				row.title.Position = UDim2.fromOffset(ROW + 16, if short == "" then -1 else -8)
@@ -425,7 +651,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 			tone(row.button, if on then KEY_ON else rgb(54, 52, 49))
 			row.button.BackgroundTransparency = if on then 0.1 else 0.45
 			if row.button.Visible then
-				table.insert(order, { i = i, rank = if times > 0 then i elseif item.locked then 200 + i else 100 + i })
+				table.insert(order, { i = i, rank = if times > 0 then i elseif locked then 200 + i else 100 + i })
 			end
 		end
 		table.sort(order, function(a, b)
@@ -433,6 +659,9 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		end)
 		for spot, entry in order do
 			rows[entry.i].button.Position = UDim2.fromOffset(0, (spot - 1) * ROW)
+		end
+		if #order > 0 and state.station and recipe.station ~= state.station then
+			recipe = Data.RECIPES[order[1].i]
 		end
 		nothing.Visible = #order == 0
 		list.CanvasSize = UDim2.fromOffset(0, #order * ROW)
@@ -460,35 +689,77 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 			needs.Position = UDim2.fromOffset(0, PIC + 1)
 		end
 		if crafting then
-			timeText.Text = `Makes {recipe.makes * amount}   {recipe.seconds * amount} sec`
-			for i, need in recipe.needs do
+			local engRank = if state.prog and state.prog.perks then (state.prog.perks.engineer or 0) else 0
+			local secs = math.max(0.5, math.round((recipe.seconds / (1 + engRank * 0.15)) * 10) / 10)
+			timeText.Text = `Makes {recipe.makes * amount}   {math.round(secs * amount * 10) / 10} sec`
+			local rowIdx = 0
+			if recipe.station then
+				rowIdx += 1
+				local stRow = new("Frame", { Position = UDim2.fromOffset(0, (rowIdx - 1) * NEED), Size = UDim2.fromOffset(WIDE, NEED), BackgroundTransparency = 0.5 }, needs)
+				text(stRow, "Station", BODY + 1, { Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(120, NEED), TextColor3 = DIM })
+				text(stRow, stationLabel(recipe.station) :: string, BODY + 1, { Body = true, Position = UDim2.fromOffset(130, 0), Size = UDim2.new(1, -144, 1, 0), TextXAlignment = RIGHT, TextColor3 = if state.station == recipe.station then Kit.GREEN else Kit.AMBER })
+			end
+			if recipe.magReq then
+				rowIdx += 1
+				local magId, req = recipe.magReq[1] :: string, recipe.magReq[2] :: number
+				local have = if state.prog and state.prog.mags then (state.prog.mags[magId] or 0) else 0
+				local mRow = new("Frame", { Position = UDim2.fromOffset(0, (rowIdx - 1) * NEED), Size = UDim2.fromOffset(WIDE, NEED), BackgroundTransparency = 0.5 }, needs)
+				text(mRow, Progression.magazineName(magId), BODY + 1, { Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(180, NEED), TextColor3 = DIM })
+				text(mRow, `Rank {have}/{req}`, BODY + 1, { Body = true, Position = UDim2.fromOffset(190, 0), Size = UDim2.new(1, -204, 1, 0), TextXAlignment = RIGHT, TextColor3 = if have >= req then Kit.GREEN else Kit.RED })
+			end
+			for _, need in recipe.needs do
+				rowIdx += 1
 				local have, want = haveCount(state, need[1]), need[2] * amount
-				local row = new("Frame", { Position = UDim2.fromOffset(0, (i - 1) * NEED), Size = UDim2.fromOffset(WIDE, NEED), BackgroundTransparency = if i % 2 == 1 then 0.6 else 0.8 }, needs)
+				local row = new("Frame", { Position = UDim2.fromOffset(0, (rowIdx - 1) * NEED), Size = UDim2.fromOffset(WIDE, NEED), BackgroundTransparency = if rowIdx % 2 == 1 then 0.6 else 0.8 }, needs)
 				ItemModels.show(ItemModels.new(row, UDim2.fromOffset(24, NEED / 2), UDim2.fromOffset(NEED - 2, NEED - 2)), need[1])
 				text(row, name(need[1]), BODY + 2, { Position = UDim2.fromOffset(48, 0), Size = UDim2.new(1, -170, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd })
 				text(row, `{have}/{want}`, BODY + 1, { Body = true, Position = UDim2.new(1, -124, 0, 0), Size = UDim2.new(0, 110, 1, 0), TextXAlignment = RIGHT, TextColor3 = if have < want then rgb(238, 84, 66) else Kit.WHITE })
 			end
-			needs.CanvasSize = UDim2.fromOffset(0, #recipe.needs * NEED)
+			needs.CanvasSize = UDim2.fromOffset(0, rowIdx * NEED)
+			local locked = magLock(state, recipe)
 			local able = most(state, recipe) > 0
 			amountText.Text = tostring(amount)
-			makeText.Text = if recipe.locked then string.upper(recipe.locked) elseif able then "MAKE" else "NOT ENOUGH"
+			makeText.Text = if locked then "LOCKED" elseif able then "MAKE" else "NOT ENOUGH"
 			makeText.TextColor3 = if able then Kit.WHITE else DIM
 			tone(makeKey, if able then KEY_GO else KEY)
 		elseif stack then
 			local info = Data.ALL[stack.id]
 			local stats: { { any } } = {}
-			if info.uses then
+			if stack.grade then
+				local g = math.clamp(math.floor(stack.grade), 1, 6)
+				table.insert(stats, { "Quality", `Q{g} {Progression.QUALITY_NAMES[g]}`, Progression.QUALITY_COLORS[g] })
+			end
+			if info.mag then
+				local m = Progression.MAGS[info.mag]
+				local cur = if state.prog and state.prog.mags then (state.prog.mags[info.mag] or 0) else 0
+				table.insert(stats, { "Series", if m then m.name else info.mag, if m then m.color else Kit.AMBER })
+				table.insert(stats, { "Current Rank", `Lv {cur} -> {cur + 1}`, Kit.GREEN })
+			elseif info.armorSlot then
+				local g = math.clamp(math.floor(stack.grade or 1), 1, 6)
+				table.insert(stats, { "Armor Slot", string.upper(info.armorSlot), Kit.WHITE })
+				table.insert(stats, { "Protection", `+{math.round((info.armorDR or 0) * (1 + (g - 1) * 0.06) * 100)}% DR`, Kit.GREEN })
+				if info.armorSet and Progression.ARMOR_SETS[info.armorSet] then
+					table.insert(stats, { "4-Pc Bonus", Progression.ARMOR_SETS[info.armorSet].bonus, Kit.AMBER })
+				end
+			elseif info.modEffect then
+				table.insert(stats, { "Mod Slot", "Installs onto held weapon", Kit.AMBER })
+			elseif info.uses then
 				local pct = math.round((stack.wear or 1) * 100)
 				table.insert(stats, { "Condition", `{pct}%`, Kit.wear(stack.wear or 1) })
 				if info.damage then
-					local dmg = if info.pellets and info.pellets > 1 then `{info.damage} x {info.pellets}` else tostring(info.damage)
+					local scaled = math.round(info.damage * Progression.damageMult(stack.grade))
+					local dmg = if info.pellets and info.pellets > 1 then `{scaled} x {info.pellets}` else tostring(scaled)
 					table.insert(stats, { "Damage", dmg, Kit.WHITE })
 				end
 				if info.ammo then
-					table.insert(stats, { "Ammo", `{name(info.ammo)} ({stack.clip or 0}/{info.clip})`, DIM })
+					local ext = stack.mods and table.find(stack.mods, "mod_extmag") ~= nil
+					local maxC = if ext then math.ceil((info.clip or 0) * 1.5) else (info.clip or 0)
+					table.insert(stats, { "Ammo", `{name(info.ammo)} ({stack.clip or 0}/{maxC})`, DIM })
 				elseif info.wood or info.stone or info.metal then
 					table.insert(stats, { "Harvest", `Wood {info.wood or 0}  ·  Stone {info.stone or 0}  ·  Metal {info.metal or 0}`, DIM })
 				end
+				local modCount = if stack.mods then #stack.mods else 0
+				table.insert(stats, { "Mod Slots", `{modCount} / {Progression.modSlots(stack.grade)}`, if modCount > 0 then Kit.GREEN else DIM })
 				if (stack.wear or 1) <= 0.95 then
 					table.insert(stats, { "Repair", "1 Duct Tape", Kit.AMBER })
 				end
@@ -515,9 +786,9 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		else
 			needs.CanvasSize = UDim2.new()
 		end
-		useText.Text = if stack and Data.ALL[stack.id].uses then "FIX" else "USE"
+		useText.Text = if stack and Data.ALL[stack.id].armorSlot then "EQUIP" elseif stack and Data.ALL[stack.id].modEffect then "INSTALL" elseif stack and Data.ALL[stack.id].mag then "READ" elseif stack and Data.ALL[stack.id].uses then "FIX" else "USE"
 		local shown = {}
-		for _, pair in { { useKey, stack ~= nil and (Data.ALL[stack.id].said ~= nil or Data.ALL[stack.id].uses ~= nil) }, { storeKey, stack ~= nil and page == "loot" }, { dropKey, stack ~= nil } } do
+		for _, pair in { { useKey, stack ~= nil and (Data.ALL[stack.id].said ~= nil or Data.ALL[stack.id].uses ~= nil or Data.ALL[stack.id].mag ~= nil or Data.ALL[stack.id].armorSlot ~= nil or Data.ALL[stack.id].modEffect ~= nil) }, { storeKey, stack ~= nil and page == "loot" }, { dropKey, stack ~= nil } } do
 			local button = pair[1] :: TextButton
 			button.Visible = pair[2] :: boolean
 			if button.Visible then
@@ -562,6 +833,8 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		tone(takeKey, if any then KEY_GO else KEY)
 		loot.title.Text = state.lootName or "Nothing open"
 		showClock()
+		showSkills()
+		showGear()
 		showList()
 		showDetail()
 		showQueue()
@@ -612,6 +885,8 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		craft.frame.Visible = to == "craft"
 		queueFrame.Visible = to == "craft"
 		loot.frame.Visible = to == "loot"
+		skills.frame.Visible = to == "skills"
+		gear.frame.Visible = to == "gear"
 		horde.frame.Visible = to == "horde"
 		detail.frame.Visible = not compact or to == "craft"
 		bagPanel.frame.Visible = not compact or to == "loot"

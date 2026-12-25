@@ -1,0 +1,432 @@
+--!strict
+-- Server-authoritative drivable vehicle controller: spawns detailed multi-part vehicles,
+-- runs smooth hover-stabilized terrain-following physics, fuel/stamina consumption, headlights,
+-- trunk storage, zombie roadkill, and inventory pack-up.
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local GameFolder = ReplicatedStorage:WaitForChild("Game")
+local VSpecs = require(GameFolder:WaitForChild("Vehicles"))
+local World = require(script.Parent.World)
+
+local Vehicles = {}
+
+local folder = Instance.new("Folder")
+folder.Name = "Vehicles"
+folder.Parent = workspace
+
+type Entry = {
+	id: number,
+	kind: string,
+	spec: VSpecs.Spec,
+	ownerId: number,
+	model: Model,
+	chassis: BasePart,
+	seat: VehicleSeat,
+	headlight: SpotLight,
+	fuel: number,
+	lightsOn: boolean,
+	speed: number,
+	yaw: number,
+	linVel: LinearVelocity,
+	alignOri: AlignOrientation,
+	nextRoadkill: number,
+}
+
+local nextId = 1
+local active: { [Model]: Entry } = {}
+local onRoadkill: ((pos: Vector3, radius: number, dmg: number, driver: Player?) -> ())? = nil
+
+local function publishMap()
+	local out = {}
+	for _, e in active do
+		if e.model.Parent and e.chassis.Parent then
+			local p = e.chassis.Position
+			table.insert(out, { id = e.id, kind = e.kind, name = e.spec.name, x = math.round(p.X), z = math.round(p.Z) })
+		end
+	end
+	ReplicatedStorage:SetAttribute("Vehicles", HttpService:JSONEncode(out))
+end
+
+local function weldPart(parent: Model, root: BasePart, name: string, size: Vector3, offset: CFrame, color: Color3, mat: Enum.Material, shape: Enum.PartType?, transparency: number?): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.Color = color
+	p.Material = mat
+	if shape then
+		p.Shape = shape
+	end
+	if transparency then
+		p.Transparency = transparency
+	end
+	p.CanCollide = false
+	p.Massless = true
+	p.CFrame = root.CFrame * offset
+	p.Parent = parent
+	local wc = Instance.new("WeldConstraint")
+	wc.Part0, wc.Part1 = root, p
+	wc.Parent = p
+	return p
+end
+
+local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePart, VehicleSeat, SpotLight)
+	local model = Instance.new("Model")
+	model.Name = spec.name
+
+	local chassis = Instance.new("Part")
+	chassis.Name = "Chassis"
+	chassis.Size = Vector3.new(spec.size.X * 0.72, 1.0, spec.size.Z * 0.78)
+	chassis.Color = spec.color
+	chassis.Material = Enum.Material.Metal
+	chassis.CFrame = cf
+	chassis.CustomPhysicalProperties = PhysicalProperties.new(1.5, 0.2, 0.1, 1, 1)
+	chassis.Parent = model
+	model.PrimaryPart = chassis
+
+	local rubber = Color3.fromRGB(28, 28, 30)
+	local chrome = Color3.fromRGB(168, 172, 178)
+	local dark = spec.accent
+
+	if spec.id == "truck" then
+		-- 4x4 Truck cab, hood, flatbed, rollbar, windshield, bumper, 4 big tires
+		weldPart(model, chassis, "Hood", Vector3.new(6.8, 2.0, 4.4), CFrame.new(0, 1.3, -4.4), spec.color, Enum.Material.Metal)
+		weldPart(model, chassis, "CabBase", Vector3.new(6.8, 1.8, 4.6), CFrame.new(0, 1.2, -0.2), spec.color, Enum.Material.Metal)
+		weldPart(model, chassis, "Roof", Vector3.new(6.6, 0.35, 4.4), CFrame.new(0, 4.3, 0.0), spec.color, Enum.Material.Metal)
+		weldPart(model, chassis, "Windshield", Vector3.new(6.2, 1.9, 0.2), CFrame.new(0, 3.1, -2.1) * CFrame.Angles(math.rad(-18), 0, 0), Color3.fromRGB(142, 178, 198), Enum.Material.Glass, nil, 0.48)
+		weldPart(model, chassis, "BedFloor", Vector3.new(6.8, 0.6, 5.2), CFrame.new(0, 0.8, 4.6), dark, Enum.Material.CorrodedMetal)
+		weldPart(model, chassis, "BedLeft", Vector3.new(0.4, 1.8, 5.2), CFrame.new(-3.2, 1.8, 4.6), spec.color, Enum.Material.Metal)
+		weldPart(model, chassis, "BedRight", Vector3.new(0.4, 1.8, 5.2), CFrame.new(3.2, 1.8, 4.6), spec.color, Enum.Material.Metal)
+		weldPart(model, chassis, "Tailgate", Vector3.new(6.6, 1.8, 0.4), CFrame.new(0, 1.8, 7.0), spec.color, Enum.Material.Metal)
+		weldPart(model, chassis, "FrontBumper", Vector3.new(7.4, 1.0, 1.0), CFrame.new(0, 0.2, -7.0), dark, Enum.Material.DiamondPlate)
+		weldPart(model, chassis, "TrunkCrate", Vector3.new(3.6, 1.6, 2.4), CFrame.new(0, 1.9, 5.0), Color3.fromRGB(122, 92, 58), Enum.Material.WoodPlanks)
+		for _, wx in { -3.5, 3.5 } do
+			for _, wz in { -4.4, 4.4 } do
+				weldPart(model, chassis, "Wheel", Vector3.new(1.3, 2.8, 2.8), CFrame.new(wx, -0.7, wz), rubber, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+				weldPart(model, chassis, "Rim", Vector3.new(1.38, 1.4, 1.4), CFrame.new(wx, -0.7, wz), chrome, Enum.Material.Metal, Enum.PartType.Cylinder)
+			end
+		end
+	else
+		-- Two-wheeler frame (Bicycle / Minibike / Motorcycle)
+		local wheelD = if spec.id == "bicycle" then 2.3 elseif spec.id == "minibike" then 1.9 else 2.4
+		local wheelW = if spec.id == "bicycle" then 0.35 elseif spec.id == "minibike" then 0.7 else 0.9
+		local halfZ = spec.size.Z * 0.36
+		weldPart(model, chassis, "FrontWheel", Vector3.new(wheelW, wheelD, wheelD), CFrame.new(0, -0.5, -halfZ), rubber, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		weldPart(model, chassis, "RearWheel", Vector3.new(wheelW, wheelD, wheelD), CFrame.new(0, -0.5, halfZ), rubber, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		weldPart(model, chassis, "Tank", Vector3.new(if spec.id == "bicycle" then 0.45 else 1.2, 0.95, 2.2), CFrame.new(0, 0.9, -0.4), spec.color, Enum.Material.Metal)
+		weldPart(model, chassis, "Fork", Vector3.new(0.4, 2.4, 0.4), CFrame.new(0, 0.8, -halfZ + 0.5) * CFrame.Angles(math.rad(-22), 0, 0), chrome, Enum.Material.Metal)
+		weldPart(model, chassis, "Handlebars", Vector3.new(2.5, 0.22, 0.22), CFrame.new(0, 1.85, -halfZ + 0.85), chrome, Enum.Material.Metal)
+		weldPart(model, chassis, "RearBasket", Vector3.new(1.5, 0.9, 1.4), CFrame.new(0, 0.95, halfZ - 0.1), dark, Enum.Material.Metal)
+	end
+
+	-- Headlight block + SpotLight
+	local lampZ = -spec.size.Z * 0.46
+	local lampPart = weldPart(model, chassis, "Headlamp", Vector3.new(if spec.id == "truck" then 4.8 else 0.7, 0.55, 0.35), CFrame.new(0, if spec.id == "truck" then 1.4 else 1.45, lampZ), Color3.fromRGB(255, 244, 206), Enum.Material.Neon)
+	local spot = Instance.new("SpotLight")
+	spot.Name = "Headlight"
+	spot.Face = Enum.NormalId.Front
+	spot.Angle = 58
+	spot.Range = 60
+	spot.Brightness = 4.2
+	spot.Color = Color3.fromRGB(255, 242, 208)
+	spot.Enabled = true
+	spot.Parent = lampPart
+
+	-- Driver VehicleSeat (plus passenger Seat on 4x4 Truck)
+	local seat = Instance.new("VehicleSeat")
+	seat.Name = "DriverSeat"
+	seat.Size = Vector3.new(2.0, 0.6, 2.0)
+	seat.Color = Color3.fromRGB(48, 42, 36)
+	seat.Material = Enum.Material.Leather
+	seat.HeadsUpDisplay = false
+	seat.MaxSpeed = spec.maxSpeed
+	seat.CanCollide = false
+	seat.Massless = true
+	local seatOffset = if spec.id == "truck" then CFrame.new(-1.6, 1.6, -0.1) else CFrame.new(0, 1.25, 0.5)
+	seat.CFrame = chassis.CFrame * seatOffset
+	seat.Parent = model
+	local sw = Instance.new("WeldConstraint")
+	sw.Part0, sw.Part1 = chassis, seat
+	sw.Parent = seat
+
+	if spec.seats >= 2 then
+		local pass = Instance.new("Seat")
+		pass.Name = "PassengerSeat"
+		pass.Size = Vector3.new(2.0, 0.6, 2.0)
+		pass.Color = Color3.fromRGB(48, 42, 36)
+		pass.Material = Enum.Material.Leather
+		pass.CanCollide = false
+		pass.Massless = true
+		pass.CFrame = chassis.CFrame * CFrame.new(1.6, 1.6, -0.1)
+		pass.Parent = model
+		local pw = Instance.new("WeldConstraint")
+		pw.Part0, pw.Part1 = chassis, pass
+		pw.Parent = pass
+	end
+
+	-- Physics actuators (LinearVelocity + AlignOrientation keep terrain driving silky smooth and flip-proof)
+	local att = Instance.new("Attachment")
+	att.Name = "DriveAttachment"
+	att.Parent = chassis
+
+	local lv = Instance.new("LinearVelocity")
+	lv.Name = "DriveVelocity"
+	lv.Attachment0 = att
+	lv.RelativeTo = Enum.ActuatorRelativeTo.World
+	lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+	lv.PrimaryTangentAxis = Vector3.new(1, 0, 0)
+	lv.SecondaryTangentAxis = Vector3.new(0, 0, 1)
+	lv.MaxForce = 180000
+	lv.PlaneVelocity = Vector2.zero
+	lv.Parent = chassis
+
+	local ao = Instance.new("AlignOrientation")
+	ao.Name = "Upright"
+	ao.Mode = Enum.OrientationAlignmentMode.OneAttachment
+	ao.Attachment0 = att
+	ao.RigidityEnabled = false
+	ao.Responsiveness = 18
+	ao.MaxTorque = 400000
+	ao.CFrame = cf
+	ao.Parent = chassis
+
+	return model, chassis, seat, spot
+end
+
+function Vehicles.spawn(player: Player, kind: string, atPos: Vector3, yawRad: number): (Model?, string?)
+	local spec = VSpecs.SPECS[kind]
+	if not spec then
+		return nil, "Unknown vehicle"
+	end
+	local ground = World.ground(atPos + Vector3.new(0, 10, 0), { folder, player.Character :: Instance })
+	local cf = CFrame.new(ground + Vector3.new(0, spec.rideHeight, 0)) * CFrame.Angles(0, yawRad, 0)
+	local model, chassis, seat, spot = buildVehicleModel(spec, cf)
+	local id = nextId
+	nextId += 1
+
+	local startFuel = if spec.fuelMax > 0 then math.round(spec.fuelMax * 0.65) else 0
+	model:SetAttribute("Vehicle", kind)
+	model:SetAttribute("VehicleId", id)
+	model:SetAttribute("VehicleName", spec.name)
+	model:SetAttribute("Fuel", startFuel)
+	model:SetAttribute("FuelMax", spec.fuelMax)
+	model:SetAttribute("Lights", true)
+	model:SetAttribute("Speed", 0)
+	model:SetAttribute("OwnerId", player.UserId)
+	model.Parent = folder
+	pcall(function()
+		chassis:SetNetworkOwner(nil)
+	end)
+
+	-- Register trunk storage container
+	World.makeContainer(model)
+
+	local lv = chassis:FindFirstChild("DriveVelocity") :: LinearVelocity
+	local ao = chassis:FindFirstChild("Upright") :: AlignOrientation
+	active[model] = {
+		id = id,
+		kind = kind,
+		spec = spec,
+		ownerId = player.UserId,
+		model = model,
+		chassis = chassis,
+		seat = seat,
+		headlight = spot,
+		fuel = startFuel,
+		lightsOn = true,
+		speed = 0,
+		yaw = yawRad,
+		linVel = lv,
+		alignOri = ao,
+		nextRoadkill = 0,
+	}
+	publishMap()
+	return model, nil
+end
+
+function Vehicles.getEntry(inst: Instance?): Entry?
+	local cur = inst
+	while cur and cur ~= workspace do
+		if cur:IsA("Model") and active[cur] then
+			return active[cur]
+		end
+		cur = cur.Parent
+	end
+	return nil
+end
+
+function Vehicles.findDrivenBy(player: Player): Entry?
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not hum or not hum.SeatPart then
+		return nil
+	end
+	return Vehicles.getEntry(hum.SeatPart)
+end
+
+function Vehicles.mount(player: Player, model: Model): boolean
+	local e = active[model]
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not e or not hum or hum.Health <= 0 then
+		return false
+	end
+	if not e.seat.Occupant then
+		e.seat:Sit(hum)
+		return true
+	end
+	local pass = model:FindFirstChild("PassengerSeat") :: Seat?
+	if pass and not pass.Occupant then
+		pass:Sit(hum)
+		return true
+	end
+	return false
+end
+
+function Vehicles.refuel(model: Model, amount: number): (boolean, string)
+	local e = active[model]
+	if not e then
+		return false, "No vehicle"
+	end
+	if e.spec.fuelMax <= 0 then
+		return false, "Bicycle runs on stamina, not gas"
+	end
+	if e.fuel >= e.spec.fuelMax - 1 then
+		return false, "Fuel tank is already full"
+	end
+	e.fuel = math.min(e.spec.fuelMax, e.fuel + amount)
+	e.model:SetAttribute("Fuel", math.round(e.fuel))
+	return true, `Refueled {e.spec.name} ({math.round(e.fuel)}/{e.spec.fuelMax})`
+end
+
+function Vehicles.toggleLights(player: Player)
+	local e = Vehicles.findDrivenBy(player)
+	if not e then
+		return
+	end
+	e.lightsOn = not e.lightsOn
+	e.headlight.Enabled = e.lightsOn
+	e.model:SetAttribute("Lights", e.lightsOn)
+end
+
+function Vehicles.packUp(model: Model): (string?, string?)
+	local e = active[model]
+	if not e then
+		return nil, "Not a vehicle"
+	end
+	if e.seat.Occupant then
+		return nil, "Someone is riding this vehicle"
+	end
+	local trunk = World.inside(model)
+	if trunk and next(trunk) ~= nil then
+		return nil, "Empty the vehicle trunk before packing it up"
+	end
+	local kind = e.kind
+	active[model] = nil
+	model:Destroy()
+	publishMap()
+	return kind, nil
+end
+
+function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, driver: Player?) -> ())
+	onRoadkill = roadkillCb
+	publishMap()
+
+	local mapSync = 0
+	RunService.Heartbeat:Connect(function(dt)
+		local now = os.clock()
+		local anyMoved = false
+		for model, e in table.clone(active) do
+			if not model.Parent or not e.chassis.Parent then
+				active[model] = nil
+				continue
+			end
+			local occ = e.seat.Occupant
+			local driver: Player? = if occ then Players:GetPlayerFromCharacter(occ.Parent) else nil
+			local throttle = if occ then e.seat.ThrottleFloat else 0
+			local steer = if occ then e.seat.SteerFloat else 0
+
+			-- Fuel or Bicycle Stamina check
+			local canPower = true
+			if math.abs(throttle) > 0.05 then
+				if e.spec.fuelMax > 0 then
+					if e.fuel <= 0 then
+						canPower = false
+					else
+						e.fuel = math.max(0, e.fuel - e.spec.fuelBurn * math.abs(throttle) * dt)
+						e.model:SetAttribute("Fuel", math.round(e.fuel))
+					end
+				elseif driver then
+					local stam = (driver:GetAttribute("Stamina") or 0) :: number
+					if stam > 2 then
+						driver:SetAttribute("Stamina", math.max(0, stam - 3.8 * math.abs(throttle) * dt))
+					else
+						throttle *= 0.45 -- slow pedal when tired
+					end
+				end
+			end
+
+			local targetSpeed = 0
+			if canPower and throttle > 0.05 then
+				targetSpeed = e.spec.maxSpeed * throttle
+			elseif canPower and throttle < -0.05 then
+				targetSpeed = e.spec.reverseSpeed * throttle
+			end
+
+			local rate = if math.abs(targetSpeed) > math.abs(e.speed) then e.spec.accel else e.spec.accel * 1.65
+			if targetSpeed > e.speed then
+				e.speed = math.min(targetSpeed, e.speed + rate * dt)
+			else
+				e.speed = math.max(targetSpeed, e.speed - rate * dt)
+			end
+			if math.abs(e.speed) < 0.25 and math.abs(throttle) < 0.05 then
+				e.speed = 0
+			end
+
+			-- Smooth yaw steering (stronger while moving)
+			if math.abs(steer) > 0.05 and math.abs(e.speed) > 1.2 then
+				local revSign = if e.speed >= 0 then 1 else -1
+				local speedFactor = math.clamp(math.abs(e.speed) / 14, 0.35, 1.0)
+				e.yaw -= steer * e.spec.turnRate * speedFactor * revSign * dt
+			end
+
+			-- Terrain slope pitch alignment via downward raycast
+			local pos = e.chassis.Position
+			local params = RaycastParams.new()
+			params.FilterDescendantsInstances = { folder, if driver and driver.Character then driver.Character else folder }
+			local hit = workspace:Raycast(pos + Vector3.new(0, 2, 0), Vector3.new(0, -10, 0), params)
+			local upVec = if hit then hit.Normal else Vector3.yAxis
+			local flatFwd = Vector3.new(-math.sin(e.yaw), 0, -math.cos(e.yaw))
+			local right = flatFwd:Cross(upVec)
+			if right.Magnitude < 0.01 then
+				right = Vector3.xAxis
+			else
+				right = right.Unit
+			end
+			local fwd = upVec:Cross(right).Unit
+			e.alignOri.CFrame = CFrame.fromMatrix(Vector3.zero, right, upVec, -fwd)
+
+			-- Drive forward/backward smoothly along facing XZ
+			local velXZ = flatFwd * e.speed
+			e.linVel.PlaneVelocity = Vector2.new(velXZ.X, velXZ.Z)
+			e.model:SetAttribute("Speed", math.round(math.abs(e.speed) * 1.6)) -- approx km/h display
+
+			-- Soft roadkill impact against zombies at high speed!
+			if math.abs(e.speed) > 22 and now >= e.nextRoadkill and onRoadkill then
+				e.nextRoadkill = now + 0.35
+				onRoadkill(pos + flatFwd * (e.spec.size.Z * 0.45), e.spec.size.X * 0.75 + 2.5, math.round(math.abs(e.speed) * 1.9), driver)
+			end
+
+			if math.abs(e.speed) > 1 then
+				anyMoved = true
+			end
+		end
+		mapSync += dt
+		if anyMoved and mapSync >= 1.5 then
+			mapSync = 0
+			publishMap()
+		end
+	end)
+end
+
+return Vehicles

@@ -2,6 +2,7 @@
 -- Server-authoritative zombie manager: loads custom Blender GLBs from ServerStorage.Zombies
 -- (with gritty R15 fallback rigs until imported), drives AI, gunshot aggro, melee attacks, ragdolls,
 -- ambient Harlow spawns, and Horde Night waves.
+local Debris = game:GetService("Debris")
 local PathfindingService = game:GetService("PathfindingService")
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
@@ -15,10 +16,13 @@ pcall(function()
 end)
 
 local GameFolder = ReplicatedStorage:WaitForChild("Game")
+local Town = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Town"))
+local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
 local Items = require(GameFolder:WaitForChild("Items"))
 local ZData = require(GameFolder:WaitForChild("Zombies"))
 local World = require(script.Parent.World)
 local Base = require(script.Parent.Base)
+local Electricity = require(script.Parent.Electricity)
 
 local Zombies = {}
 
@@ -28,10 +32,16 @@ local folder = Instance.new("Folder")
 folder.Name = "Zombies"
 folder.Parent = workspace
 
-local MAX_AMBIENT = 12
+-- Ambient pacing: keeps exploration tense without flooding the player.
+local MAX_AMBIENT_CAP = 12 -- hard ceiling across all players
+local AMBIENT_WILD_DAY, AMBIENT_WILD_NIGHT = 2, 3
+local AMBIENT_SPAWN_DAY = { 16, 26 } -- seconds between ambient spawns in daytime
+local AMBIENT_SPAWN_NIGHT = { 10, 17 } -- seconds between ambient spawns at night
+local KILL_BREATHER_SEC = 10 -- pause before replacing a freshly killed ambient zombie
+local AMBIENT_MIN_R, AMBIENT_MAX_R = 110, 210
 local MAX_HORDE_ALIVE = 22
 local MAX_TOTAL = 32
-local DESPAWN_DIST = 260
+local DESPAWN_DIST = 320
 local PATH_BUDGET_PER_TICK = 2
 
 local LOOT_COMMON = {
@@ -55,8 +65,11 @@ export type Hooks = {
 	isPlaying: (player: Player) -> boolean,
 	isGod: (player: Player) -> boolean,
 	isNight: () -> boolean,
+	getGameStage: (() -> number)?,
+	getPlayerDR: ((player: Player) -> number)?,
 	onPlayerHit: (player: Player, damage: number, fromPos: Vector3) -> (),
 	onSayAll: (words: string, color: string?) -> (),
+	onExplosion: ((pos: Vector3, kind: string) -> ())?,
 }
 
 type Agent = {
@@ -64,6 +77,10 @@ type Agent = {
 	humanoid: Humanoid,
 	root: BasePart,
 	spec: ZData.Spec,
+	variant: string, -- "normal" | "feral" | "radiated"
+	maxHealth: number,
+	damage: number,
+	displayName: string,
 	horde: boolean,
 	state: string, -- "wander" | "chase" | "investigate" | "attack" | "dead"
 	target: Player?,
@@ -71,6 +88,10 @@ type Agent = {
 	wanderTo: Vector3?,
 	nextWander: number,
 	nextAttack: number,
+	nextSpecial: number,
+	c4ArmedAt: number,
+	copSwellAt: number,
+	radBlockedUntil: number,
 	windupEnds: number,
 	attackTarget: Player?,
 	attackBlock: Model?,
@@ -97,9 +118,11 @@ local hordeActive = false
 local hordeWave = 0
 local hordeWaves = 5
 local hordeToSpawn = 0
-local nextAmbientSpawn = 0
+local nextAmbientSpawn = os.clock() + 10
 local nextHordeSpawn = 0
 local pathBudget = 0
+-- Chunk Heatmap (128x128 world cells): noisy activity summons Screamers!
+local chunkHeat: { [string]: { heat: number, pos: Vector3, cooldown: number } } = {}
 
 local function syncAttrs()
 	local alive, hordeAlive = 0, 0
@@ -217,6 +240,43 @@ local function buildFallbackTemplate(spec: ZData.Spec): Model
 					face:Destroy()
 				end
 			end
+		end
+	end
+
+	-- Special Infected visual signatures on fallback R15 rigs
+	local torso = model:FindFirstChild("UpperTorso") :: BasePart?
+	if torso then
+		if spec.id == "cop" then
+			local belly = Instance.new("Part")
+			belly.Name = "AcidBelly"
+			belly.Shape = Enum.PartType.Ball
+			belly.Size = Vector3.new(1.75, 1.55, 1.55)
+			belly.Material = Enum.Material.Neon
+			belly.Color = Color3.fromRGB(118, 224, 52)
+			belly.CanCollide, belly.CanQuery, belly.Massless = false, false, true
+			belly.CFrame = torso.CFrame * CFrame.new(0, -0.38, -0.52)
+			belly.Parent = model
+			local wc = Instance.new("WeldConstraint")
+			wc.Part0, wc.Part1 = torso, belly
+			wc.Parent = belly
+		elseif spec.id == "demolisher" then
+			local c4 = Instance.new("Part")
+			c4.Name = "C4Trigger"
+			c4.Size = Vector3.new(0.85, 0.55, 0.35)
+			c4.Material = Enum.Material.Neon
+			c4.Color = Color3.fromRGB(64, 242, 86)
+			c4.CanCollide, c4.CanQuery, c4.Massless = false, true, true
+			c4.CFrame = torso.CFrame * CFrame.new(0, 0.15, -0.78)
+			c4.Parent = model
+			local pl = Instance.new("PointLight")
+			pl.Name = "C4Light"
+			pl.Color = Color3.fromRGB(64, 242, 86)
+			pl.Brightness = 2
+			pl.Range = 12
+			pl.Parent = c4
+			local wc = Instance.new("WeldConstraint")
+			wc.Part0, wc.Part1 = torso, c4
+			wc.Parent = c4
 		end
 	end
 	return model
@@ -390,6 +450,9 @@ local function killAgent(agent: Agent, killer: Player?, dir: Vector3?)
 	if killer and killer.Parent then
 		killer:SetAttribute("Kills", (killer:GetAttribute("Kills") or 0) + 1)
 	end
+	if not agent.horde then
+		nextAmbientSpawn = math.max(nextAmbientSpawn, os.clock() + KILL_BREATHER_SEC)
+	end
 	dropZombieLoot(agent)
 	ragdoll(agent.model, dir)
 	syncAttrs()
@@ -435,29 +498,110 @@ local function groundForSpawn(pos: Vector3): Vector3?
 	return hit.Position
 end
 
-function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, target: Player? }?): Model?
+local function attachVariantFX(model: Model, variant: string)
+	local head = (model:FindFirstChild("Head") or model:FindFirstChild("Head_Geo")) :: BasePart?
+	local torso = (model:FindFirstChild("UpperTorso") or model:FindFirstChild("HumanoidRootPart")) :: BasePart?
+	if variant == "feral" or variant == "radiated" then
+		local eyeColor = if variant == "radiated" then Color3.fromRGB(92, 255, 78) else Color3.fromRGB(255, 196, 38)
+		if head then
+			for _, side in { -0.24, 0.24 } do
+				local eye = Instance.new("Part")
+				eye.Name = "GlowEye"
+				eye.Shape = Enum.PartType.Ball
+				eye.Size = Vector3.new(0.18, 0.18, 0.18)
+				eye.Material = Enum.Material.Neon
+				eye.Color = eyeColor
+				eye.CanCollide, eye.CanQuery, eye.Massless = false, false, true
+				eye.CFrame = head.CFrame * CFrame.new(side, 0.12, -0.52)
+				eye.Parent = model
+				local wc = Instance.new("WeldConstraint")
+				wc.Part0, wc.Part1 = head, eye
+				wc.Parent = eye
+			end
+		end
+		if variant == "radiated" and torso then
+			local pl = Instance.new("PointLight")
+			pl.Color = Color3.fromRGB(84, 255, 72)
+			pl.Brightness = 2.4
+			pl.Range = 18
+			pl.Parent = torso
+			local aura = Instance.new("ParticleEmitter")
+			aura.Texture = "rbxasset://textures/particles/smoke_main.dds"
+			aura.Color = ColorSequence.new(Color3.fromRGB(88, 255, 68), Color3.fromRGB(32, 132, 24))
+			aura.LightEmission = 0.85
+			aura.Size = NumberSequence.new(0.7, 0.1)
+			aura.Transparency = NumberSequence.new(0.55, 1)
+			aura.Lifetime = NumberRange.new(0.6, 1.1)
+			aura.Rate = 12
+			aura.Speed = NumberRange.new(1, 3)
+			aura.Parent = torso
+		end
+	end
+end
+
+local function rollVariant(at: Vector3, isHorde: boolean): string
+	local region = Gen.region(at.X, at.Z)
+	local stage = if hooks and hooks.getGameStage then hooks.getGameStage() else 5
+	local radChance, feralChance = 0, 0
+	if region == "waste" then
+		radChance, feralChance = 0.34, 0.44
+	elseif region == "snow" then
+		radChance, feralChance = 0.18, 0.38
+	elseif region == "desert" then
+		radChance, feralChance = 0.08, 0.26
+	elseif region == "burnt" then
+		radChance, feralChance = 0.02, 0.18
+	else
+		radChance, feralChance = if stage >= 40 then 0.04 else 0, if stage >= 18 then 0.10 else 0
+	end
+	if isHorde then
+		radChance += math.min(0.25, stage * 0.005)
+		feralChance += 0.22
+	end
+	local roll = r:NextNumber()
+	if roll < radChance then
+		return "radiated"
+	elseif roll < radChance + feralChance then
+		return "feral"
+	end
+	return "normal"
+end
+
+function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, target: Player?, variant: string?, skulls: number? }?): Model?
 	if aliveCount() >= MAX_TOTAL then
 		return nil
 	end
-	local id = if kind and ZData.ALL[kind] then kind else ZData.pick(r, opts and opts.horde)
+	local isHorde = opts ~= nil and opts.horde == true
+	local id = if kind and ZData.ALL[kind] then kind else ZData.pick(r, isHorde, opts and opts.skulls)
 	local spec = ZData.ALL[id]
+	local variant = if opts and opts.variant then opts.variant else rollVariant(at, isHorde)
+	local hpMult = if variant == "radiated" then 2.15 elseif variant == "feral" then 1.55 else 1.0
+	local dmgMult = if variant == "radiated" then 1.35 elseif variant == "feral" then 1.25 else 1.0
+	local maxHp = math.round(spec.health * hpMult)
+	local dmg = math.round(spec.damage * dmgMult)
+	local displayName = if variant == "radiated" then `Radiated {spec.name}` elseif variant == "feral" then `Feral {spec.name}` else spec.name
+
 	local tpl = getTemplate(id)
 	local model = tpl:Clone()
-	model.Name = spec.name
+	model.Name = displayName
 	prepareRig(model, spec)
 
 	local root = model.PrimaryPart :: BasePart
 	local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+	hum.MaxHealth = maxHp
+	hum.Health = maxHp
 	local ground = groundForSpawn(at) or at
 	local spawnY = ground.Y + hum.HipHeight + root.Size.Y * 0.5 + 0.25
 	local yaw = r:NextNumber(0, math.pi * 2)
 	model:PivotTo(CFrame.new(ground.X, spawnY, ground.Z) * CFrame.Angles(0, yaw, 0))
+	attachVariantFX(model, variant)
 
 	model:SetAttribute("Zombie", id)
-	model:SetAttribute("ZombieName", spec.name)
-	model:SetAttribute("MaxHealth", spec.health)
-	model:SetAttribute("State", if opts and opts.horde then "chase" else "wander")
-	model:SetAttribute("Horde", opts ~= nil and opts.horde == true)
+	model:SetAttribute("Variant", variant)
+	model:SetAttribute("ZombieName", displayName)
+	model:SetAttribute("MaxHealth", maxHp)
+	model:SetAttribute("State", if isHorde then "chase" else "wander")
+	model:SetAttribute("Horde", isHorde)
 	model:SetAttribute("Seed", r:NextNumber(0, 100))
 	model.Parent = folder
 	pcall(function()
@@ -470,13 +614,21 @@ function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, targ
 		humanoid = hum,
 		root = root,
 		spec = spec,
-		horde = opts ~= nil and opts.horde == true,
+		variant = variant,
+		maxHealth = maxHp,
+		damage = dmg,
+		displayName = displayName,
+		horde = isHorde,
 		state = if opts and (opts.horde or opts.target) then "chase" else "wander",
 		target = opts and opts.target or nil,
 		investigateAt = nil,
 		wanderTo = nil,
 		nextWander = now + r:NextNumber(1, 4),
 		nextAttack = now + 0.6,
+		nextSpecial = now + r:NextNumber(2.0, 4.0),
+		c4ArmedAt = 0,
+		copSwellAt = 0,
+		radBlockedUntil = 0,
 		windupEnds = 0,
 		attackTarget = nil,
 		attackBlock = nil,
@@ -499,7 +651,7 @@ function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, targ
 	return model
 end
 
-function Zombies.spawnNear(player: Player, kind: string?, count: number, dist: number?): number
+function Zombies.spawnNear(player: Player, kind: string?, count: number, dist: number?, variant: string?): number
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root then
@@ -514,8 +666,8 @@ function Zombies.spawnNear(player: Player, kind: string?, count: number, dist: n
 		local spread = if count == 1 then r:NextNumber(-6.5, 6.5) else (i - (count + 1) / 2) * 4.8 + r:NextNumber(-1.5, 1.5)
 		local depth = baseDist + r:NextNumber(-3, 6)
 		local pt = root.Position + forward * depth + right * spread
-		local pickKind = if kind == "mixed" then ZData.pick(r, false) else kind
-		if Zombies.spawn(pickKind, pt, { target = if frozenAI then nil else player }) then
+		local pickKind = if kind == "mixed" then ZData.pick(r, false, 4) else kind
+		if Zombies.spawn(pickKind, pt, { target = if frozenAI then nil else player, variant = variant }) then
 			made += 1
 		end
 	end
@@ -543,12 +695,39 @@ function Zombies.isZombie(model: Instance?): boolean
 	return model ~= nil and agents[model :: Model] ~= nil
 end
 
-function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot: boolean, hitPart: BasePart, at: Vector3, dir: Vector3?): (boolean, number, number, string)
+function Zombies.isUnaware(model: Model, attacker: Player?): boolean
+	local agent = agents[model]
+	if not agent or agent.state == "dead" then
+		return false
+	end
+	return agent.target ~= attacker and agent.state ~= "chase" and agent.state ~= "attack"
+end
+
+function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot: boolean, hitPart: BasePart, at: Vector3, dir: Vector3?, radRemove: boolean?): (boolean, number, number, string)
 	local agent = agents[model]
 	if not agent or agent.state == "dead" then
 		return false, 0, 0, ""
 	end
 	local dmg = math.max(1, math.round(amount))
+	if radRemove and agent.variant == "radiated" then
+		agent.radBlockedUntil = os.clock() + 12
+	end
+	-- Demolisher C4 chest weakpoint trigger!
+	if agent.spec.id == "demolisher" and agent.c4ArmedAt == 0 and (hitPart.Name == "C4Trigger" or hitPart.Name == "UpperTorso") then
+		agent.c4ArmedAt = os.clock()
+		local c4 = agent.model:FindFirstChild("C4Trigger") :: BasePart?
+		if c4 then
+			c4.Color = Color3.fromRGB(255, 38, 28)
+			local pl = c4:FindFirstChildOfClass("PointLight")
+			if pl then
+				pl.Color = Color3.fromRGB(255, 38, 28)
+				pl.Brightness = 5
+			end
+		end
+		if hooks then
+			hooks.onSayAll("DEMOLISHER C4 ARMED — TAKE COVER!", "red")
+		end
+	end
 	agent.lastAttacker = attacker
 	agent.humanoid:TakeDamage(dmg)
 	agent.model:SetAttribute("HitAt", workspace:GetServerTimeNow())
@@ -563,7 +742,7 @@ function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot:
 		end
 	end
 
-	-- Stagger & knockback impulse (stronger on headshots, lighter on Bloaters)
+	-- Stagger & knockback impulse (stronger on headshots, lighter on Bloaters/Demolishers)
 	local now = os.clock()
 	local stagger = agent.spec.stagger * (if headshot then 1.45 else 1)
 	if stagger > 0.05 then
@@ -572,7 +751,8 @@ function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot:
 	if dir and dir.Magnitude > 0.05 then
 		local flat = (dir * Vector3.new(1, 0, 1))
 		if flat.Magnitude > 0.05 then
-			local force = (if headshot then 85 else 50) * (if agent.spec.id == "bloater" then 0.35 else 1)
+			local heavyResist = if agent.spec.id == "bloater" or agent.spec.id == "demolisher" then 0.3 else 1
+			local force = (if headshot then 85 else 50) * heavyResist
 			agent.root:ApplyImpulse(flat.Unit * force * (agent.root.AssemblyMass / 12))
 		end
 	end
@@ -582,7 +762,40 @@ function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot:
 	if killed then
 		killAgent(agent, attacker, dir)
 	end
-	return killed, hp, agent.spec.health, agent.spec.name
+	return killed, hp, agent.maxHealth, agent.displayName
+end
+
+-- Chunk Heatmap: noisy base/combat activity summons a Screamer when chunk heat hits 100!
+function Zombies.addHeat(pos: Vector3, amount: number, source: Player?)
+	if frozenAI or not autoSpawn or amount <= 0 then
+		return
+	end
+	local cx, cz = math.floor(pos.X / 128), math.floor(pos.Z / 128)
+	local key = `{cx},{cz}`
+	local now = os.clock()
+	local cell = chunkHeat[key]
+	if not cell then
+		cell = { heat = 0, pos = pos, cooldown = 0 }
+		chunkHeat[key] = cell
+	end
+	cell.pos = pos
+	if now < cell.cooldown then
+		return
+	end
+	cell.heat = math.min(120, cell.heat + amount)
+	if cell.heat >= 100 then
+		cell.heat = 20
+		cell.cooldown = now + 90
+		local ang = r:NextNumber(0, math.pi * 2)
+		local pt = pos + Vector3.new(math.cos(ang) * 85, 0, math.sin(ang) * 85)
+		local g = groundForSpawn(pt)
+		if g then
+			local m = Zombies.spawn("screamer", g, { target = source })
+			if m and hooks then
+				hooks.onSayAll("A SCREAMER heard your activity nearby!", "red")
+			end
+		end
+	end
 end
 
 function Zombies.hurtWorld(model: Model, amount: number)
@@ -604,6 +817,29 @@ function Zombies.crushArea(pos: Vector3, radius: number, amount: number)
 			Zombies.hurtWorld(model, amount)
 		end
 	end
+end
+
+function Zombies.blastArea(pos: Vector3, radius: number, amount: number, attacker: Player?, knockback: number?): number
+	local kills = 0
+	for model, agent in table.clone(agents) do
+		if agent.state ~= "dead" then
+			local diff = agent.root.Position - pos
+			local dist = diff.Magnitude
+			if dist <= radius then
+				local falloff = math.clamp(1 - (dist / radius) * 0.55, 0.35, 1)
+				local dmg = math.max(5, math.round(amount * falloff))
+				local dir = if dist > 0.1 then diff.Unit else Vector3.new(0, 1, 0)
+				local killed = Zombies.hurt(model, attacker, dmg, false, agent.root, agent.root.Position, dir)
+				if knockback and knockback > 0 and agent.state ~= "dead" then
+					agent.root:ApplyImpulse((dir * knockback + Vector3.new(0, knockback * 0.35, 0)) * (agent.root.AssemblyMass / 12))
+				end
+				if killed then
+					kills += 1
+				end
+			end
+		end
+	end
+	return kills
 end
 
 function Zombies.alert(origin: Vector3, radius: number, source: Player?)
@@ -745,27 +981,61 @@ local function requestPath(agent: Agent, dest: Vector3)
 	end)
 end
 
+local function ambientCapFor(playersList: { { player: Player, root: BasePart, hum: Humanoid } }, isNight: boolean): (number, number)
+	local bestSkulls = 0
+	local anyInTown = false
+	for _, entry in playersList do
+		local _, skulls, _, cityId = Town.infoAt(entry.root.Position.X, entry.root.Position.Z)
+		if cityId then
+			anyInTown = true
+			if skulls > bestSkulls then
+				bestSkulls = skulls
+			end
+		end
+	end
+	local base: number
+	if not anyInTown then
+		base = if isNight then AMBIENT_WILD_NIGHT else AMBIENT_WILD_DAY
+	elseif bestSkulls <= 2 then
+		base = if isNight then 5 else 3
+	elseif bestSkulls == 3 then
+		base = if isNight then 6 else 4
+	else
+		base = if isNight then 8 else 6
+	end
+	local extra = math.max(0, #playersList - 1) * 2
+	return math.min(MAX_AMBIENT_CAP, base + extra), bestSkulls
+end
+
 local function spawnRingAround(playersList: { { player: Player, root: BasePart, hum: Humanoid } }, minR: number, maxR: number, isHorde: boolean): boolean
 	if #playersList == 0 or aliveCount() >= MAX_TOTAL then
 		return false
 	end
 	local pickP = playersList[r:NextInteger(1, #playersList)]
-	for _ = 1, 6 do
+	local lookFlat = pickP.root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	lookFlat = if lookFlat.Magnitude > 0.05 then lookFlat.Unit else Vector3.new(0, 0, -1)
+	for attempt = 1, 8 do
 		local angle = r:NextNumber(0, math.pi * 2)
 		local dist = r:NextNumber(minR, maxR)
-		local candidate = pickP.root.Position + Vector3.new(math.cos(angle) * dist, 0, math.sin(angle) * dist)
+		local dir = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		-- On ambient spawns, prefer flanks/behind so zombies don't materialize right down the player's sightline
+		if not isHorde and attempt <= 5 and dir:Dot(lookFlat) > 0.65 then
+			continue
+		end
+		local candidate = pickP.root.Position + dir * dist
 		-- Never spawn right on top of any other player
 		local tooClose = false
 		for _, other in playersList do
-			if (other.root.Position - candidate).Magnitude < minR * 0.75 then
+			if (other.root.Position - candidate).Magnitude < minR * 0.85 then
 				tooClose = true
 				break
 			end
 		end
-		if not tooClose then
+		if not tooClose and (isHorde or not Base.isProtectedZone(candidate)) then
 			local g = groundForSpawn(candidate)
 			if g then
-				local m = Zombies.spawn(nil, g, { horde = isHorde, target = if isHorde then pickP.player else nil })
+				local _, sk = Town.infoAt(g.X, g.Z)
+				local m = Zombies.spawn(nil, g, { horde = isHorde, target = if isHorde then pickP.player else nil, skulls = sk })
 				if m then
 					return true
 				end
@@ -775,10 +1045,114 @@ local function spawnRingAround(playersList: { { player: Player, root: BasePart, 
 	return false
 end
 
+local function detonateZombie(agent: Agent, radius: number, playerDmg: number, blockDmg: number, kind: string)
+	local pos = agent.root.Position
+	if hooks and hooks.onExplosion then
+		hooks.onExplosion(pos, kind)
+	end
+	for _, p in Players:GetPlayers() do
+		local c = p.Character
+		local hrp = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local hum = c and c:FindFirstChildOfClass("Humanoid")
+		if hrp and hum and hum.Health > 0 then
+			local d = (hrp.Position - pos).Magnitude
+			if d <= radius and not (hooks and hooks.isGod(p)) then
+				local dr = if hooks and hooks.getPlayerDR then hooks.getPlayerDR(p) else 0
+				local dmg = math.max(1, math.round(playerDmg * math.clamp(1 - d / radius * 0.6, 0.35, 1) * (1 - dr)))
+				hum:TakeDamage(dmg)
+				if hooks then
+					hooks.onPlayerHit(p, dmg, pos)
+				end
+			end
+		end
+	end
+	-- Blast nearby base blocks!
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { Base.folder() }
+	local hitModels: { [Model]: boolean } = {}
+	for _, part in workspace:GetPartBoundsInRadius(pos, radius * 0.85, params) do
+		local blk = Base.getBlock(part)
+		if blk and not hitModels[blk.model] then
+			hitModels[blk.model] = true
+			Base.damage(blk.model, blockDmg)
+		end
+	end
+	killAgent(agent, agent.lastAttacker, Vector3.yAxis)
+end
+
+local function fireCopSpit(agent: Agent, targetPos: Vector3)
+	local startPos = agent.root.Position + Vector3.new(0, 1.8, 0)
+	local diff = targetPos - startPos
+	local dist = diff.Magnitude
+	if dist < 2 then
+		return
+	end
+	local glob = Instance.new("Part")
+	glob.Name = "AcidSpit"
+	glob.Shape = Enum.PartType.Ball
+	glob.Size = Vector3.new(0.85, 0.85, 0.85)
+	glob.Material = Enum.Material.Neon
+	glob.Color = Color3.fromRGB(118, 255, 56)
+	glob.CanCollide = false
+	glob.CFrame = CFrame.new(startPos)
+	glob.Parent = workspace
+	local flight = math.clamp(dist / 64, 0.25, 1.1)
+	glob.AssemblyLinearVelocity = Vector3.new(diff.X / flight, (diff.Y + 0.5 * workspace.Gravity * flight * flight * 0.45) / flight, diff.Z / flight)
+	local hitDone = false
+	glob.Touched:Connect(function(part)
+		if hitDone or part:IsDescendantOf(agent.model) or part:IsDescendantOf(folder) then
+			return
+		end
+		hitDone = true
+		local pos = glob.Position
+		glob:Destroy()
+		local victim = Players:GetPlayerFromCharacter(part:FindFirstAncestorOfClass("Model"))
+		if victim and not (hooks and hooks.isGod(victim)) then
+			local hum = victim.Character and victim.Character:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health > 0 then
+				local dr = if hooks and hooks.getPlayerDR then hooks.getPlayerDR(victim) else 0
+				local dmg = math.max(1, math.round(22 * (1 - dr)))
+				hum:TakeDamage(dmg)
+				if hooks then
+					hooks.onPlayerHit(victim, dmg, pos)
+				end
+			end
+		else
+			local blk = Base.getBlock(part)
+			if blk then
+				Base.damage(blk.model, 35)
+			end
+		end
+	end)
+	Debris:AddItem(glob, 2.2)
+end
+
 local function stepAgent(agent: Agent, dt: number, now: number, playersList: { { player: Player, root: BasePart, hum: Humanoid } }, fastNight: boolean)
 	if agent.state == "dead" or not agent.model.Parent or not agent.root.Parent then
 		return
 	end
+	-- Radiated passive HP regeneration (+6 HP/s unless suppressed by Rad Remover mod)
+	if agent.variant == "radiated" and now > agent.radBlockedUntil and agent.humanoid.Health < agent.maxHealth then
+		agent.humanoid.Health = math.min(agent.maxHealth, agent.humanoid.Health + 6 * dt)
+	end
+	-- Demolisher C4 countdown
+	if agent.c4ArmedAt > 0 and now - agent.c4ArmedAt >= 2.5 then
+		detonateZombie(agent, 22, 72, 480, "demolisher")
+		return
+	end
+	-- Infected Cop low-HP suicide swell (< 28% HP)
+	if agent.spec.id == "cop" and agent.copSwellAt == 0 and agent.humanoid.Health <= agent.maxHealth * 0.28 and agent.target then
+		agent.copSwellAt = now
+		agent.model:SetAttribute("AlertAt", workspace:GetServerTimeNow())
+		if hooks then
+			hooks.onSayAll("INFECTED COP IS ABOUT TO BLOW!", "red")
+		end
+	elseif agent.copSwellAt > 0 and now - agent.copSwellAt >= 2.2 then
+		detonateZombie(agent, 16, 52, 220, "cop")
+		return
+	end
+
 	if frozenAI then
 		agent.humanoid.WalkSpeed = 0
 		return
@@ -806,14 +1180,16 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 				local vHum = vChar and vChar:FindFirstChildOfClass("Humanoid")
 				if vRoot and vHum and vHum.Health > 0 and (vRoot.Position - pos).Magnitude <= agent.spec.attackRange + 1.8 then
 					if not (hooks and hooks.isGod(victim)) then
-						vHum:TakeDamage(agent.spec.damage)
+						local dr = if hooks and hooks.getPlayerDR then hooks.getPlayerDR(victim) else 0
+						local dmg = math.max(1, math.round(agent.damage * (1 - dr)))
+						vHum:TakeDamage(dmg)
 						if hooks then
-							hooks.onPlayerHit(victim, agent.spec.damage, pos)
+							hooks.onPlayerHit(victim, dmg, pos)
 						end
 					end
 				end
 			elseif blk and blk.Parent then
-				local wallDmg = if agent.spec.id == "bloater" then 52 elseif agent.spec.id == "farmer" then 22 else 15
+				local wallDmg = if agent.spec.id == "demolisher" then 95 elseif agent.spec.id == "bloater" or agent.spec.id == "cop" then 52 elseif agent.spec.id == "farmer" then 22 else 15
 				Base.damage(blk, wallDmg)
 			end
 			agent.state = if agent.target then "chase" else "wander"
@@ -824,17 +1200,21 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 		end
 	end
 
-	-- Pick or validate target player
-	local senseDist = if agent.horde or hordeActive then 1200 elseif fastNight then 85 else 56
+	-- Pick or validate target player (crouching players reduce zombie sight range by 58%)
+	local senseDist = if agent.horde or hordeActive then 1200 elseif fastNight then 62 else 42
 	local bestPlayer: Player? = nil
 	local bestRoot: BasePart? = nil
 	local bestDist = math.huge
+	local bestSense = senseDist
 	for _, entry in playersList do
 		local d = (entry.root.Position - pos).Magnitude
+		local crouching = entry.player:GetAttribute("Crouching") == true
+		local pSense = if (agent.horde or hordeActive) then senseDist elseif crouching then senseDist * 0.42 else senseDist
 		if d < bestDist then
 			bestDist = d
 			bestPlayer = entry.player
 			bestRoot = entry.root
+			bestSense = pSense
 		end
 	end
 
@@ -846,7 +1226,7 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 		return
 	end
 
-	if bestPlayer and bestRoot and bestDist <= senseDist then
+	if bestPlayer and bestRoot and bestDist <= bestSense then
 		if agent.target ~= bestPlayer then
 			local wasPassive = agent.target == nil
 			agent.target = bestPlayer
@@ -874,9 +1254,40 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 
 	-- CHASE & ATTACK
 	if agent.target and bestRoot then
-		local runMode = agent.horde or fastNight or agent.spec.id == "neighbor" or bestDist < 28
-		local slowMult = if (agent.model:GetAttribute("WireSlowUntil") or 0) > now then 0.35 else 1
+		local runMode = agent.horde or fastNight or agent.variant ~= "normal" or agent.spec.id == "neighbor" or agent.spec.id == "spider" or bestDist < 28
+		local slowMult = if (agent.model:GetAttribute("WireSlowUntil") or 0) > now then 0.35 elseif (agent.model:GetAttribute("ShockUntil") or 0) > now then 0.08 else 1
 		agent.humanoid.WalkSpeed = (if runMode then agent.spec.run else agent.spec.walk * 1.35) * slowMult
+
+		-- Special Infected Abilities!
+		if now >= agent.nextSpecial and slowMult > 0.2 then
+			if agent.spec.id == "cop" and bestDist > 12 and bestDist <= 54 then
+				agent.nextSpecial = now + 3.8
+				agent.model:SetAttribute("AttackAt", workspace:GetServerTimeNow())
+				fireCopSpit(agent, bestRoot.Position + Vector3.new(0, 1.2, 0))
+			elseif agent.spec.id == "spider" and bestDist > 8 and bestDist <= 28 then
+				agent.nextSpecial = now + 4.0
+				local leapDir = (bestRoot.Position - pos)
+				leapDir = Vector3.new(leapDir.X, 0, leapDir.Z)
+				if leapDir.Magnitude > 0.1 then
+					agent.humanoid.Jump = true
+					agent.root:ApplyImpulse((leapDir.Unit * 55 + Vector3.new(0, 42, 0)) * (agent.root.AssemblyMass / 12))
+				end
+			elseif agent.spec.id == "screamer" and bestDist <= 58 then
+				agent.nextSpecial = now + 18.0
+				agent.model:SetAttribute("AlertAt", workspace:GetServerTimeNow())
+				if hooks then
+					hooks.onSayAll("SCREAMER SHRIEK — REINFORCEMENTS INCOMING!", "red")
+				end
+				for _ = 1, 4 do
+					local ang = r:NextNumber(0, math.pi * 2)
+					local pt = pos + Vector3.new(math.cos(ang) * r:NextNumber(22, 42), 0, math.sin(ang) * r:NextNumber(22, 42))
+					local g = groundForSpawn(pt)
+					if g then
+						Zombies.spawn(nil, g, { target = agent.target })
+					end
+				end
+			end
+		end
 
 		if bestDist <= agent.spec.attackRange and now >= agent.nextAttack then
 			agent.state = "attack"
@@ -1079,6 +1490,15 @@ function Zombies.start(config: Hooks)
 		if #liveList > 0 then
 			Base.stepTraps(liveList, Zombies.hurtWorld)
 		end
+		Electricity.step(stepDt, liveList, Zombies.hurtWorld)
+
+		-- Decay chunk heatmap gradually over time
+		for key, cell in table.clone(chunkHeat) do
+			cell.heat = math.max(0, cell.heat - 1.15 * stepDt)
+			if cell.heat <= 0 and now >= cell.cooldown then
+				chunkHeat[key] = nil
+			end
+		end
 
 		-- Horde wave director
 		if hordeActive and #playersList > 0 then
@@ -1106,10 +1526,17 @@ function Zombies.start(config: Hooks)
 					syncAttrs()
 				end
 			end
-		-- Ambient Harlow town population
-		elseif autoSpawn and not frozenAI and #playersList > 0 and ambientAlive < MAX_AMBIENT and now >= nextAmbientSpawn then
-			nextAmbientSpawn = now + r:NextNumber(2.2, 4.0)
-			spawnRingAround(playersList, 58, 145, false)
+		-- Ambient town & wilderness population (scaled by biome danger and day/night)
+		elseif autoSpawn and not frozenAI and #playersList > 0 and now >= nextAmbientSpawn then
+			local cap, skulls = ambientCapFor(playersList, fastNight)
+			if ambientAlive < cap then
+				local range = if fastNight then AMBIENT_SPAWN_NIGHT else AMBIENT_SPAWN_DAY
+				local pace = if skulls >= 4 then 0.8 else 1.0
+				nextAmbientSpawn = now + r:NextNumber(range[1], range[2]) * pace
+				spawnRingAround(playersList, AMBIENT_MIN_R, AMBIENT_MAX_R, false)
+			else
+				nextAmbientSpawn = now + 4.0
+			end
 		end
 	end)
 end

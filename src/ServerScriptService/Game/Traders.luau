@@ -1,0 +1,537 @@
+--!strict
+-- 5 Biome Traders (Rekt, Jen, Bob, Hugh, Joel): Duke's Tokens Buy/Sell economy,
+-- biome-specialized rotating stock, and Tier 1-5 Clear & Fetch POI Quests.
+local HttpService = game:GetService("HttpService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local GameFolder = ReplicatedStorage:WaitForChild("Game")
+local Items = require(GameFolder:WaitForChild("Items"))
+local Progression = require(GameFolder:WaitForChild("Progression"))
+local Town = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Town"))
+local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
+local World = require(script.Parent.World)
+
+local Traders = {}
+
+export type StockEntry = { id: string, n: number, price: number, grade: number? }
+export type TraderDef = {
+	id: string,
+	name: string,
+	specialty: string,
+	region: string,
+	cityId: string,
+	x: number,
+	z: number,
+	stock: { StockEntry },
+}
+
+Traders.ALL = {
+	rekt = {
+		id = "rekt",
+		name = "Trader Rekt",
+		specialty = "Farming, Tools & Basics",
+		region = "forest",
+		cityId = "Harlow",
+		x = -620,
+		z = -480,
+		stock = {
+			{ id = "stew", n = 2, price = 95 },
+			{ id = "water", n = 4, price = 50 },
+			{ id = "coffee", n = 2, price = 75 },
+			{ id = "honey", n = 2, price = 85 },
+			{ id = "hammer", n = 1, price = 140, grade = 2 },
+			{ id = "axe", n = 1, price = 240, grade = 2 },
+			{ id = "bow", n = 1, price = 110, grade = 2 },
+			{ id = "arrows", n = 20, price = 55 },
+			{ id = "tape", n = 4, price = 70 },
+			{ id = "nails", n = 40, price = 65 },
+			{ id = "forge", n = 1, price = 320 },
+			{ id = "mag_cooking", n = 1, price = 120 },
+			{ id = "mag_forge", n = 1, price = 140 },
+		},
+	},
+	jen = {
+		id = "jen",
+		name = "Trader Jen",
+		specialty = "Medical, Cures & Magazines",
+		region = "burnt",
+		cityId = "Burnt",
+		x = -2300,
+		z = 1100,
+		stock = {
+			{ id = "firstaid", n = 2, price = 165 },
+			{ id = "antibiotics", n = 2, price = 240 },
+			{ id = "herbal", n = 2, price = 120 },
+			{ id = "splint", n = 2, price = 55 },
+			{ id = "vitamins", n = 2, price = 110 },
+			{ id = "steroids", n = 2, price = 145 },
+			{ id = "bandage", n = 6, price = 80 },
+			{ id = "mag_medical", n = 1, price = 135 },
+			{ id = "mag_forge", n = 1, price = 145 },
+			{ id = "mag_guns", n = 1, price = 165 },
+			{ id = "mag_vehicles", n = 1, price = 175 },
+			{ id = "mag_traps", n = 1, price = 165 },
+		},
+	},
+	bob = {
+		id = "bob",
+		name = "Trader Bob",
+		specialty = "Vehicles, Fuel & Metals",
+		region = "desert",
+		cityId = "Desert",
+		x = 2700,
+		z = 1700,
+		stock = {
+			{ id = "bicycle", n = 1, price = 420 },
+			{ id = "minibike", n = 1, price = 980 },
+			{ id = "motorcycle", n = 1, price = 1850 },
+			{ id = "truck", n = 1, price = 3400 },
+			{ id = "gas", n = 5, price = 185 },
+			{ id = "battery", n = 2, price = 165 },
+			{ id = "forgediron", n = 20, price = 220 },
+			{ id = "forgedsteel", n = 12, price = 340 },
+			{ id = "workbench", n = 1, price = 420 },
+			{ id = "wrench", n = 1, price = 210, grade = 3 },
+			{ id = "mag_vehicles", n = 1, price = 170 },
+			{ id = "mag_forge", n = 1, price = 150 },
+		},
+	},
+	hugh = {
+		id = "hugh",
+		name = "Trader Hugh",
+		specialty = "Firearms, Ammo & Explosives",
+		region = "snow",
+		cityId = "Snow",
+		x = 500,
+		z = -4200,
+		stock = {
+			{ id = "pistol", n = 1, price = 380, grade = 3 },
+			{ id = "shotgun", n = 1, price = 640, grade = 3 },
+			{ id = "crossbow", n = 1, price = 460, grade = 4 },
+			{ id = "rifle", n = 1, price = 880, grade = 4 },
+			{ id = "ar", n = 1, price = 1320, grade = 4 },
+			{ id = "bullets", n = 60, price = 160 },
+			{ id = "shells", n = 36, price = 170 },
+			{ id = "rounds", n = 50, price = 210 },
+			{ id = "bolts", n = 30, price = 140 },
+			{ id = "molotov", n = 3, price = 145 },
+			{ id = "pipebomb", n = 3, price = 165 },
+			{ id = "grenade", n = 3, price = 280 },
+			{ id = "mag_guns", n = 1, price = 165 },
+		},
+	},
+	joel = {
+		id = "joel",
+		name = "Trader Joel",
+		specialty = "High-Tier Gear, Mods & Traps",
+		region = "waste",
+		cityId = "Wasteland",
+		x = 600,
+		z = 4300,
+		stock = {
+			{ id = "ar", n = 1, price = 1950, grade = 6 },
+			{ id = "rifle", n = 1, price = 1650, grade = 6 },
+			{ id = "sledge", n = 1, price = 620, grade = 5 },
+			{ id = "armor_cmd_head", n = 1, price = 580, grade = 5 },
+			{ id = "armor_cmd_chest", n = 1, price = 720, grade = 5 },
+			{ id = "armor_cmd_gloves", n = 1, price = 490, grade = 5 },
+			{ id = "armor_cmd_boots", n = 1, price = 520, grade = 5 },
+			{ id = "mod_suppressor", n = 1, price = 340 },
+			{ id = "mod_extmag", n = 1, price = 360 },
+			{ id = "mod_grip", n = 1, price = 310 },
+			{ id = "mod_radremover", n = 1, price = 480 },
+			{ id = "forgedsteel", n = 25, price = 580 },
+			{ id = "gunpowder", n = 50, price = 320 },
+			{ id = "firstaid", n = 4, price = 280 },
+			{ id = "antibiotics", n = 3, price = 320 },
+			{ id = "steroids", n = 3, price = 195 },
+			{ id = "grenade", n = 5, price = 420 },
+			{ id = "mag_guns", n = 2, price = 310 },
+			{ id = "mag_traps", n = 2, price = 310 },
+			{ id = "mag_vehicles", n = 2, price = 320 },
+		},
+	},
+} :: { [string]: TraderDef }
+
+Traders.ORDER = { "rekt", "jen", "bob", "hugh", "joel" }
+
+type QuestState = {
+	traderId: string,
+	kind: string, -- "clear" | "fetch"
+	tier: number,
+	title: string,
+	cityName: string,
+	targetPos: Vector3,
+	done: number,
+	total: number,
+	ready: boolean,
+	satchel: Model?,
+}
+
+type PlayerQuestData = {
+	tier: number,
+	completedInTier: number,
+	totalCompleted: number,
+	active: QuestState?,
+}
+
+local playerQuests: { [Player]: PlayerQuestData } = {}
+local spawnZombieFn: ((kind: string?, at: Vector3, opts: any) -> Model?)? = nil
+local notifyFn: ((player: Player, msg: string, col: string?) -> ())? = nil
+
+local function getPData(player: Player): PlayerQuestData
+	local pq = playerQuests[player]
+	if not pq then
+		pq = { tier = 1, completedInTier = 0, totalCompleted = 0, active = nil }
+		playerQuests[player] = pq
+	end
+	return pq
+end
+
+local function syncQuestAttrs(player: Player)
+	local pq = getPData(player)
+	local q = pq.active
+	if not q then
+		player:SetAttribute("QuestPos", nil)
+		player:SetAttribute("QuestText", "")
+		player:SetAttribute("QuestReady", false)
+		return
+	end
+	local tDef = Traders.ALL[q.traderId] or Traders.ALL.rekt
+	if q.ready then
+		local ty = Gen.height(tDef.x, tDef.z)
+		player:SetAttribute("QuestPos", Vector3.new(tDef.x, ty + 4, tDef.z))
+		player:SetAttribute("QuestText", `Return to {tDef.name} for Reward!`)
+		player:SetAttribute("QuestReady", true)
+	else
+		player:SetAttribute("QuestPos", q.targetPos)
+		local prog = if q.kind == "clear" then `({q.done}/{q.total})` else "(Fetch Satchel)"
+		player:SetAttribute("QuestText", `T{q.tier} {q.title} {prog} — {q.cityName}`)
+		player:SetAttribute("QuestReady", false)
+	end
+end
+
+function Traders.getSafeZones(): { { pos: Vector3, radius: number } }
+	local zones = {}
+	for _, id in Traders.ORDER do
+		local t = Traders.ALL[id]
+		table.insert(zones, { pos = Vector3.new(t.x, Gen.height(t.x, t.z), t.z), radius = 82 })
+	end
+	return zones
+end
+
+function Traders.findById(id: string): TraderDef?
+	return Traders.ALL[id]
+end
+
+function Traders.nearTrader(player: Player, traderId: string): boolean
+	local t = Traders.ALL[traderId]
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not t or not root then
+		return false
+	end
+	local dx, dz = root.Position.X - t.x, root.Position.Z - t.z
+	return dx * dx + dz * dz <= 42 * 42
+end
+
+function Traders.payload(player: Player, traderId: string): any?
+	local t = Traders.ALL[traderId]
+	if not t then
+		return nil
+	end
+	local pq = getPData(player)
+	local activeInfo = nil
+	if pq.active then
+		activeInfo = {
+			traderId = pq.active.traderId,
+			kind = pq.active.kind,
+			tier = pq.active.tier,
+			title = pq.active.title,
+			cityName = pq.active.cityName,
+			done = pq.active.done,
+			total = pq.active.total,
+			ready = pq.active.ready,
+		}
+	end
+	local city = Town.BY_ID[t.cityId] or Town.CITIES[1]
+	local tier = pq.tier
+	local jobs = {
+		{
+			kind = "clear",
+			tier = tier,
+			title = `Clear Infected ({4 + tier * 2})`,
+			cityName = city.displayName,
+			dukes = 180 * tier,
+			xp = 150 * tier,
+			bonus = if tier == 1 and pq.completedInTier == 1 then "FREE BICYCLE!" elseif tier >= 4 then "High-Tier Ammo + Mag" else "Meds + Crafting Mag",
+		},
+		{
+			kind = "fetch",
+			tier = tier,
+			title = "Fetch Courier Satchel",
+			cityName = city.displayName,
+			dukes = 160 * tier,
+			xp = 135 * tier,
+			bonus = if tier == 1 and pq.completedInTier == 1 then "FREE BICYCLE!" elseif tier >= 4 then "Forged Steel + Mag" else "Supply Bundle + Mag",
+		},
+	}
+	-- Filter stock so items added in later phases (e.g. armor/mods) never crash if absent
+	local validStock = {}
+	for i, entry in t.stock do
+		if Items.ALL[entry.id] then
+			table.insert(validStock, { index = i, id = entry.id, n = entry.n, price = entry.price, grade = entry.grade })
+		end
+	end
+	return {
+		id = t.id,
+		name = t.name,
+		specialty = t.specialty,
+		region = t.region,
+		tier = pq.tier,
+		completedInTier = pq.completedInTier,
+		stock = validStock,
+		activeQuest = activeInfo,
+		jobs = jobs,
+	}
+end
+
+function Traders.buy(player: Player, traderId: string, stockIndex: number, dukes: number): (boolean, string, number, Items.Stack?)
+	local t = Traders.ALL[traderId]
+	if not t then
+		return false, "Unknown trader", 0, nil
+	end
+	local entry = t.stock[stockIndex]
+	if not entry or not Items.ALL[entry.id] then
+		return false, "Item unavailable", 0, nil
+	end
+	if dukes < entry.price then
+		return false, `Need {entry.price} Dukes (you have {dukes})`, 0, nil
+	end
+	local stack = Items.new(entry.id, entry.n, 1, entry.grade)
+	local item = Items.ALL[entry.id]
+	if item.clip then
+		stack.clip = item.clip
+	end
+	return true, `Bought {entry.n}x {item.name} for {entry.price} Dukes`, entry.price, stack
+end
+
+function Traders.sellValue(stack: Items.Stack): number
+	local item = Items.ALL[stack.id]
+	if not item then
+		return 0
+	end
+	local base = item.value or (if item.uses then 45 else 8)
+	local qMult = if stack.grade then Progression.damageMult(stack.grade) else 1
+	local wearMult = if stack.wear then (0.4 + 0.6 * stack.wear) else 1
+	return math.max(2, math.floor(base * 0.55 * stack.n * qMult * wearMult))
+end
+
+local function spawnCourierSatchel(player: Player, pos: Vector3): Model
+	local m = Instance.new("Model")
+	m.Name = "CourierSatchel"
+	m:SetAttribute("QuestSatchel", true)
+	m:SetAttribute("QuestOwner", player.UserId)
+
+	local g = World.ground(pos + Vector3.new(0, 28, 0), {})
+	local bag = Instance.new("Part")
+	bag.Name = "Satchel"
+	bag.Anchored = true
+	bag.Size = Vector3.new(2.2, 1.5, 1.6)
+	bag.Color = Color3.fromRGB(246, 202, 54)
+	bag.Material = Enum.Material.Leather
+	bag.CFrame = CFrame.new(g + Vector3.new(0, 1.0, 0))
+	bag.Parent = m
+	m.PrimaryPart = bag
+
+	local pl = Instance.new("PointLight")
+	pl.Color = Color3.fromRGB(255, 218, 72)
+	pl.Brightness = 3.5
+	pl.Range = 28
+	pl.Parent = bag
+
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(180, 34)
+	bb.StudsOffset = Vector3.new(0, 3.0, 0)
+	bb.AlwaysOnTop = true
+	bb.MaxDistance = 120
+	bb.Parent = bag
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundColor3 = Color3.fromRGB(20, 20, 18)
+	lbl.BackgroundTransparency = 0.2
+	lbl.Text = "COURIER SATCHEL [E]"
+	lbl.TextColor3 = Color3.fromRGB(255, 224, 72)
+	lbl.Font = Enum.Font.Oswald
+	lbl.TextScaled = true
+	lbl.Parent = bb
+
+	m.Parent = workspace
+	return m
+end
+
+function Traders.acceptQuest(player: Player, traderId: string, kind: string): (boolean, string)
+	local t = Traders.ALL[traderId]
+	if not t then
+		return false, "Unknown trader"
+	end
+	local pq = getPData(player)
+	if pq.active then
+		return false, "Finish or abandon your active quest first"
+	end
+	local city = Town.BY_ID[t.cityId] or Town.CITIES[1]
+	local rng = Random.new()
+	local ox = rng:NextInteger(-95, 95)
+	local oz = rng:NextInteger(-95, 95)
+	local targetPos = Vector3.new(city.x + ox, Gen.height(city.x + ox, city.z + oz) + 2, city.z + oz)
+	local tier = pq.tier
+
+	if kind == "clear" then
+		local count = 4 + tier * 2
+		local spawned = 0
+		if spawnZombieFn then
+			for i = 1, count do
+				local a = (i / count) * math.pi * 2
+				local pt = targetPos + Vector3.new(math.cos(a) * rng:NextNumber(8, 22), 0, math.sin(a) * rng:NextNumber(8, 22))
+				local zm = spawnZombieFn(nil, pt, { skulls = math.max(city.skulls, tier), variant = if tier >= 4 then "feral" else nil })
+				if zm then
+					zm:SetAttribute("QuestOwner", player.UserId)
+					spawned += 1
+				end
+			end
+		end
+		local total = math.max(1, spawned)
+		pq.active = {
+			traderId = traderId,
+			kind = "clear",
+			tier = tier,
+			title = "Clear Infected",
+			cityName = city.displayName,
+			targetPos = targetPos,
+			done = 0,
+			total = total,
+			ready = false,
+		}
+		syncQuestAttrs(player)
+		return true, `Accepted Tier {tier} Clear in {city.displayName} (Follow gold compass pin!)`
+	elseif kind == "fetch" then
+		local satchel = spawnCourierSatchel(player, targetPos)
+		pq.active = {
+			traderId = traderId,
+			kind = "fetch",
+			tier = tier,
+			title = "Fetch Supplies",
+			cityName = city.displayName,
+			targetPos = satchel:GetPivot().Position,
+			done = 0,
+			total = 1,
+			ready = false,
+			satchel = satchel,
+		}
+		syncQuestAttrs(player)
+		return true, `Accepted Tier {tier} Fetch in {city.displayName} (Follow gold compass pin!)`
+	end
+	return false, "Invalid job type"
+end
+
+function Traders.abandonQuest(player: Player): (boolean, string)
+	local pq = getPData(player)
+	if not pq.active then
+		return false, "No active quest"
+	end
+	if pq.active.satchel and pq.active.satchel.Parent then
+		pq.active.satchel:Destroy()
+	end
+	pq.active = nil
+	syncQuestAttrs(player)
+	return true, "Quest abandoned"
+end
+
+function Traders.onZombieKilled(player: Player, zModel: Model)
+	local pq = playerQuests[player]
+	if not pq or not pq.active or pq.active.kind ~= "clear" or pq.active.ready then
+		return
+	end
+	if zModel:GetAttribute("QuestOwner") ~= player.UserId then
+		return
+	end
+	pq.active.done += 1
+	if pq.active.done >= pq.active.total then
+		pq.active.ready = true
+		if notifyFn then
+			notifyFn(player, "QUEST COMPLETE — Return to Trader for your reward!", "green")
+		end
+	end
+	syncQuestAttrs(player)
+end
+
+function Traders.takeSatchel(player: Player, satchel: Instance): (boolean, string)
+	local pq = playerQuests[player]
+	if not pq or not pq.active or pq.active.kind ~= "fetch" or pq.active.ready then
+		return false, "Not your quest satchel"
+	end
+	if satchel:GetAttribute("QuestOwner") ~= player.UserId then
+		return false, "That satchel belongs to another survivor"
+	end
+	pq.active.done = 1
+	pq.active.ready = true
+	satchel:Destroy()
+	syncQuestAttrs(player)
+	return true, "Courier Satchel secured! Return to Trader for reward"
+end
+
+function Traders.turnIn(player: Player): (boolean, string, number, number, { Items.Stack })
+	local pq = getPData(player)
+	local q = pq.active
+	if not q or not q.ready then
+		return false, "Complete your quest objective first", 0, 0, {}
+	end
+	local tier = q.tier
+	local dukes = (if q.kind == "clear" then 180 else 160) * tier
+	local xp = (if q.kind == "clear" then 150 else 135) * tier
+	local rewards: { Items.Stack } = {}
+	local mags = { "mag_forge", "mag_guns", "mag_vehicles", "mag_cooking", "mag_medical", "mag_traps" }
+	table.insert(rewards, Items.new(mags[math.random(#mags)], math.min(3, tier)))
+
+	pq.completedInTier += 1
+	pq.totalCompleted += 1
+	local msg = `Quest Complete! +{dukes} Dukes, +{xp} XP`
+	if tier == 1 and pq.completedInTier >= 2 then
+		table.insert(rewards, Items.new("bicycle", 1))
+		msg ..= " + FREE BICYCLE!"
+	elseif tier >= 4 then
+		table.insert(rewards, Items.new("forgedsteel", 8))
+		table.insert(rewards, Items.new("firstaid", 2))
+	else
+		table.insert(rewards, Items.new("firstaid", 1))
+		table.insert(rewards, Items.new("bullets", 20 * tier))
+	end
+	if pq.completedInTier >= 2 and pq.tier < 5 then
+		pq.tier += 1
+		pq.completedInTier = 0
+		msg ..= ` (Promoted to Tier {pq.tier}!)`
+	end
+	pq.active = nil
+	syncQuestAttrs(player)
+	return true, msg, dukes, xp, rewards
+end
+
+function Traders.cleanupPlayer(player: Player)
+	local pq = playerQuests[player]
+	if pq and pq.active and pq.active.satchel and pq.active.satchel.Parent then
+		pq.active.satchel:Destroy()
+	end
+	playerQuests[player] = nil
+end
+
+function Traders.start(spawnZ: (kind: string?, at: Vector3, opts: any) -> Model?, notify: (player: Player, msg: string, col: string?) -> ())
+	spawnZombieFn = spawnZ
+	notifyFn = notify
+	local list = {}
+	for _, id in Traders.ORDER do
+		local t = Traders.ALL[id]
+		table.insert(list, { id = t.id, name = t.name, specialty = t.specialty, x = t.x, z = t.z })
+	end
+	ReplicatedStorage:SetAttribute("Traders", HttpService:JSONEncode(list))
+end
+
+return Traders

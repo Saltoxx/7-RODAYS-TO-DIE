@@ -84,16 +84,21 @@ end
 -- What picking a thing up gives, or nothing if it is not that kind of thing.
 function World.taken(thing: Instance): Items.Stack?
 	local _, def = Items.thing(thing)
-	if not lying[thing] and def and def.take then
-		lying[thing] = Items.new(def.take[1], def.take[2], 0.6)
+	if not lying[thing] and def then
+		if def.takeMag then
+			lying[thing] = Items.new(Loot.randomMag(r), 1)
+		elseif def.take then
+			lying[thing] = Items.new(def.take[1], def.take[2], 0.6)
+		end
 	end
 	return lying[thing]
 end
 
-function World.inside(thing: Instance): Items.Store?
+function World.inside(thing: Instance, lootStage: number?): Items.Store?
 	local _, def = Items.thing(thing)
 	if not contents[thing] and def and def.loot then
-		contents[thing] = Loot.fill(def.loot, def.rolls :: { number }, r)
+		local stage = if thing.Name == "AirdropCrate" then math.max(lootStage or 50, 60) else lootStage
+		contents[thing] = Loot.fill(def.loot, def.rolls :: { number }, r, stage)
 	end
 	return contents[thing]
 end

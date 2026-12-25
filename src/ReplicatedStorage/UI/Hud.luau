@@ -78,6 +78,15 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	end
 	local hordePin = marker("skull", 68, rgb(226, 52, 42))
 	local hordePinEntry = marks[#marks]
+	local wayPin = marker("look", 0, rgb(84, 232, 255))
+	local wayPinEntry = marks[#marks]
+	wayPin.Visible = false
+	local dropPin = marker("crate", 0, rgb(255, 146, 52))
+	local dropPinEntry = marks[#marks]
+	dropPin.Visible = false
+	local questPin = marker("check", 0, rgb(255, 224, 72))
+	local questPinEntry = marks[#marks]
+	questPin.Visible = false
 
 	local clock = text(root, "", big, { Position = UDim2.fromOffset(middle - 200, 35), Size = UDim2.fromOffset(400, 24), TextXAlignment = CENTER }, true)
 	local alarm = text(root, "HORDE NIGHT", if compact then 20 else 26, { Position = UDim2.fromOffset(middle - 200, if compact then 54 else 60), Size = UDim2.fromOffset(400, 28), TextXAlignment = CENTER, TextColor3 = rgb(232, 52, 40) }, true)
@@ -85,13 +94,15 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 
 	-- Place and goal --------------------------------------------------------
 	local rightEdge = math.min(view.topRight, w) - edge
-	local placeW = if compact then 168 else 214
+	local placeW = if compact then 196 else 252
 	local place = new("Frame", { Position = UDim2.fromOffset(rightEdge - placeW, 6), Size = UDim2.fromOffset(placeW, if compact then 24 else 27), BackgroundTransparency = 0.22 }, root)
 	Kit.grime(place, Enum.Material.Rock, rgb(96, 94, 90), 0.75)
 	Kit.edge(place)
-	text(place, "Harlow", if compact then 15 else 19, { Position = UDim2.fromOffset(9, 0), Size = UDim2.new(1, -9, 1, -1) })
-	for i = 1, 3 do
-		Kit.glyph(place, "skull", placeW - 68 + i * 16, if compact then 5 else 6, 14, if i < 3 then Kit.AMBER else rgb(70, 68, 64))
+	local placeText = text(place, "Harlow", if compact then 15 else 19, { Position = UDim2.fromOffset(9, 0), Size = UDim2.new(1, -96, 1, -1), TextTruncate = Enum.TextTruncate.AtEnd })
+	local placeSkulls: { Frame } = {}
+	for i = 1, 5 do
+		local skull = Kit.glyph(place, "skull", placeW - 92 + i * 15, if compact then 5 else 6, 13, if i <= 2 then Kit.AMBER else rgb(70, 68, 64))
+		table.insert(placeSkulls, skull)
 	end
 	local y = if compact then 32 else 38
 	local goals = {}
@@ -112,6 +123,26 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	local health = Kit.bar(root, edge, top + barH + 2, vitalsW, barH, "health", rgb(152, 34, 28), small + 1)
 	local food = Kit.bar(root, edge, top + barH * 2 + 4, half, barH, "food", rgb(92, 118, 46), small)
 	local water = Kit.bar(root, edge + half + 2, top + barH * 2 + 4, half, barH, "water", rgb(54, 110, 142), small)
+
+	-- Compact Status Effect & Stealth Pill Strip above Vitals
+	local statusRow = new("Frame", {
+		Name = "StatusEffects",
+		Position = UDim2.fromOffset(edge, top - 28),
+		Size = UDim2.fromOffset(320, 22),
+		BackgroundTransparency = 1,
+	}, root)
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, statusRow)
+	local function makePill(order: number, bg: Color3): (Frame, TextLabel)
+		local f = new("Frame", { Size = UDim2.fromOffset(82, 22), BackgroundColor3 = bg, BackgroundTransparency = 0.12, LayoutOrder = order, Visible = false }, statusRow)
+		Kit.edge(f)
+		local lbl = text(f, "", 13, { Body = true, Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.WHITE })
+		return f, lbl
+	end
+	local sneakPill, sneakLbl = makePill(1, rgb(44, 86, 104))
+	local bleedPill, bleedLbl = makePill(2, rgb(164, 30, 24))
+	local infectPill, infectLbl = makePill(3, rgb(68, 122, 34))
+	local legPill, legLbl = makePill(4, rgb(176, 98, 28))
+	local buffPill, buffLbl = makePill(5, rgb(46, 112, 146))
 
 	-- Belt --------------------------------------------------------------------
 	local places, cell = if compact then 5 else 10, if compact then 50 else 52
@@ -144,6 +175,23 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	local statusEdge = status:FindFirstChildOfClass("UIStroke") :: UIStroke
 	statusEdge.Transparency = 1
 	local statusLeft = 0
+
+	-- Vehicle Speedometer & Fuel Bar (visible while driving a vehicle)
+	local vehBar = new("Frame", {
+		Name = "VehicleHUD",
+		Position = UDim2.fromOffset(w / 2 - 155, beltY - 68),
+		Size = UDim2.fromOffset(310, 44),
+		BackgroundColor3 = rgb(24, 24, 22),
+		BackgroundTransparency = 0.2,
+		Visible = false,
+	}, field)
+	Kit.edge(vehBar, Kit.AMBER, 1)
+	local vehTitle = text(vehBar, "MOTORCYCLE", 16, { Position = UDim2.fromOffset(10, 3), Size = UDim2.fromOffset(145, 20), TextColor3 = Kit.AMBER })
+	local vehSpeed = text(vehBar, "0 km/h", 19, { Position = UDim2.new(1, -110, 0, 2), Size = UDim2.fromOffset(100, 22), TextXAlignment = RIGHT, TextColor3 = Kit.WHITE })
+	local vehFuelTrack = new("Frame", { Position = UDim2.fromOffset(10, 26), Size = UDim2.fromOffset(160, 10), BackgroundColor3 = rgb(14, 14, 13) }, vehBar)
+	Kit.edge(vehFuelTrack)
+	local vehFuelFill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(214, 146, 44) }, vehFuelTrack)
+	local vehFuelLbl = text(vehBar, "[F] Lights · [Space] Exit", 12, { Body = true, Position = UDim2.fromOffset(176, 23), Size = UDim2.fromOffset(128, 16), TextXAlignment = RIGHT, TextColor3 = rgb(186, 182, 172) })
 
 	-- Ammo and pickups ----------------------------------------------------------
 	local ammoRight = if compact then beltX + beltW elseif touch then beltX + beltW - 24 else rightEdge
@@ -276,9 +324,20 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	end
 	placeTouch(nil)
 
-	-- Dev / Admin panel shortcut (only visible for Studio / place owner)
+	-- Map [M] and Dev [F2] shortcuts
 	local devH = if touch then 44 else 28
-	local devBtn = Kit.button(field, rightEdge - 118, y + 6, 118, devH, function()
+	local mapBtn = Kit.button(field, rightEdge - 118, y + 6, 118, devH, function()
+		if act.toggleMap then
+			act.toggleMap()
+		end
+	end)
+	mapBtn.BackgroundColor3 = rgb(36, 36, 34)
+	mapBtn:SetAttribute("Rest", rgb(36, 36, 34))
+	mapBtn.BackgroundTransparency = 0.25
+	Kit.edge(mapBtn, rgb(140, 146, 138), 1)
+	text(mapBtn, if touch then "WORLD MAP" else "MAP  [M]", small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.WHITE })
+
+	local devBtn = Kit.button(field, rightEdge - 118, y + 6 + devH + 4, 118, devH, function()
 		if act.toggleAdmin then
 			act.toggleAdmin()
 		end
@@ -302,7 +361,47 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		health.set(math.ceil(state.health), 100)
 		food.set(math.ceil(state.food), 100)
 		water.set(math.ceil(state.water), 100)
-		clock.Text = `DAY {if horde then tint(tostring(state.day), rgb(232, 48, 38)) else state.day}    {state.time}    9°C`
+
+		sneakPill.Visible = state.crouching == true
+		sneakLbl.Text = "STEALTH 2.5x"
+		sneakPill.Size = UDim2.fromOffset(92, 22)
+
+		local bleed = state.bleed or 0
+		bleedPill.Visible = bleed > 0
+		bleedLbl.Text = `BLEED {bleed}s`
+		bleedPill.Size = UDim2.fromOffset(78, 22)
+
+		local inf = state.infection or 0
+		infectPill.Visible = inf > 0
+		infectLbl.Text = `INFECT {string.format("%.1f", inf)}%`
+		infectPill.Size = UDim2.fromOffset(92, 22)
+
+		local leg = state.brokenLeg or 0
+		legPill.Visible = leg > 0
+		legLbl.Text = `LEG {leg}s`
+		legPill.Size = UDim2.fromOffset(68, 22)
+
+		local buffs = {}
+		if (state.buffCoffee or 0) > 0 then table.insert(buffs, `COF {state.buffCoffee}s`) end
+		if (state.buffVitamins or 0) > 0 then table.insert(buffs, `VIT {state.buffVitamins}s`) end
+		if (state.buffSteroids or 0) > 0 then table.insert(buffs, `STR {state.buffSteroids}s`) end
+		buffPill.Visible = #buffs > 0
+		buffLbl.Text = table.concat(buffs, " · ")
+		buffPill.Size = UDim2.fromOffset(math.max(76, #buffLbl.Text * 8 + 14), 22)
+		local tempC = state.tempC or 9
+		clock.Text = `DAY {if horde then tint(tostring(state.day), rgb(232, 48, 38)) else state.day}    {state.time}    {tempC}°C`
+		placeText.Text = state.place or "Harlow"
+		local skulls = math.clamp(state.skulls or 2, 1, 5)
+		local skullLit = if skulls >= 4 then rgb(228, 64, 52) else Kit.AMBER
+		local skullDim = rgb(70, 68, 64)
+		for i, skull in placeSkulls do
+			local col = if i <= skulls then skullLit else skullDim
+			for _, d in skull:GetChildren() do
+				if d:IsA("Frame") and d.ZIndex <= 2 then
+					d.BackgroundColor3 = col
+				end
+			end
+		end
 		local waveNum = math.max(1, state.hordeWave or 1)
 		local waveTotal = math.max(1, state.hordeWaves or 5)
 		local hordeLeft = state.hordeLeft or 0
@@ -311,7 +410,8 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		alarm.Visible = horde and not state.menuOpen
 		countdown.Position = UDim2.fromOffset(middle - 200, (if compact then 55 else 60) + (if horde then (if compact then 24 else 29) else 0))
 		danger.Visible = horde
-		goals[1].Text = if horde then "SURVIVE THE HORDE" else if (state.kills or 0) > 0 then `Kills: {tint(tostring(state.kills), Kit.AMBER)}` else ""
+		local qText = state.questText or ""
+		goals[1].Text = if horde then "SURVIVE THE HORDE" elseif qText ~= "" then tint(qText, rgb(246, 206, 66)) elseif (state.kills or 0) > 0 then `Kills: {tint(tostring(state.kills), Kit.AMBER)}` else ""
 		goals[2].Text = if horde then `Infected alive: {tint(tostring(state.zombieCount or 0), rgb(232, 68, 56))}` else if (state.zombieCount or 0) > 0 then `Nearby: {tint(tostring(state.zombieCount), Kit.DIM)}` else ""
 		goals[3].Text = if horde then `Base: {tint(tostring(state.baseBlocks or 0), Kit.AMBER)}  ·  Spikes: {tint(tostring(state.baseSpikes or 0), Kit.AMBER)}` elseif (state.baseBlocks or 0) > 0 then `Base: {tint(tostring(state.baseBlocks), Kit.DIM)} blocks` else ""
 		devBtn.Visible = state.isAdmin == true
@@ -340,16 +440,52 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 			ItemModels.show(ammoView, kind)
 			ammoText.Text = `{held.clip or 0}{tint(" / " .. Data.count(state.bag, kind) + Data.count(state.belt, kind), rgb(190, 186, 176))}`
 		end
+		local drv = state.driving
+		vehBar.Visible = drv ~= nil
+		if drv then
+			vehTitle.Text = string.upper(drv.name or "VEHICLE")
+			vehSpeed.Text = `{drv.speed or 0} km/h`
+			if (drv.fuelMax or 0) > 0 then
+				vehFuelFill.Size = UDim2.fromScale(math.clamp((drv.fuel or 0) / math.max(1, drv.fuelMax), 0, 1), 1)
+				vehFuelFill.BackgroundColor3 = if (drv.fuel or 0) < drv.fuelMax * 0.2 then Kit.RED else rgb(214, 146, 44)
+			else
+				vehFuelFill.Size = UDim2.fromScale(math.clamp((state.stamina or 100) / 100, 0, 1), 1)
+				vehFuelFill.BackgroundColor3 = rgb(168, 124, 34)
+			end
+			vehFuelLbl.Text = if drv.lights then "[F] Lights ON · Space" else "[F] Lights OFF · Space"
+		end
 	end
 
-	function self.step(dt: number, yaw: number, hordeBearing: number?)
+	function self.step(dt: number, yaw: number, hordeBearing: number?, extraBearings: { way: number?, drop: number?, quest: number? }?)
 		if hordeBearing then
 			hordePinEntry[2] = hordeBearing
+		end
+		local hasWay = extraBearings ~= nil and extraBearings.way ~= nil
+		local hasDrop = extraBearings ~= nil and extraBearings.drop ~= nil
+		local hasQuest = extraBearings ~= nil and extraBearings.quest ~= nil
+		if hasWay then
+			wayPinEntry[2] = (extraBearings :: any).way
+		end
+		if hasDrop then
+			dropPinEntry[2] = (extraBearings :: any).drop
+		end
+		if hasQuest then
+			questPinEntry[2] = (extraBearings :: any).quest
 		end
 		for _, mark in marks do
 			local off = (mark[2] - yaw + 180) % 360 - 180
 			local x = off * PER_DEGREE
-			mark[1].Visible = math.abs(x) < compassW / 2 - (if mark[3] == 1 then 11 else 2) and (mark[1] ~= hordePin or state.horde)
+			local activePin = true
+			if mark[1] == hordePin then
+				activePin = state.horde == true
+			elseif mark[1] == wayPin then
+				activePin = hasWay
+			elseif mark[1] == dropPin then
+				activePin = hasDrop
+			elseif mark[1] == questPin then
+				activePin = hasQuest
+			end
+			mark[1].Visible = activePin and math.abs(x) < compassW / 2 - (if mark[3] == 1 then 11 else 2)
 			mark[1].Position = UDim2.fromOffset(compassW / 2 + x, mark[3])
 		end
 		if hurtLeft > 0 then
@@ -464,12 +600,13 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	end
 
 	-- How much is left of the thing or zombie just hit.
-	function self.struck(what: string, left: number, most: number, isZombie: boolean?, headshot: boolean?)
+	function self.struck(what: string, left: number, most: number, isZombie: boolean?, headshot: boolean?, sneak: boolean?)
 		blockLeft = 2.5
 		block.Visible, prompt.Visible = true, false
 		blockGlyph.Visible = not isZombie
 		blockSkull.Visible = isZombie == true
-		blockName.Text = if headshot then `{what}  {tint("CRIT", rgb(238, 66, 52))}` else what
+		local tag = if sneak and headshot then tint("SNEAK CRIT", rgb(84, 232, 255)) elseif sneak then tint("SNEAK 2.5x", rgb(84, 232, 255)) elseif headshot then tint("CRIT", rgb(238, 66, 52)) else nil
+		blockName.Text = if tag then `{what}  {tag}` else what
 		blockCount.Text = `{math.ceil(math.max(0, left))}/{most}`
 		blockFill.BackgroundColor3 = if isZombie then rgb(208, 46, 38) else rgb(214, 208, 192)
 		blockFill.Size = UDim2.fromScale(math.clamp(left / math.max(1, most), 0, 1), 1)

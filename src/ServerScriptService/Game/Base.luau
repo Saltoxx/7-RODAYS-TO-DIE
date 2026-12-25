@@ -40,8 +40,21 @@ export type Block = {
 local byKey: { [string]: Block } = {} -- primary key -> Block
 local occupied: { [string]: Block } = {} -- any occupied cell key -> Block
 local byModel: { [Model]: Block } = {}
+local bedrolls: { [number]: Block } = {} -- userId -> active Bedroll block
+local claims: { [number]: Block } = {} -- userId -> active Land Claim Block
 local onCollapseEffect: ((pos: Vector3, made: string) -> ())? = nil
 local onZombieCrush: ((pos: Vector3, radius: number, damage: number) -> ())? = nil
+
+local function syncPlayerMarker(userId: number, attrName: string, blk: Block?)
+	local plr = Players:GetPlayerByUserId(userId)
+	if plr then
+		if blk and blk.model.Parent then
+			plr:SetAttribute(attrName, Building.gridToWorld(blk.gx, blk.gy, blk.gz))
+		else
+			plr:SetAttribute(attrName, nil)
+		end
+	end
+end
 
 local function syncStats()
 	local total, spikes = 0, 0
@@ -143,7 +156,7 @@ local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: num
 		if d:IsA("BasePart") then
 			d.Anchored = true
 			d.CanQuery = true
-			if piece.trap == "wire" then
+			if piece.trap == "wire" or piece.isBedroll then
 				d.CanCollide = false
 			elseif piece.door then
 				d.CanCollide = not isOpen
@@ -153,7 +166,22 @@ local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: num
 			if not model.PrimaryPart then
 				model.PrimaryPart = d
 			end
+		elseif d:IsA("SurfaceAppearance") and piece.tint then
+			d.Color = piece.tint
 		end
+	end
+
+	-- Subtle green beacon glow on Land Claim Blocks so players spot their claim easily
+	if piece.isClaim and model.PrimaryPart then
+		local spot = Instance.new("Attachment")
+		spot.Name = "ClaimGlow"
+		spot.Position = Vector3.new(0, 2.2, 0)
+		spot.Parent = model.PrimaryPart
+		local glow = Instance.new("PointLight")
+		glow.Color = Color3.fromRGB(92, 232, 128)
+		glow.Brightness = 1.6
+		glow.Range = 18
+		glow.Parent = spot
 	end
 
 	-- Climbable invisible truss on ladders
@@ -243,6 +271,14 @@ end
 local function unregister(block: Block)
 	byKey[block.key] = nil
 	byModel[block.model] = nil
+	if bedrolls[block.owner] == block then
+		bedrolls[block.owner] = nil
+		syncPlayerMarker(block.owner, "BedrollPos", nil)
+	end
+	if claims[block.owner] == block then
+		claims[block.owner] = nil
+		syncPlayerMarker(block.owner, "ClaimPos", nil)
+	end
 	for _, ck in block.cells do
 		if occupied[ck] == block then
 			occupied[ck] = nil
@@ -410,12 +446,27 @@ function Base.place(player: Player, pieceId: string, gx: number, gy: number, gz:
 	end
 
 	-- Prevent entombing a player inside a solid block
-	if piece.trap ~= "wire" and not piece.door then
+	if piece.trap ~= "wire" and not piece.door and not piece.isBedroll then
 		for _, p in Players:GetPlayers() do
 			local r = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if r and (r.Position - center).Magnitude < 2.6 then
 				return false, "Too close to stand here"
 			end
+		end
+	end
+
+	-- One active Bedroll or Land Claim Block per player (placing a new one removes the old one cleanly)
+	if piece.isBedroll and bedrolls[player.UserId] then
+		local prev = bedrolls[player.UserId]
+		unregister(prev)
+		if prev.model.Parent then
+			prev.model:Destroy()
+		end
+	elseif piece.isClaim and claims[player.UserId] then
+		local prev = claims[player.UserId]
+		unregister(prev)
+		if prev.model.Parent then
+			prev.model:Destroy()
 		end
 	end
 
@@ -450,6 +501,13 @@ function Base.place(player: Player, pieceId: string, gx: number, gy: number, gz:
 	byModel[model] = block
 	for _, ck in cellKeys do
 		occupied[ck] = block
+	end
+	if piece.isBedroll then
+		bedrolls[player.UserId] = block
+		syncPlayerMarker(player.UserId, "BedrollPos", block)
+	elseif piece.isClaim then
+		claims[player.UserId] = block
+		syncPlayerMarker(player.UserId, "ClaimPos", block)
 	end
 	writeAttrs(block)
 	syncStats()
@@ -611,6 +669,68 @@ function Base.clearAll(): number
 	end
 	syncStats()
 	return count
+end
+
+-- Returns player's active Bedroll world position (if placed), for custom respawn.
+function Base.getBedroll(player: Player): Vector3?
+	local blk = bedrolls[player.UserId]
+	if blk and blk.model.Parent then
+		return Building.gridToWorld(blk.gx, blk.gy, blk.gz)
+	end
+	return nil
+end
+
+local staticSafeZones: { { pos: Vector3, radius: number } } = {}
+
+function Base.setStaticZones(zones: { { pos: Vector3, radius: number } })
+	staticSafeZones = zones
+end
+
+-- True when pos falls inside any active Bedroll, Land Claim Block, or Trader Outpost ambient spawn deadzone.
+function Base.isProtectedZone(pos: Vector3): boolean
+	for _, z in staticSafeZones do
+		if (pos.X - z.pos.X) ^ 2 + (pos.Z - z.pos.Z) ^ 2 <= z.radius * z.radius then
+			return true
+		end
+	end
+	for _, blk in bedrolls do
+		if blk.model.Parent then
+			local c = Building.gridToWorld(blk.gx, blk.gy, blk.gz)
+			local r = blk.piece.claimRadius or 72
+			if (pos.X - c.X) ^ 2 + (pos.Z - c.Z) ^ 2 <= r * r then
+				return true
+			end
+		end
+	end
+	for _, blk in claims do
+		if blk.model.Parent then
+			local c = Building.gridToWorld(blk.gx, blk.gy, blk.gz)
+			local r = blk.piece.claimRadius or 110
+			if (pos.X - c.X) ^ 2 + (pos.Z - c.Z) ^ 2 <= r * r then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Reduces PvP damage against another player's claimed blocks by 75%.
+function Base.isClaimedByOther(model: Instance, attacker: Player?): boolean
+	if not attacker then
+		return false
+	end
+	local blk = Base.getBlock(model)
+	if not blk or blk.owner == attacker.UserId then
+		return false
+	end
+	local claim = claims[blk.owner]
+	if not claim or not claim.model.Parent then
+		return false
+	end
+	local bc = Building.gridToWorld(blk.gx, blk.gy, blk.gz)
+	local cc = Building.gridToWorld(claim.gx, claim.gy, claim.gz)
+	local r = claim.piece.claimRadius or 110
+	return (bc.X - cc.X) ^ 2 + (bc.Z - cc.Z) ^ 2 <= r * r
 end
 
 -- Finds the closest blocking or supporting base block near a zombie position (for siege attacks).

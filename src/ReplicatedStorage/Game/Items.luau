@@ -2,29 +2,50 @@
 -- Every item, recipe and searchable thing in the world, shared by server and client. Change numbers here.
 local Items = {}
 
-export type Stack = { id: string, n: number, grade: number?, wear: number?, clip: number? }
+export type Stack = { id: string, n: number, grade: number?, wear: number?, clip: number?, mods: { string }? }
 export type Store = { [number]: Stack }
-export type Recipe = { id: string, makes: number, seconds: number, kind: string, needs: { { any } }, locked: string? }
+export type Recipe = {
+	id: string,
+	makes: number,
+	seconds: number,
+	kind: string,
+	needs: { { any } },
+	locked: string?,
+	station: string?, -- "campfire" | "forge" | "workbench"
+	magReq: { any }?, -- { magId, minRank }
+}
 export type Item = {
 	name: string, text: string, model: string,
 	scale: number?, tint: Color3?,
 	stack: number?, -- most in one place; tools never stack
+	value: number?, -- Duke's Token trade value
 	-- tools and weapons
 	uses: number?, damage: number?, wood: number?, stone: number?, metal: number?, dig: number?, upgradePower: number?, -- damage to bodies, materials, terrain, and base repair/upgrade speed
 	seconds: number?, reach: number?, effort: number?, -- one swing or shot; stamina it costs
-	thrust: boolean?, light: Color3?,
+	thrust: boolean?, light: Color3?, silent: boolean?,
 	-- placeable building piece id (in Building.PIECES)
 	place: string?,
-	-- guns
+	-- guns & archery
 	ammo: string?, clip: number?, pellets: number?, spread: number?, reload: number?, auto: boolean?, sound: string?, muzzle: Vector3?, optic: string?, aimFov: number?,
-	-- food and medicine
+	-- throwables & vehicles & magazines & armor & mods
+	throwable: string?, -- "molotov" | "pipebomb" | "grenade"
+	vehicle: string?, -- "bicycle" | "minibike" | "motorcycle" | "truck"
+	mag: string?, -- Crafting Skill Magazine series id
+	armorSlot: string?, -- "head" | "chest" | "gloves" | "boots"
+	armorSet: string?,
+	armorDR: number?,
+	modEffect: string?, -- "suppressor" | "extmag" | "grip" | "radremover"
+	-- food, medicine & status cures/buffs
 	food: number?, water: number?, health: number?, said: string?,
+	cureBleed: boolean?, cureInfect: number?, cureLeg: boolean?, buff: string?, buffDur: number?,
 	-- how it is held: where the model's grip sits from the eye, and the second hand from the grip
 	hold: CFrame?, aim: CFrame?, left: CFrame?, hand: CFrame?,
 }
 export type Thing = {
 	name: string,
 	take: { any }?, -- picked up whole: item, amount
+	takeMag: boolean?, -- grants a random crafting magazine
+	station: string?, -- interactive workstation ("campfire" | "forge" | "workbench")
 	loot: string?, rolls: { number }?, -- searched
 	made: string?, health: number?, gives: { any }?, -- broken up: what it is made of, item, total amount
 	falls: boolean?,
@@ -57,24 +78,54 @@ Items.ALL = {
 	rifle = { name = "Hunting Rifle", text = "One round at a time. Make it count.", model = "HuntingRifle", uses = 300, damage = 85, wood = 8, stone = 5, metal = 8, seconds = 1.15, reach = 700, ammo = "rounds", clip = 5, pellets = 1, spread = 0.25, reload = 2.6, sound = "rifle", muzzle = Vector3.new(0, 0.2, -3.05), optic = "scope", aimFov = 0.3, hold = pose(0.48, -0.62, -0.74, 1, 3, 0), aim = pose(0, -0.38, -0.82), hand = CFrame.new(0.02, -0.1, 0.06), left = pose(-0.02, -0.04, -0.96, 0, -14, 0) * UNDER },
 	ar = { name = "Assault Rifle", text = "Eats rounds faster than you can find them.", model = "AssaultRifle", uses = 500, damage = 32, wood = 4, stone = 3, metal = 5, seconds = 0.11, reach = 450, ammo = "rounds", clip = 30, pellets = 1, spread = 1.1, reload = 2.3, auto = true, sound = "ar", muzzle = Vector3.new(0, 0.22, -2.14), optic = "holo", aimFov = 0.66, hold = pose(0.48, -0.64, -0.68, 1, 3, 0), aim = pose(0, -0.5, -0.86), hand = CFrame.new(0.02, -0.12, 0.05), left = pose(-0.02, -0.06, -0.98, 0, -14, 0) * UNDER },
 	shotgun = { name = "Shotgun", text = "Clears a hallway. Then you had better be moving.", model = "Shotgun", uses = 260, damage = 17, wood = 3, stone = 2, metal = 3, seconds = 0.95, reach = 110, ammo = "shells", clip = 6, pellets = 9, spread = 4, reload = 2.8, sound = "shotgun", muzzle = Vector3.new(0, 0.16, -2.78), aimFov = 0.8, hold = pose(0.48, -0.58, -0.74, 2, 4, 0), aim = pose(0, -0.28, -0.84), hand = CFrame.new(0.02, -0.17, 0.06) * CFrame.Angles(rad(10), 0, 0), left = pose(-0.02, -0.06, -0.98, 0, -14, 0) * UNDER },
-	bullets = { name = "9mm Rounds", text = "Count them twice.", model = "AmmoBox", scale = 0.34, stack = 150 },
-	rounds = { name = "Rifle Rounds", text = "For the hunting rifle and the assault rifle.", model = "AmmoBox", scale = 0.42, tint = Color3.fromRGB(196, 206, 170), stack = 150 },
-	shells = { name = "Shotgun Shells", text = "Buckshot. Two still have price tags on.", model = "AmmoBox", scale = 0.38, tint = Color3.fromRGB(236, 150, 128), stack = 100 },
-	-- food and medicine
-	can = { name = "Canned Stew", text = "The label is gone. Smells fine. Probably fine.", model = "FoodCan", stack = 10, food = 30, water = 4, said = "You ate cold stew" },
-	water = { name = "Jar of Water", text = "Boiled twice.", model = "WaterJar", stack = 10, water = 35, said = "You drank something" },
-	bandage = { name = "Bandage", text = "Gives back a little health.", model = "BandageRoll", stack = 10, health = 25, said = "Patched up" },
-	pills = { name = "Painkillers", text = "Out of date by six years. They still work.", model = "PillBottle", stack = 5, health = 45, water = -8, said = "The pain fades" },
-	-- materials
-	wood = { name = "Wood Planks", text = "Pulled off pallets and fences. Everything you build starts here.", model = "PlankBundle", scale = 0.5, stack = 500 },
-	stone = { name = "Rubble", text = "Broken concrete and rock. Packs into walls that take a beating.", model = "StonePile", scale = 0.6, stack = 500 },
-	scrap = { name = "Scrap Metal", text = "Bent pipe and plate. Rusted, but it still holds.", model = "ScrapMetalPile", scale = 0.5, stack = 500 },
-	cloth = { name = "Rags", text = "Torn shirts and curtains, cut into strips.", model = "ClothPile", stack = 100 },
-	nails = { name = "Nails", text = "Straightened by hand.", model = "NailPile", scale = 0.6, stack = 250 },
-	gas = { name = "Gas Can", text = "Runs the generator for one night.", model = "FuelCan", scale = 0.7, stack = 5 },
-	tape = { name = "Duct Tape", text = "Fixes nearly everything. Use a worn tool to patch it up.", model = "TapeRoll", stack = 10 },
-	battery = { name = "Car Battery", text = "Heavy. Still holds a charge.", model = "CarBattery", scale = 0.7, stack = 1 },
-	-- placeable building blocks, defences & base stations (LMB to place, R to rotate)
+	bow = { name = "Wooden Bow", text = "Silent stealth weapon. Crouch [C/Ctrl] for 2.5x sneak headshots.", model = "Bow", scale = 0.72, uses = 180, damage = 40, wood = 2, stone = 1, metal = 1, seconds = 0.85, reach = 220, ammo = "arrows", clip = 1, pellets = 1, spread = 0.45, reload = 0.8, sound = "swing", silent = true, aimFov = 0.82, hold = pose(0.32, -0.32, -1.35, 0, 12, -8), aim = pose(0.08, -0.20, -1.25, 0, 4, -5), hand = CFrame.new(0, 0, 0), left = pose(-0.22, 0.04, 0.24, 0, 0, 0), value = 48 },
+	crossbow = { name = "Iron Crossbow", text = "Heavy silent bolt launcher. Devastating sneak damage.", model = "Crossbow", scale = 0.78, uses = 280, damage = 78, wood = 4, stone = 2, metal = 3, seconds = 1.05, reach = 360, ammo = "bolts", clip = 1, pellets = 1, spread = 0.2, reload = 1.35, sound = "swing", silent = true, aimFov = 0.68, hold = pose(0.42, -0.46, -1.06, 2, 5, 0), aim = pose(0, -0.32, -0.96), hand = CFrame.new(0.02, -0.06, 0.24), left = pose(-0.02, -0.04, -0.52, 0, -14, 0) * UNDER, value = 185 },
+	bullets = { name = "9mm Rounds", text = "Count them twice.", model = "AmmoBox", scale = 0.34, stack = 150, value = 4 },
+	rounds = { name = "Rifle Rounds", text = "For the hunting rifle and the assault rifle.", model = "AmmoBox", scale = 0.42, tint = Color3.fromRGB(196, 206, 170), stack = 150, value = 7 },
+	shells = { name = "Shotgun Shells", text = "Buckshot. Two still have price tags on.", model = "AmmoBox", scale = 0.38, tint = Color3.fromRGB(236, 150, 128), stack = 100, value = 6 },
+	arrows = { name = "Stone Arrows", text = "Silent ammunition for the Wooden Bow.", model = "AmmoBox", scale = 0.34, tint = Color3.fromRGB(168, 138, 96), stack = 100, value = 3 },
+	bolts = { name = "Iron Bolts", text = "Armor-piercing bolts for the Iron Crossbow.", model = "AmmoBox", scale = 0.36, tint = Color3.fromRGB(132, 148, 166), stack = 100, value = 7 },
+	-- throwables & explosives
+	molotov = { name = "Molotov Cocktail", text = "Left-click to throw. Ignites a burning fire pool on impact.", model = "WaterJar", scale = 0.85, tint = Color3.fromRGB(255, 116, 40), stack = 10, throwable = "molotov", light = Color3.fromRGB(255, 136, 48), value = 55 },
+	pipebomb = { name = "Pipe Bomb", text = "Left-click to throw. 2.4s fuse blasting nearby infected.", model = "FoodCan", scale = 0.82, tint = Color3.fromRGB(142, 146, 154), stack = 10, throwable = "pipebomb", value = 68 },
+	grenade = { name = "Frag Grenade", text = "Left-click to throw. High-explosive military fragmentation blast.", model = "PillBottle", scale = 1.06, tint = Color3.fromRGB(82, 112, 74), stack = 10, throwable = "grenade", value = 115 },
+	-- food, drinks and medicine
+	can = { name = "Canned Stew", text = "The label is gone. Smells fine. Probably fine.", model = "FoodCan", stack = 10, food = 30, water = 4, said = "You ate cold stew", value = 18 },
+	stew = { name = "Meat Stew", text = "Hot campfire stew. Restores heavy hunger and health.", model = "FoodCan", tint = Color3.fromRGB(224, 152, 92), stack = 10, food = 65, water = 18, health = 25, said = "Ate hearty Meat Stew", value = 55 },
+	water = { name = "Boiled Water", text = "Boiled clean over a campfire.", model = "WaterJar", stack = 10, water = 38, said = "You drank clean water", value = 14 },
+	bandage = { name = "Bandage", text = "Stops Bleeding immediately and restores a little health.", model = "BandageRoll", stack = 10, health = 20, cureBleed = true, said = "Bandaged up", value = 16 },
+	firstaid = { name = "First Aid Kit", text = "Stops Bleeding and restores major trauma.", model = "BandageRoll", tint = Color3.fromRGB(236, 92, 84), stack = 5, health = 75, cureBleed = true, said = "Applied First Aid Kit", value = 95 },
+	pills = { name = "Painkillers", text = "Out of date by six years. Still dulls the pain.", model = "PillBottle", stack = 5, health = 45, water = -8, said = "The pain fades", value = 32 },
+	honey = { name = "Jar of Honey", text = "Harvested from stumps & kitchens. Cures 5% Zombie Infection.", model = "WaterJar", tint = Color3.fromRGB(246, 194, 62), stack = 10, food = 12, cureInfect = 5, said = "Ate Honey (-5% Infection)", value = 40 },
+	herbal = { name = "Herbal Antibiotics", text = "Campfire remedy. Cures 12% Zombie Infection.", model = "PillBottle", tint = Color3.fromRGB(116, 198, 92), stack = 5, cureInfect = 12, said = "Took Herbal Antibiotics (-12% Infection)", value = 75 },
+	antibiotics = { name = "Antibiotics", text = "Clinical grade. Cures 28% Zombie Infection.", model = "PillBottle", tint = Color3.fromRGB(108, 184, 246), stack = 5, cureInfect = 28, said = "Took Antibiotics (-28% Infection)", value = 160 },
+	splint = { name = "Splint", text = "Stabilizes a Sprained or Broken Leg so you can move again.", model = "PlankBundle", scale = 0.35, tint = Color3.fromRGB(218, 212, 196), stack = 5, cureLeg = true, said = "Applied Splint to injured leg", value = 28 },
+	vitamins = { name = "Vitamins", text = "Grants 3 minutes of 100% Infection immunity.", model = "PillBottle", tint = Color3.fromRGB(244, 178, 56), stack = 5, buff = "vitamins", buffDur = 180, said = "Vitamins active (Infection immune)", value = 65 },
+	steroids = { name = "Steroids", text = "Boosts sprint speed and ignores bag encumbrance for 2 minutes.", model = "PillBottle", tint = Color3.fromRGB(232, 74, 74), stack = 5, buff = "steroids", buffDur = 120, said = "Steroids active (+Speed & Carry)", value = 85 },
+	coffee = { name = "Black Coffee", text = "Boosts Stamina regeneration by +50% for 3 minutes.", model = "WaterJar", tint = Color3.fromRGB(102, 72, 52), stack = 10, water = 22, buff = "coffee", buffDur = 180, said = "Drank Black Coffee (+Stamina Regen)", value = 42 },
+	yucca = { name = "Yucca Juice", text = "Refreshing desert drink. Heavy hydration.", model = "WaterJar", tint = Color3.fromRGB(198, 114, 134), stack = 10, water = 55, food = 8, said = "Drank Yucca Juice", value = 36 },
+	-- materials & smelted metals
+	wood = { name = "Wood Planks", text = "Pulled off pallets and fences. Everything you build starts here.", model = "PlankBundle", scale = 0.5, stack = 500, value = 2 },
+	stone = { name = "Rubble", text = "Broken concrete and rock. Packs into walls that take a beating.", model = "StonePile", scale = 0.6, stack = 500, value = 2 },
+	scrap = { name = "Scrap Metal", text = "Bent pipe and plate. Smelt in a Forge into Forged Iron.", model = "ScrapMetalPile", scale = 0.5, stack = 500, value = 4 },
+	forgediron = { name = "Forged Iron", text = "Smelted in a Forge. Used for workbenches, vehicles, and heavy gear.", model = "ScrapMetalPile", scale = 0.45, tint = Color3.fromRGB(146, 152, 162), stack = 250, value = 14 },
+	forgedsteel = { name = "Forged Steel", text = "High-grade alloy forged from iron and coal/stone. Endgame gear & steel walls.", model = "SteelBlock", scale = 0.14, tint = Color3.fromRGB(168, 178, 192), stack = 250, value = 36 },
+	gunpowder = { name = "Gunpowder", text = "Volatile propellant for crafting bullets, shells, and explosives.", model = "StonePile", scale = 0.45, tint = Color3.fromRGB(64, 64, 68), stack = 250, value = 10 },
+	cloth = { name = "Rags", text = "Torn shirts and curtains, cut into strips.", model = "ClothPile", stack = 100, value = 3 },
+	nails = { name = "Nails", text = "Straightened by hand.", model = "NailPile", scale = 0.6, stack = 250, value = 3 },
+	gas = { name = "Gas Can", text = "Fuels vehicles, generators, and Molotovs.", model = "FuelCan", scale = 0.7, stack = 20, value = 45 },
+	tape = { name = "Duct Tape", text = "Fixes nearly everything. Use a worn tool to patch it up.", model = "TapeRoll", stack = 25, value = 18 },
+	battery = { name = "Car Battery", text = "Heavy lead battery for vehicles and electrical rigs.", model = "CarBattery", scale = 0.7, stack = 5, value = 95 },
+	-- crafting skill magazines ("Learn by Reading")
+	mag_forge = { name = "Forge Ahead", text = "Crafting Magazine. Read [USE] to unlock Forge, Workbench & Forged Steel.", model = "Schematic", tint = Color3.fromRGB(236, 148, 74), stack = 20, mag = "forge", said = "Read Forge Ahead", value = 60 },
+	mag_guns = { name = "Gunsmith Weekly", text = "Crafting Magazine. Read [USE] to unlock ammo, crossbows & firearms.", model = "Schematic", tint = Color3.fromRGB(232, 92, 82), stack = 20, mag = "guns", said = "Read Gunsmith Weekly", value = 75 },
+	mag_vehicles = { name = "Vehicle Adventures", text = "Crafting Magazine. Read [USE] to unlock Bicycle, Minibike, Motorcycle & 4x4.", model = "Schematic", tint = Color3.fromRGB(102, 194, 240), stack = 20, mag = "vehicles", said = "Read Vehicle Adventures", value = 80 },
+	mag_cooking = { name = "Home Cooking", text = "Crafting Magazine. Read [USE] to unlock Meat Stew, Coffee & Yucca Juice.", model = "Schematic", tint = Color3.fromRGB(152, 214, 102), stack = 20, mag = "cooking", said = "Read Home Cooking", value = 50 },
+	mag_medical = { name = "Medical Journal", text = "Crafting Magazine. Read [USE] to unlock Antibiotics, Splints & First Aid Kits.", model = "Schematic", tint = Color3.fromRGB(242, 126, 162), stack = 20, mag = "medical", said = "Read Medical Journal", value = 65 },
+	mag_traps = { name = "Electrical Traps", text = "Crafting Magazine. Read [USE] to unlock Generators, Electric Fences & Turrets.", model = "Schematic", tint = Color3.fromRGB(246, 214, 78), stack = 20, mag = "traps", said = "Read Electrical Traps", value = 75 },
+	-- placeable workstations, building blocks, defences & claims (LMB to place, R to rotate)
+	forge = { name = "Forge", text = "Smelts scrap & stone into Forged Iron, Forged Steel, and Gunpowder. Press E to use.", model = "Forge", scale = 0.1, stack = 2, place = "forge", value = 180 },
+	workbench = { name = "Workbench", text = "Assembles firearms, vehicles, armor, and powered traps. Press E to use.", model = "Workbench", scale = 0.12, stack = 2, place = "workbench", value = 240 },
 	frame = { name = "Wood Frame", text = "Place on the 4-stud grid, then upgrade with a Claw Hammer or Stone Axe.", model = "WoodFrame", scale = 0.2, stack = 100, place = "frame" },
 	panel = { name = "Wood Wall Panel", text = "Thin timber cover. Upgrades to concrete.", model = "PlankPanel", scale = 0.2, stack = 50, place = "panel" },
 	stairs = { name = "Wood Stairs", text = "Walkable ramp or staircase. Upgrades to concrete.", model = "PlankStairs", scale = 0.2, stack = 50, place = "stairs" },
@@ -87,8 +138,44 @@ Items.ALL = {
 	sandbag = { name = "Sandbag Wall", text = "Low heavy firing cover.", model = "SandbagWall", scale = 0.14, stack = 15, place = "sandbag" },
 	palisade = { name = "Wood Palisade", text = "Tall spiked log perimeter wall.", model = "Palisade", scale = 0.12, stack = 15, place = "palisade" },
 	crate = { name = "Storage Crate", text = "Placeable chest for stashing ammo and spare materials.", model = "StorageCrate", scale = 0.2, stack = 10, place = "crate" },
-	campfire = { name = "Campfire", text = "Warm firelight for camp and night watches.", model = "Campfire", scale = 0.18, stack = 5, place = "campfire" },
+	campfire = { name = "Campfire", text = "Warm firelight for camp, cooking, and boiling water.", model = "Campfire", scale = 0.18, stack = 5, place = "campfire" },
 	floodlight = { name = "Floodlight", text = "High-beam spotlight to light up the kill zone on Horde Night.", model = "Floodlight", scale = 0.14, stack = 5, place = "floodlight" },
+	bedroll = { name = "Bedroll", text = "Sets your respawn point and keeps ambient zombies from spawning nearby.", model = "Rug", scale = 0.16, tint = Color3.fromRGB(118, 146, 104), stack = 1, place = "bedroll" },
+	claimblock = { name = "Land Claim Block", text = "Claims your base (110-stud safe zone from ambient spawns & PvP protection).", model = "SteelBlock", scale = 0.2, tint = Color3.fromRGB(122, 198, 134), stack = 1, place = "claimblock" },
+	-- electricity grid & powered traps
+	wiretool = { name = "Wire Tool", text = "Left-click a Generator then Left-click traps or posts to connect power wires.", model = "Wrench", scale = 1.15, tint = Color3.fromRGB(246, 206, 66), stack = 1, value = 65, hold = pose(0.62, -0.44, -1.22, -12, 34, 12), hand = CFrame.new(0, -0.28, 0) },
+	generator = { name = "Generator Bank", text = "Burns Gas Cans to output 300W to wired traps & lights. Press [E] to toggle/refuel.", model = "Generator", scale = 0.14, stack = 2, place = "generator", value = 340 },
+	efence = { name = "Electric Fence Post", text = "Wire two powered posts together to create a shocking stun-arc fence!", model = "IronBars", scale = 0.2, tint = Color3.fromRGB(96, 178, 236), stack = 10, place = "efence", value = 160 },
+	bladetrap = { name = "Spinning Blade Trap", text = "Powered rotary steel blades that shred zombies stepping over it.", model = "SpikeTrap", scale = 0.2, tint = Color3.fromRGB(174, 182, 194), stack = 10, place = "bladetrap", value = 280 },
+	darttrap = { name = "Dart Trap", text = "Powered corridor trap firing high-damage darts down its facing lane.", model = "StorageCrate", scale = 0.2, tint = Color3.fromRGB(132, 140, 152), stack = 10, place = "darttrap", value = 260 },
+	turret = { name = "Auto Turret", text = "Powered automated defense turret that tracks & shoots zombies within 72 studs.", model = "Floodlight", scale = 0.14, tint = Color3.fromRGB(118, 134, 114), stack = 4, place = "turret", value = 520 },
+	-- deployable drivable vehicles (Left-click while held to deploy in front of you!)
+	bicycle = { name = "Bicycle", text = "Left-click to deploy. Silent human-powered ride with 9-slot basket.", model = "CarBattery", scale = 0.75, tint = Color3.fromRGB(108, 146, 98), stack = 1, vehicle = "bicycle", value = 320 },
+	minibike = { name = "Minibike", text = "Left-click to deploy. Fast gas-powered scooter with headlight & 15-slot basket.", model = "CarBattery", scale = 0.85, tint = Color3.fromRGB(224, 126, 48), stack = 1, vehicle = "minibike", value = 720 },
+	motorcycle = { name = "Motorcycle", text = "Left-click to deploy. High-speed road runner with 18-slot saddlebags.", model = "CarBattery", scale = 0.92, tint = Color3.fromRGB(186, 54, 46), stack = 1, vehicle = "motorcycle", value = 1450 },
+	truck = { name = "4x4 Truck", text = "Left-click to deploy. 2-seat heavy off-roader with massive 21-slot trunk.", model = "CarBattery", scale = 1.05, tint = Color3.fromRGB(106, 114, 92), stack = 1, vehicle = "truck", value = 2800 },
+	-- 4-slot armor sets (Head / Chest / Gloves / Boots + 4-piece Set Bonuses)
+	armor_rogue_head = { name = "Rogue Hood", text = "Light Armor (Head). 4/4 Rogue: +25% Sneak Damage & +15% Speed.", model = "ClothPile", scale = 0.85, tint = Color3.fromRGB(58, 66, 74), armorSlot = "head", armorSet = "rogue", armorDR = 0.05, value = 120 },
+	armor_rogue_chest = { name = "Rogue Vest", text = "Light Armor (Chest). 4/4 Rogue: +25% Sneak Damage & +15% Speed.", model = "ClothPile", scale = 0.95, tint = Color3.fromRGB(58, 66, 74), armorSlot = "chest", armorSet = "rogue", armorDR = 0.07, value = 150 },
+	armor_rogue_gloves = { name = "Rogue Gloves", text = "Light Armor (Gloves). 4/4 Rogue: +25% Sneak Damage & +15% Speed.", model = "ClothPile", scale = 0.72, tint = Color3.fromRGB(58, 66, 74), armorSlot = "gloves", armorSet = "rogue", armorDR = 0.04, value = 100 },
+	armor_rogue_boots = { name = "Rogue Boots", text = "Light Armor (Boots). 4/4 Rogue: +25% Sneak Damage & +15% Speed.", model = "ClothPile", scale = 0.8, tint = Color3.fromRGB(58, 66, 74), armorSlot = "boots", armorSet = "rogue", armorDR = 0.05, value = 110 },
+	armor_scav_head = { name = "Scavenger Mask", text = "Medium Armor (Head). 4/4 Scavenger: +25% Loot Stage & +15% XP.", model = "ScrapMetalPile", scale = 0.55, tint = Color3.fromRGB(162, 134, 88), armorSlot = "head", armorSet = "scav", armorDR = 0.08, value = 190 },
+	armor_scav_chest = { name = "Scavenger Jacket", text = "Medium Armor (Chest). 4/4 Scavenger: +25% Loot Stage & +15% XP.", model = "ScrapMetalPile", scale = 0.65, tint = Color3.fromRGB(162, 134, 88), armorSlot = "chest", armorSet = "scav", armorDR = 0.11, value = 230 },
+	armor_scav_gloves = { name = "Scavenger Gloves", text = "Medium Armor (Gloves). 4/4 Scavenger: +25% Loot Stage & +15% XP.", model = "ScrapMetalPile", scale = 0.48, tint = Color3.fromRGB(162, 134, 88), armorSlot = "gloves", armorSet = "scav", armorDR = 0.07, value = 160 },
+	armor_scav_boots = { name = "Scavenger Boots", text = "Medium Armor (Boots). 4/4 Scavenger: +25% Loot Stage & +15% XP.", model = "ScrapMetalPile", scale = 0.52, tint = Color3.fromRGB(162, 134, 88), armorSlot = "boots", armorSet = "scav", armorDR = 0.08, value = 175 },
+	armor_miner_head = { name = "Miner Helmet", text = "Heavy Armor (Head). 4/4 Miner: +35% Harvest/Dig & -20% Tool Wear.", model = "SteelBlock", scale = 0.14, tint = Color3.fromRGB(224, 184, 58), armorSlot = "head", armorSet = "miner", armorDR = 0.11, value = 290 },
+	armor_miner_chest = { name = "Miner Outfit", text = "Heavy Armor (Chest). 4/4 Miner: +35% Harvest/Dig & -20% Tool Wear.", model = "SteelBlock", scale = 0.16, tint = Color3.fromRGB(224, 184, 58), armorSlot = "chest", armorSet = "miner", armorDR = 0.14, value = 340 },
+	armor_miner_gloves = { name = "Miner Gloves", text = "Heavy Armor (Gloves). 4/4 Miner: +35% Harvest/Dig & -20% Tool Wear.", model = "SteelBlock", scale = 0.12, tint = Color3.fromRGB(224, 184, 58), armorSlot = "gloves", armorSet = "miner", armorDR = 0.10, value = 250 },
+	armor_miner_boots = { name = "Miner Boots", text = "Heavy Armor (Boots). 4/4 Miner: +35% Harvest/Dig & -20% Tool Wear.", model = "SteelBlock", scale = 0.13, tint = Color3.fromRGB(224, 184, 58), armorSlot = "boots", armorSet = "miner", armorDR = 0.11, value = 265 },
+	armor_cmd_head = { name = "Commando Helmet", text = "Heavy Military Armor (Head). 4/4 Commando: +20% Gun Damage & +15% Stamina Regen.", model = "SteelBlock", scale = 0.14, tint = Color3.fromRGB(78, 96, 74), armorSlot = "head", armorSet = "cmd", armorDR = 0.13, value = 420 },
+	armor_cmd_chest = { name = "Commando Plate", text = "Heavy Military Armor (Chest). 4/4 Commando: +20% Gun Damage & +15% Stamina Regen.", model = "SteelBlock", scale = 0.16, tint = Color3.fromRGB(78, 96, 74), armorSlot = "chest", armorSet = "cmd", armorDR = 0.17, value = 520 },
+	armor_cmd_gloves = { name = "Commando Gloves", text = "Heavy Military Armor (Gloves). 4/4 Commando: +20% Gun Damage & +15% Stamina Regen.", model = "SteelBlock", scale = 0.12, tint = Color3.fromRGB(78, 96, 74), armorSlot = "gloves", armorSet = "cmd", armorDR = 0.11, value = 360 },
+	armor_cmd_boots = { name = "Commando Boots", text = "Heavy Military Armor (Boots). 4/4 Commando: +20% Gun Damage & +15% Stamina Regen.", model = "SteelBlock", scale = 0.13, tint = Color3.fromRGB(78, 96, 74), armorSlot = "boots", armorSet = "cmd", armorDR = 0.13, value = 390 },
+	-- slottable weapon & tool mods (install onto held weapon from Inventory / Gear tab!)
+	mod_suppressor = { name = "Silencer Mod", text = "Weapon Mod. Reduces gunshot zombie alert & chunk heat by 75%.", model = "TapeRoll", scale = 0.8, tint = Color3.fromRGB(54, 56, 62), stack = 5, modEffect = "suppressor", value = 240 },
+	mod_extmag = { name = "Extended Mag Mod", text = "Weapon Mod. Increases firearm magazine capacity by +50%.", model = "AmmoBox", scale = 0.36, tint = Color3.fromRGB(224, 168, 56), stack = 5, modEffect = "extmag", value = 260 },
+	mod_grip = { name = "Ergonomic Grip Mod", text = "Weapon Mod. Cuts melee stamina cost & weapon fire cooldown by 18%.", model = "TapeRoll", scale = 0.8, tint = Color3.fromRGB(88, 152, 212), stack = 5, modEffect = "grip", value = 220 },
+	mod_radremover = { name = "Rad Remover Mod", text = "Weapon Mod. Stops Radiated zombie HP regeneration for 12s on hit.", model = "PillBottle", scale = 0.9, tint = Color3.fromRGB(92, 242, 86), stack = 5, modEffect = "radremover", value = 340 },
 } :: { [string]: Item }
 
 Items.BELT, Items.BAG, Items.LOOT = 10, 45, 21
@@ -100,8 +187,25 @@ Items.RECIPES = {
 	{ id = "woodclub", makes = 1, seconds = 4, kind = "Weapons", needs = { { "wood", 14 } } },
 	{ id = "torch", makes = 1, seconds = 2, kind = "Basics", needs = { { "wood", 4 }, { "cloth", 2 } } },
 	{ id = "spear", makes = 1, seconds = 5, kind = "Weapons", needs = { { "wood", 12 }, { "stone", 6 }, { "cloth", 1 } } },
+	{ id = "bow", makes = 1, seconds = 5, kind = "Weapons", needs = { { "wood", 10 }, { "cloth", 4 } } },
+	{ id = "arrows", makes = 8, seconds = 3, kind = "Weapons", needs = { { "wood", 6 }, { "stone", 4 }, { "cloth", 2 } } },
+	{ id = "molotov", makes = 2, seconds = 4, kind = "Weapons", needs = { { "gas", 1 }, { "cloth", 4 }, { "water", 1 } } },
 	{ id = "bandage", makes = 1, seconds = 2, kind = "Medical", needs = { { "cloth", 4 } } },
+	{ id = "splint", makes = 1, seconds = 3, kind = "Medical", needs = { { "wood", 4 }, { "cloth", 2 } } },
+	{ id = "firstaid", makes = 1, seconds = 5, kind = "Medical", needs = { { "bandage", 2 }, { "pills", 1 }, { "tape", 1 } }, magReq = { "medical", 3 } },
+	{ id = "herbal", makes = 1, seconds = 6, kind = "Medical", needs = { { "water", 1 }, { "cloth", 4 }, { "wood", 4 } }, station = "campfire", magReq = { "medical", 2 } },
+	{ id = "antibiotics", makes = 1, seconds = 8, kind = "Medical", needs = { { "herbal", 2 }, { "pills", 2 } }, station = "campfire", magReq = { "medical", 4 } },
+	{ id = "water", makes = 1, seconds = 3, kind = "Food", needs = { { "wood", 2 } }, station = "campfire" },
+	{ id = "coffee", makes = 1, seconds = 4, kind = "Food", needs = { { "water", 1 }, { "wood", 2 } }, station = "campfire", magReq = { "cooking", 1 } },
+	{ id = "yucca", makes = 1, seconds = 4, kind = "Food", needs = { { "water", 1 }, { "cloth", 2 } }, station = "campfire", magReq = { "cooking", 2 } },
+	{ id = "stew", makes = 1, seconds = 6, kind = "Food", needs = { { "can", 2 }, { "water", 1 } }, station = "campfire", magReq = { "cooking", 4 } },
 	{ id = "nails", makes = 12, seconds = 3, kind = "Basics", needs = { { "scrap", 4 } } },
+	{ id = "tape", makes = 1, seconds = 3, kind = "Basics", needs = { { "cloth", 3 }, { "water", 1 } } },
+	{ id = "forge", makes = 1, seconds = 8, kind = "Building", needs = { { "stone", 40 }, { "wood", 16 }, { "scrap", 12 } }, magReq = { "forge", 1 } },
+	{ id = "workbench", makes = 1, seconds = 10, kind = "Building", needs = { { "forgediron", 12 }, { "wood", 30 }, { "nails", 20 }, { "tape", 2 } }, magReq = { "forge", 3 } },
+	{ id = "forgediron", makes = 4, seconds = 4, kind = "Basics", needs = { { "scrap", 8 }, { "wood", 4 } }, station = "forge" },
+	{ id = "forgedsteel", makes = 2, seconds = 6, kind = "Basics", needs = { { "forgediron", 4 }, { "stone", 6 } }, station = "forge", magReq = { "forge", 5 } },
+	{ id = "gunpowder", makes = 8, seconds = 4, kind = "Basics", needs = { { "stone", 8 }, { "wood", 4 } }, station = "forge" },
 	{ id = "hammer", makes = 1, seconds = 5, kind = "Basics", needs = { { "wood", 6 }, { "scrap", 10 } } },
 	{ id = "club", makes = 1, seconds = 5, kind = "Weapons", needs = { { "wood", 12 }, { "nails", 10 }, { "tape", 1 } } },
 	{ id = "axe", makes = 1, seconds = 6, kind = "Basics", needs = { { "wood", 10 }, { "scrap", 45 }, { "tape", 1 } } },
@@ -120,10 +224,52 @@ Items.RECIPES = {
 	{ id = "palisade", makes = 1, seconds = 5, kind = "Building", needs = { { "wood", 22 }, { "nails", 6 } } },
 	{ id = "crate", makes = 1, seconds = 4, kind = "Building", needs = { { "wood", 14 }, { "nails", 6 } } },
 	{ id = "campfire", makes = 1, seconds = 3, kind = "Building", needs = { { "stone", 10 }, { "wood", 8 } } },
+	{ id = "bedroll", makes = 1, seconds = 3, kind = "Basics", needs = { { "cloth", 8 } } },
+	{ id = "claimblock", makes = 1, seconds = 6, kind = "Building", needs = { { "stone", 25 }, { "scrap", 15 } } },
 	{ id = "floodlight", makes = 1, seconds = 5, kind = "Building", needs = { { "scrap", 14 }, { "battery", 1 } } },
 	{ id = "lantern", makes = 1, seconds = 4, kind = "Building", needs = { { "scrap", 8 }, { "gas", 1 } } },
-	{ id = "bullets", makes = 10, seconds = 6, kind = "Weapons", needs = { { "scrap", 12 } }, locked = "Needs Gunsmith 2" },
-	{ id = "pistol", makes = 1, seconds = 12, kind = "Weapons", needs = { { "scrap", 60 }, { "tape", 3 } }, locked = "Needs Gunsmith 4" },
+	{ id = "bullets", makes = 16, seconds = 5, kind = "Weapons", needs = { { "forgediron", 2 }, { "gunpowder", 4 } }, station = "forge", magReq = { "guns", 2 } },
+	{ id = "shells", makes = 10, seconds = 5, kind = "Weapons", needs = { { "forgediron", 2 }, { "gunpowder", 4 }, { "cloth", 2 } }, station = "forge", magReq = { "guns", 2 } },
+	{ id = "rounds", makes = 14, seconds = 6, kind = "Weapons", needs = { { "forgediron", 3 }, { "gunpowder", 6 } }, station = "forge", magReq = { "guns", 2 } },
+	{ id = "bolts", makes = 10, seconds = 4, kind = "Weapons", needs = { { "forgediron", 3 }, { "wood", 4 } }, station = "forge", magReq = { "guns", 2 } },
+	{ id = "crossbow", makes = 1, seconds = 9, kind = "Weapons", needs = { { "forgediron", 10 }, { "wood", 14 }, { "tape", 2 } }, station = "workbench", magReq = { "guns", 2 } },
+	{ id = "pipebomb", makes = 2, seconds = 5, kind = "Weapons", needs = { { "scrap", 12 }, { "gunpowder", 8 }, { "cloth", 2 } }, station = "workbench", magReq = { "guns", 2 } },
+	{ id = "grenade", makes = 2, seconds = 7, kind = "Weapons", needs = { { "forgediron", 6 }, { "gunpowder", 12 }, { "tape", 2 } }, station = "workbench", magReq = { "guns", 5 } },
+	{ id = "pistol", makes = 1, seconds = 10, kind = "Weapons", needs = { { "forgediron", 12 }, { "tape", 3 }, { "scrap", 20 } }, station = "workbench", magReq = { "guns", 4 } },
+	{ id = "shotgun", makes = 1, seconds = 12, kind = "Weapons", needs = { { "forgediron", 16 }, { "wood", 14 }, { "tape", 4 } }, station = "workbench", magReq = { "guns", 6 } },
+	{ id = "rifle", makes = 1, seconds = 14, kind = "Weapons", needs = { { "forgedsteel", 8 }, { "forgediron", 12 }, { "wood", 12 }, { "tape", 4 } }, station = "workbench", magReq = { "guns", 6 } },
+	{ id = "ar", makes = 1, seconds = 16, kind = "Weapons", needs = { { "forgedsteel", 16 }, { "forgediron", 16 }, { "tape", 6 } }, station = "workbench", magReq = { "guns", 8 } },
+	{ id = "bicycle", makes = 1, seconds = 12, kind = "Basics", needs = { { "forgediron", 14 }, { "scrap", 20 }, { "tape", 4 }, { "cloth", 6 } }, station = "workbench", magReq = { "vehicles", 2 } },
+	{ id = "minibike", makes = 1, seconds = 16, kind = "Basics", needs = { { "forgediron", 24 }, { "battery", 1 }, { "gas", 2 }, { "tape", 6 } }, station = "workbench", magReq = { "vehicles", 4 } },
+	{ id = "motorcycle", makes = 1, seconds = 20, kind = "Basics", needs = { { "forgedsteel", 18 }, { "forgediron", 24 }, { "battery", 1 }, { "gas", 3 }, { "tape", 8 } }, station = "workbench", magReq = { "vehicles", 6 } },
+	{ id = "truck", makes = 1, seconds = 26, kind = "Basics", needs = { { "forgedsteel", 36 }, { "forgediron", 40 }, { "battery", 2 }, { "gas", 5 }, { "tape", 12 } }, station = "workbench", magReq = { "vehicles", 8 } },
+	{ id = "wiretool", makes = 1, seconds = 4, kind = "Building", needs = { { "forgediron", 4 }, { "tape", 2 } }, magReq = { "traps", 2 } },
+	{ id = "generator", makes = 1, seconds = 12, kind = "Building", needs = { { "forgediron", 18 }, { "battery", 1 }, { "scrap", 20 }, { "tape", 4 } }, station = "workbench", magReq = { "traps", 2 } },
+	{ id = "efence", makes = 2, seconds = 6, kind = "Building", needs = { { "forgediron", 8 }, { "scrap", 12 }, { "tape", 2 } }, station = "workbench", magReq = { "traps", 3 } },
+	{ id = "bladetrap", makes = 1, seconds = 10, kind = "Building", needs = { { "forgedsteel", 8 }, { "forgediron", 14 }, { "tape", 3 } }, station = "workbench", magReq = { "traps", 5 } },
+	{ id = "darttrap", makes = 1, seconds = 10, kind = "Building", needs = { { "forgediron", 16 }, { "gunpowder", 12 }, { "tape", 3 } }, station = "workbench", magReq = { "traps", 5 } },
+	{ id = "turret", makes = 1, seconds = 16, kind = "Building", needs = { { "forgedsteel", 16 }, { "forgediron", 20 }, { "battery", 1 }, { "tape", 6 } }, station = "workbench", magReq = { "traps", 7 } },
+	-- Armor Sets & Weapon Mods
+	{ id = "armor_rogue_head", makes = 1, seconds = 6, kind = "Basics", needs = { { "cloth", 14 }, { "tape", 2 } }, station = "workbench" },
+	{ id = "armor_rogue_chest", makes = 1, seconds = 7, kind = "Basics", needs = { { "cloth", 18 }, { "tape", 3 } }, station = "workbench" },
+	{ id = "armor_rogue_gloves", makes = 1, seconds = 5, kind = "Basics", needs = { { "cloth", 10 }, { "tape", 2 } }, station = "workbench" },
+	{ id = "armor_rogue_boots", makes = 1, seconds = 6, kind = "Basics", needs = { { "cloth", 12 }, { "tape", 2 } }, station = "workbench" },
+	{ id = "armor_scav_head", makes = 1, seconds = 8, kind = "Basics", needs = { { "forgediron", 6 }, { "cloth", 10 }, { "tape", 3 } }, station = "workbench", magReq = { "forge", 2 } },
+	{ id = "armor_scav_chest", makes = 1, seconds = 9, kind = "Basics", needs = { { "forgediron", 10 }, { "cloth", 12 }, { "tape", 3 } }, station = "workbench", magReq = { "forge", 2 } },
+	{ id = "armor_scav_gloves", makes = 1, seconds = 7, kind = "Basics", needs = { { "forgediron", 5 }, { "cloth", 8 }, { "tape", 2 } }, station = "workbench", magReq = { "forge", 2 } },
+	{ id = "armor_scav_boots", makes = 1, seconds = 8, kind = "Basics", needs = { { "forgediron", 6 }, { "cloth", 10 }, { "tape", 2 } }, station = "workbench", magReq = { "forge", 2 } },
+	{ id = "armor_miner_head", makes = 1, seconds = 10, kind = "Basics", needs = { { "forgediron", 14 }, { "tape", 4 } }, station = "workbench", magReq = { "forge", 4 } },
+	{ id = "armor_miner_chest", makes = 1, seconds = 12, kind = "Basics", needs = { { "forgediron", 18 }, { "tape", 4 } }, station = "workbench", magReq = { "forge", 4 } },
+	{ id = "armor_miner_gloves", makes = 1, seconds = 9, kind = "Basics", needs = { { "forgediron", 10 }, { "tape", 3 } }, station = "workbench", magReq = { "forge", 4 } },
+	{ id = "armor_miner_boots", makes = 1, seconds = 10, kind = "Basics", needs = { { "forgediron", 12 }, { "tape", 3 } }, station = "workbench", magReq = { "forge", 4 } },
+	{ id = "armor_cmd_head", makes = 1, seconds = 12, kind = "Basics", needs = { { "forgedsteel", 10 }, { "cloth", 10 }, { "tape", 4 } }, station = "workbench", magReq = { "forge", 6 } },
+	{ id = "armor_cmd_chest", makes = 1, seconds = 14, kind = "Basics", needs = { { "forgedsteel", 16 }, { "cloth", 12 }, { "tape", 5 } }, station = "workbench", magReq = { "forge", 6 } },
+	{ id = "armor_cmd_gloves", makes = 1, seconds = 10, kind = "Basics", needs = { { "forgedsteel", 8 }, { "cloth", 8 }, { "tape", 3 } }, station = "workbench", magReq = { "forge", 6 } },
+	{ id = "armor_cmd_boots", makes = 1, seconds = 11, kind = "Basics", needs = { { "forgedsteel", 10 }, { "cloth", 10 }, { "tape", 4 } }, station = "workbench", magReq = { "forge", 6 } },
+	{ id = "mod_suppressor", makes = 1, seconds = 8, kind = "Weapons", needs = { { "forgediron", 10 }, { "tape", 4 } }, station = "workbench", magReq = { "guns", 3 } },
+	{ id = "mod_extmag", makes = 1, seconds = 8, kind = "Weapons", needs = { { "forgediron", 10 }, { "scrap", 14 }, { "tape", 3 } }, station = "workbench", magReq = { "guns", 3 } },
+	{ id = "mod_grip", makes = 1, seconds = 7, kind = "Weapons", needs = { { "forgediron", 6 }, { "cloth", 8 }, { "tape", 4 } }, station = "workbench", magReq = { "guns", 2 } },
+	{ id = "mod_radremover", makes = 1, seconds = 12, kind = "Weapons", needs = { { "forgedsteel", 10 }, { "battery", 1 }, { "tape", 4 } }, station = "workbench", magReq = { "guns", 5 } },
 } :: { Recipe }
 
 -- shortcut: made-up progress for the horde page, replace when hordes exist. Text, done, how far.
@@ -149,6 +295,9 @@ take("StonePile", "stone", 18)
 take("ScrapMetalPile", "scrap", 20)
 take("ClothPile", "cloth", 6)
 take("Wrench", "wrench", 1)
+THINGS.Schematic = { name = "Crafting Magazine", takeMag = true }
+THINGS.Forge = { name = "Forge", station = "forge" }
+THINGS.Campfire = { name = "Campfire", station = "campfire" }
 
 local function search(models: { string }, name: string, loot: string, low: number, high: number)
 	for _, model in models do
@@ -165,10 +314,12 @@ search({ "WeaponCrate" }, "Weapon Crate", "guns", 3, 5)
 search({ "Safe" }, "Safe", "guns", 2, 3)
 search({ "ToolChest" }, "Tool Chest", "tools", 3, 5)
 search({ "Workbench" }, "Workbench", "tools", 1, 3)
+THINGS.Workbench.station = "workbench"
 search({ "Locker" }, "Locker", "locker", 1, 4)
 search({ "Backpack" }, "Backpack", "locker", 2, 4)
 search({ "DuffelBag" }, "Duffel Bag", "locker", 2, 4)
 search({ "StorageCrate" }, "Storage Crate", "tools", 2, 5)
+search({ "AirdropCrate" }, "Supply Airdrop Crate", "airdrop", 5, 7)
 search({ "CardboardStack" }, "Boxes", "junk", 1, 3)
 search({ "TrashCan" }, "Trash Can", "junk", 0, 3)
 search({ "TrashPile" }, "Trash", "junk", 1, 3)
@@ -282,10 +433,16 @@ function Items.unpack(sent: { [string]: Stack }, into: Store)
 	end
 end
 
--- A new item as it is found or made. Tools get a condition.
-function Items.new(id: string, n: number, wear: number?): Stack
+-- A new item as it is found or made. Tools get a Q1-Q6 quality grade and wear condition.
+function Items.new(id: string, n: number, wear: number?, grade: number?): Stack
 	local item = Items.ALL[id]
-	return { id = id, n = n, grade = if item.uses then 1 else nil, wear = if item.uses then wear or 1 else nil, clip = if item.clip then 0 else nil }
+	return {
+		id = id,
+		n = n,
+		grade = if item.uses or item.armorSlot then math.clamp(math.floor(grade or 1), 1, 6) else nil,
+		wear = if item.uses then wear or 1 else nil,
+		clip = if item.clip then 0 else nil,
+	}
 end
 
 return Items

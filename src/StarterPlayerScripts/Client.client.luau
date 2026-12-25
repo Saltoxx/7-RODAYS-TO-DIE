@@ -1,6 +1,7 @@
 --!strict
 -- Starts the screens and hands on this player's device, and keeps them in step with the server.
 local GuiService = game:GetService("GuiService")
+local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,8 +13,10 @@ local UserInputService = game:GetService("UserInputService")
 local UI = ReplicatedStorage:WaitForChild("UI")
 local Kit = require(UI:WaitForChild("Kit"))
 local Game = ReplicatedStorage:WaitForChild("Game")
+local Town = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Town"))
 local Items = require(Game:WaitForChild("Items"))
 local Building = require(Game:WaitForChild("Building"))
+local Progression = require(Game:WaitForChild("Progression"))
 local BuildPreview = require(Game:WaitForChild("BuildPreview"))
 local Hands = require(Game:WaitForChild("Hands"))
 local Sounds = require(Game:WaitForChild("Sounds"))
@@ -25,24 +28,29 @@ local Hud = require(UI:WaitForChild("Hud"))
 local Lobby = require(UI:WaitForChild("Lobby"))
 local Menus = require(UI:WaitForChild("Menus"))
 local Admin = require(UI:WaitForChild("Admin"))
+local WorldMap = require(UI:WaitForChild("WorldMap"))
+local TraderUI = require(UI:WaitForChild("TraderUI"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local camera = workspace.CurrentCamera
 
 local state = {
-	belt = {}, bag = {}, loot = {}, lootName = nil, queue = {}, -- the server's, copied here
+	belt = {}, bag = {}, armor = {}, loot = {}, lootName = nil, queue = {}, -- the server's, copied here
 	held = 1, horde = false, hordeWave = 0, hordeWaves = 5, hordeLeft = 0,
 	zombieCount = 0, kills = 0, baseBlocks = 0, baseSpikes = 0,
-	menuOpen = false, adminOpen = false,
+	menuOpen = false, adminOpen = false, mapOpen = false, traderOpen = false, waypoint = nil :: Vector3?,
+	prog = Progression.defaultState(), station = nil :: string?, driving = nil :: any, questText = "",
 	isAdmin = false, godMode = false, infAmmo = false, speedMult = 1,
 	autoSpawn = true, freezeAI = false, pauseClock = false,
 	health = 100, stamina = 100, food = 80, water = 80,
+	crouching = false, bleed = 0, infection = 0, brokenLeg = 0, buffCoffee = 0, buffVitamins = 0, buffSteroids = 0,
 	day = 1, clockHour = 9.0, time = "09:00", hoursToHorde = 158, every = 7,
+	place = "Harlow", skulls = 2, tempC = 9,
 	lobby = true, rules = Lobby.defaults("rules"), settings = Lobby.defaults("settings"),
 }
 
-local hud: any, menus: any, lobby: any, admin: any
+local hud: any, menus: any, lobby: any, admin: any, worldMap: any, traderUI: any
 local hands: any, builder: any
 local COLORS = { red = Kit.RED, green = Kit.GREEN }
 local function send(...: any)
@@ -149,13 +157,85 @@ local freeMouse: TextButton
 local opened: Instance? = nil -- the box being searched
 local function updateMouse()
 	if freeMouse then
-		freeMouse.Visible = state.menuOpen or state.adminOpen or state.lobby
+		freeMouse.Visible = state.menuOpen or state.adminOpen or state.mapOpen or state.traderOpen or state.lobby
 	end
+end
+
+local function setTrader(payload: any?)
+	if payload and state.adminOpen then
+		state.adminOpen = false
+		if admin then admin.setOpen(false) end
+	end
+	if payload and state.mapOpen then
+		state.mapOpen = false
+		if worldMap then worldMap.setOpen(false) end
+	end
+	if payload and state.menuOpen then
+		state.menuOpen = false
+		if menus and menus.page() then menus.close() end
+	end
+	state.traderOpen = payload ~= nil
+	if payload and hands then
+		hands.press(false)
+		hands.aim(false)
+		send("sprint", false)
+	end
+	if traderUI then
+		if payload then
+			traderUI.open(payload)
+		else
+			traderUI.close()
+		end
+	end
+	updateMouse()
+end
+
+local function setMap(open: boolean)
+	if open and state.traderOpen then
+		setTrader(nil)
+	end
+	if open and state.adminOpen then
+		state.adminOpen = false
+		if admin then
+			admin.setOpen(false)
+		end
+	end
+	if open and state.menuOpen then
+		if opened then
+			opened = nil
+			table.clear(state.loot)
+			state.lootName = nil
+			send("close")
+		end
+		state.menuOpen = false
+		if menus and menus.page() then
+			menus.close()
+		end
+	end
+	state.mapOpen = open
+	if open and hands then
+		hands.press(false)
+		hands.aim(false)
+		send("sprint", false)
+	end
+	if worldMap then
+		worldMap.setOpen(open)
+	end
+	if hud then
+		hud.setHidden(state.menuOpen)
+	end
+	updateMouse()
 end
 
 local function setAdmin(open: boolean)
 	if open and not state.isAdmin then
 		return
+	end
+	if open and state.traderOpen then
+		setTrader(nil)
+	end
+	if open and state.mapOpen then
+		setMap(false)
 	end
 	if open and state.menuOpen then
 		if opened then
@@ -185,8 +265,17 @@ local function setAdmin(open: boolean)
 end
 
 local function setMenu(page: string?)
+	if page and state.traderOpen then
+		setTrader(nil)
+	end
 	if page and state.adminOpen then
 		setAdmin(false)
+	end
+	if page and state.mapOpen then
+		setMap(false)
+	end
+	if page ~= "craft" then
+		state.station = nil
 	end
 	if page ~= "loot" and opened then
 		opened = nil
@@ -252,6 +341,32 @@ end
 local REACH = 9
 local focus: Instance?, focusIs: any = nil, nil
 local focusBase: Model? = nil
+local focusVehicle: Model? = nil
+local focusTrader: Model? = nil
+local focusSatchel: Model? = nil
+local wireSource: Model? = nil
+
+local function findAttrModel(inst: Instance?, attrName: string): Model?
+	local cur = inst
+	while cur and cur ~= workspace do
+		if cur:IsA("Model") and cur:GetAttribute(attrName) then
+			return cur
+		end
+		cur = cur.Parent
+	end
+	return nil
+end
+
+local function findVehicle(inst: Instance?): Model?
+	local cur = inst
+	while cur and cur ~= workspace do
+		if cur:IsA("Model") and cur:GetAttribute("Vehicle") then
+			return cur
+		end
+		cur = cur.Parent
+	end
+	return nil
+end
 
 local function findBaseBlock(inst: Instance?): Model?
 	local cur = inst
@@ -294,6 +409,15 @@ local function lookAround()
 	local character = player.Character
 	local thing, def = nil, nil
 	focusBase = nil
+	focusVehicle = nil
+	focusTrader = nil
+	focusSatchel = nil
+
+	if state.driving then
+		focus, focusIs = nil, nil
+		hud.look(nil)
+		return
+	end
 
 	-- If holding a placeable building item, show live hologram snap/support hint
 	if builder and builder.active() then
@@ -303,7 +427,7 @@ local function lookAround()
 		return
 	end
 
-	if character and not state.lobby and not state.menuOpen and not state.adminOpen then
+	if character and not state.lobby and not state.menuOpen and not state.adminOpen and not state.mapOpen and not state.traderOpen then
 		local params = RaycastParams.new()
 		local ignore: { Instance } = { character }
 		local vm = workspace:FindFirstChild("_Viewmodel")
@@ -318,6 +442,18 @@ local function lookAround()
 		local eye = camera.CFrame
 		local hit = workspace:Raycast(eye.Position, eye.LookVector * Building.REACH, params)
 		if hit then
+			local trM = findAttrModel(hit.Instance, "TraderId")
+			if trM and hit.Distance <= 16 then
+				focusTrader = trM
+			end
+			local satM = findAttrModel(hit.Instance, "QuestSatchel")
+			if satM and hit.Distance <= 14 then
+				focusSatchel = satM
+			end
+			local vehM = findVehicle(hit.Instance)
+			if vehM and hit.Distance <= 14 then
+				focusVehicle = vehM
+			end
 			local baseM = findBaseBlock(hit.Instance)
 			if baseM then
 				focusBase = baseM
@@ -326,10 +462,33 @@ local function lookAround()
 				thing, def = Items.thing(hit.Instance)
 			end
 		end
-		if not focusBase and (not def or not (def.take or def.loot)) then -- small things are easy to miss by a finger
+		if not focusTrader and not focusSatchel and not focusVehicle and not focusBase and (not def or not (def.take or def.takeMag or def.loot or def.station)) then -- small things are easy to miss by a finger
 			hit = workspace:Spherecast(eye.Position, 0.45, eye.LookVector * REACH, params)
 			thing, def = Items.thing(hit and hit.Instance)
 		end
+	end
+
+	if focusTrader then
+		focus, focusIs = nil, nil
+		local tName = (focusTrader:GetAttribute("TraderName") or "Trader") :: string
+		local spec = (focusTrader:GetAttribute("TraderSpecialty") or "Shop & Quests") :: string
+		hud.look(`Talk to {tName}`, `{spec} — Buy · Sell · Quests`)
+		return
+	end
+	if focusSatchel then
+		focus, focusIs = nil, nil
+		hud.look("Grab Courier Satchel", "Active Fetch Quest Objective")
+		return
+	end
+
+	if focusVehicle then
+		focus, focusIs = nil, nil
+		local vName = (focusVehicle:GetAttribute("VehicleName") or "Vehicle") :: string
+		local fuel = (focusVehicle:GetAttribute("Fuel") or 0) :: number
+		local fuelMax = (focusVehicle:GetAttribute("FuelMax") or 0) :: number
+		local fuelStr = if fuelMax > 0 then `Fuel {math.round(fuel / fuelMax * 100)}%` else "Pedal Power"
+		hud.look(`Drive {vName} ({fuelStr})`, "[T] Trunk  ·  [R] Refuel  ·  [P] Pack Up")
+		return
 	end
 
 	if focusBase then
@@ -337,9 +496,27 @@ local function lookAround()
 		local pid = focusBase:GetAttribute("Piece") :: string?
 		local piece = if pid then Building.PIECES[pid] else nil
 		local upNote = upgradeHint(focusBase)
+		local heldStack = state.belt[state.held]
+		if heldStack and heldStack.id == "wiretool" and piece and piece.electric then
+			if wireSource and wireSource.Parent and wireSource ~= focusBase then
+				hud.lookRaw(`[LMB] Connect Wire -> {piece.name}`, `From {wireSource:GetAttribute("Piece") or "Source"}`)
+			else
+				hud.lookRaw(`[LMB] Start Wire from {piece.name}`, "Then Left-Click a trap, light, or fence post")
+			end
+			return
+		end
 		if piece and piece.door then
 			local action = if focusBase:GetAttribute("Open") then "Close" else "Open"
 			hud.look(`{action} {piece.name}`, upNote)
+			return
+		elseif piece and piece.electric == "generator" then
+			local on = focusBase:GetAttribute("GenOn") == true
+			local fuel = (focusBase:GetAttribute("GenFuel") or 0) :: number
+			local loadW = (focusBase:GetAttribute("GenLoad") or 0) :: number
+			hud.look(`{if on then "Stop" else "Start"} Generator (Fuel {fuel}/200 · {loadW}W/300W)`, "Hold Gas Can + [E] to refuel · Use Wire Tool [LMB] to connect traps")
+			return
+		elseif piece and piece.station then
+			hud.look(`Use {piece.name}`, upNote or "Crafting Station")
 			return
 		elseif piece and piece.storage then
 			hud.look(`Open {piece.name}`, upNote)
@@ -353,12 +530,16 @@ local function lookAround()
 		end
 	end
 
-	if not def or not (def.take or def.loot) then
+	if not def or not (def.take or def.takeMag or def.loot or def.station) then
 		thing, def = nil, nil
 	end
 	focus, focusIs = thing, def
-	if def and def.take then
+	if def and def.takeMag then
+		hud.look(`Take {def.name}`, "Read in bag to unlock recipes")
+	elseif def and def.take then
 		hud.look(`Take {def.name}`, if def.take[2] > 1 then `{def.take[2]} of them` else nil)
+	elseif def and def.station and (not def.loot or (thing and thing:GetAttribute("Empty"))) then
+		hud.look(`Use {def.name}`, "Crafting Station")
 	elseif def and thing then
 		local note = if thing:GetAttribute("Empty") then "Empty" elseif thing:GetAttribute("Searched") then "Searched" else nil
 		hud.look(`Search {def.name}`, note)
@@ -367,10 +548,20 @@ local function lookAround()
 	end
 end
 local function use()
-	if state.adminOpen then
+	if state.traderOpen then
+		setTrader(nil)
+	elseif state.mapOpen then
+		setMap(false)
+	elseif state.adminOpen then
 		setAdmin(false)
 	elseif state.menuOpen then
 		setMenu(nil)
+	elseif focusTrader then
+		send("trader", "open", focusTrader:GetAttribute("TraderId"))
+	elseif focusSatchel then
+		send("takeSatchel", focusSatchel)
+	elseif focusVehicle then
+		send("vehicle", "mount", focusVehicle)
 	elseif focusBase then
 		local pid = focusBase:GetAttribute("Piece") :: string?
 		local piece = if pid then Building.PIECES[pid] else nil
@@ -379,8 +570,10 @@ local function use()
 			Sounds.play("open", camera)
 		end
 		send("interact", focusBase)
-	elseif focus and focusIs.take then
+	elseif focus and (focusIs.take or focusIs.takeMag) then
 		send("take", focus)
+	elseif focus and focusIs.station and (not focusIs.loot or focus:GetAttribute("Empty")) then
+		send("station", focus)
 	elseif focus then
 		opened = focus
 		send("open", focus)
@@ -431,9 +624,9 @@ function build()
 
 	local roots: { Frame } = {}
 	local scale, view
-	for order, name in { "HUD", "Menu", "Lobby", "Admin" } do
+	for order, name in { "HUD", "Menu", "Lobby", "Admin", "Map", "Trader" } do
 		local gui = Kit.new("ScreenGui", {
-			Name = name, DisplayOrder = if name == "Admin" then 25 else order * 10, ResetOnSpawn = false,
+			Name = name, DisplayOrder = if name == "Trader" then 26 elseif name == "Admin" or name == "Map" then 25 else order * 10, ResetOnSpawn = false,
 			ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, SafeAreaCompatibility = Enum.SafeAreaCompatibility.None,
 			ZIndexBehavior = Enum.ZIndexBehavior.Sibling, ClipToDeviceSafeArea = false,
 		}, playerGui)
@@ -480,6 +673,7 @@ function build()
 		hold = hold,
 		toggleHorde = function() setHorde(not state.horde) end,
 		toggleAdmin = function() setAdmin(not state.adminOpen) end,
+		toggleMap = function() setMap(not state.mapOpen) end,
 	})
 	menus = Menus.new(roots[2], view, state, {
 		close = function() setMenu(nil) end,
@@ -500,10 +694,30 @@ function build()
 			send("admin", cmd, a, b)
 		end,
 	})
-	screens[1].Enabled, screens[3].Enabled, screens[4].Enabled = not state.lobby, state.lobby, not state.lobby
+	worldMap = WorldMap.new(roots[5], view, state, {
+		close = function() setMap(false) end,
+		setWaypoint = function(pos: Vector3?)
+			state.waypoint = pos
+			if worldMap then
+				worldMap.refresh()
+			end
+			say(if pos then "Waypoint pinned on compass" else "Waypoint cleared")
+		end,
+		teleport = function(cityId: string)
+			send("admin", "tp", cityId)
+		end,
+	})
+	traderUI = TraderUI.new(roots[6], view, state, {
+		close = function() setTrader(nil) end,
+		send = send,
+	})
+	screens[1].Enabled, screens[3].Enabled, screens[4].Enabled, screens[5].Enabled, screens[6].Enabled = not state.lobby, state.lobby, not state.lobby, not state.lobby, not state.lobby
 	hud.refresh()
 	if state.adminOpen then
 		admin.setOpen(true)
+	end
+	if state.mapOpen then
+		worldMap.setOpen(true)
 	end
 	task.defer(function()
 		hud.placeTouch(jumpRect(roots[1], scale))
@@ -544,24 +758,59 @@ end
 local function toggle(page: string)
 	setMenu(if menus.page() == page then nil else page)
 end
-bind("Craft", { Enum.KeyCode.Tab, Enum.KeyCode.C, Enum.KeyCode.ButtonY }, function() toggle("craft") end)
+bind("Craft", { Enum.KeyCode.Tab, Enum.KeyCode.ButtonY }, function() toggle("craft") end)
+bind("Skills", { Enum.KeyCode.K }, function() toggle("skills") end)
 bind("Use", { Enum.KeyCode.E, Enum.KeyCode.ButtonX }, use)
 bind("Reload", { Enum.KeyCode.R, Enum.KeyCode.ButtonL1 }, function()
-	if not state.menuOpen and not state.adminOpen then
-		if builder and builder.active() then
+	if not state.menuOpen and not state.adminOpen and not state.mapOpen then
+		if focusVehicle then
+			send("vehicle", "refuel", focusVehicle)
+		elseif builder and builder.active() then
 			builder.rotate()
 		else
 			hands.reload()
 		end
 	end
 end)
+bind("VehicleTrunk", { Enum.KeyCode.T }, function()
+	if not state.menuOpen and not state.adminOpen and not state.mapOpen and focusVehicle then
+		opened = focusVehicle
+		Sounds.play("open", camera)
+		send("vehicle", "trunk", focusVehicle)
+	end
+end)
+bind("VehiclePack", { Enum.KeyCode.P }, function()
+	if not state.menuOpen and not state.adminOpen and not state.mapOpen and focusVehicle then
+		send("vehicle", "pack", focusVehicle)
+	end
+end)
+bind("Headlights", { Enum.KeyCode.F }, function()
+	if not state.menuOpen and not state.adminOpen and not state.mapOpen and state.driving then
+		send("vehicle", "lights")
+	end
+end)
 bind("Drop", { Enum.KeyCode.G }, function()
-	if not state.menuOpen and not state.adminOpen then
+	if not state.menuOpen and not state.adminOpen and not state.mapOpen then
 		send("drop", "belt", state.held)
 	end
 end)
 bind("Swing", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, function()
-	if not state.menuOpen and not state.adminOpen then
+	if not state.menuOpen and not state.adminOpen and not state.mapOpen and not state.traderOpen then
+		local heldStack = state.belt[state.held]
+		if heldStack and heldStack.id == "wiretool" and focusBase then
+			local pid = focusBase:GetAttribute("Piece") :: string?
+			local piece = if pid then Building.PIECES[pid] else nil
+			if piece and piece.electric then
+				if not wireSource or not wireSource.Parent or wireSource == focusBase then
+					wireSource = focusBase
+					say(`Wire started on {piece.name} — Left-Click another electric device`)
+				else
+					send("wire", wireSource, focusBase)
+					wireSource = nil
+				end
+				return
+			end
+		end
 		if builder and builder.active() then
 			builder.tryPlace()
 		else
@@ -570,7 +819,7 @@ bind("Swing", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, function(
 	end
 end, function() hands.press(false) end)
 bind("Aim", { Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2 }, function()
-	if state.menuOpen or state.adminOpen then
+	if state.menuOpen or state.adminOpen or state.mapOpen or state.traderOpen then
 		return
 	end
 	local stack = state.belt[state.held]
@@ -582,14 +831,31 @@ bind("Aim", { Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2 }, function()
 	hands.aim(true)
 end, function() hands.aim(false) end)
 bind("Sprint", { Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3 }, function() send("sprint", true) end, function() send("sprint", false) end)
+bind("CrouchToggle", { Enum.KeyCode.C }, function()
+	if not state.menuOpen and not state.adminOpen and not state.mapOpen then
+		send("crouch", not state.crouching)
+	end
+end)
+bind("CrouchHold", { Enum.KeyCode.LeftControl }, function()
+	if not state.menuOpen and not state.adminOpen and not state.mapOpen then
+		send("crouch", true)
+	end
+end, function()
+	send("crouch", false)
+end)
 bind("Horde", { Enum.KeyCode.H }, function() setHorde(not state.horde) end)
 bind("DevPanel", { Enum.KeyCode.F2 }, function()
 	if state.isAdmin then
 		setAdmin(not state.adminOpen)
 	end
 end)
+bind("WorldMap", { Enum.KeyCode.M }, function()
+	setMap(not state.mapOpen)
+end)
 bind("Back", { Enum.KeyCode.ButtonB }, function()
-	if state.adminOpen then
+	if state.mapOpen then
+		setMap(false)
+	elseif state.adminOpen then
 		setAdmin(false)
 	else
 		setMenu(nil)
@@ -599,7 +865,7 @@ for place, code in { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enu
 	bind(`Hold{place}`, { code }, function() hold(place) end)
 end
 UserInputService.InputChanged:Connect(function(input, processed)
-	if not processed and input.UserInputType == Enum.UserInputType.MouseWheel and not state.lobby and not state.menuOpen and not state.adminOpen then
+	if not processed and input.UserInputType == Enum.UserInputType.MouseWheel and not state.lobby and not state.menuOpen and not state.adminOpen and not state.mapOpen then
 		local dir = if input.Position.Z > 0 then -1 else 1
 		hold((state.held - 1 + dir) % Items.BELT + 1)
 	end
@@ -648,6 +914,9 @@ local HEAR: { [string]: (...any) -> () } = {
 		table.move(queue, 1, #queue, 1, state.queue)
 		hud.refresh()
 		menus.refresh()
+		if traderUI then
+			traderUI.refresh()
+		end
 	end,
 	loot = function(name, inside)
 		if not opened then
@@ -677,13 +946,35 @@ local HEAR: { [string]: (...any) -> () } = {
 	reload = function(seconds) hands.reloading(seconds) end,
 	shot = function(character, id) hands.shot(character, id) end,
 	broke = Hands.broke,
-	zHit = function(zName: string, hp: number, maxHp: number, headshot: boolean, killed: boolean)
+	zHit = function(zName: string, hp: number, maxHp: number, headshot: boolean, killed: boolean, sneak: boolean?)
 		if hud then
-			hud.hit(headshot)
-			hud.struck(zName, hp, maxHp, true, headshot)
+			hud.hit(headshot or sneak == true)
+			hud.struck(zName, hp, maxHp, true, headshot, sneak)
 			if killed then
-				hud.say(if headshot then `HEADSHOT KILL — {zName}` else `KILLED {zName}`, if headshot then Kit.AMBER else Kit.WHITE)
+				local label = if sneak and headshot then `2.5x SNEAK HEADSHOT — {zName}` elseif sneak then `2.5x SNEAK KILL — {zName}` elseif headshot then `HEADSHOT KILL — {zName}` else `KILLED {zName}`
+				hud.say(label, if sneak then Color3.fromRGB(84, 232, 255) elseif headshot then Kit.AMBER else Kit.WHITE)
 			end
+		end
+	end,
+	boom = function(pos: Vector3, kind: string)
+		Sounds.at("crash", pos)
+		Hands.puff(pos, Vector3.yAxis, if kind == "fire" then "metal" else "stone")
+		if kind ~= "fire" then
+			local att = Instance.new("Attachment")
+			att.Position = pos
+			att.Parent = workspace.Terrain
+			local blast = Instance.new("ParticleEmitter")
+			blast.Enabled = false
+			blast.Texture = "rbxasset://textures/particles/fire_main.dds"
+			blast.Color = ColorSequence.new(Color3.fromRGB(255, 224, 120), Color3.fromRGB(160, 42, 16))
+			blast.LightEmission = 1
+			blast.Size = NumberSequence.new(3.5, 0.5)
+			blast.Lifetime = NumberRange.new(0.25, 0.55)
+			blast.Speed = NumberRange.new(18, 42)
+			blast.SpreadAngle = Vector2.new(180, 180)
+			blast.Parent = att
+			blast:Emit(28)
+			game:GetService("Debris"):AddItem(att, 1.5)
 		end
 	end,
 	hurt = function(_damage: number, _fromPos: Vector3?)
@@ -709,6 +1000,43 @@ local HEAR: { [string]: (...any) -> () } = {
 		if hud then
 			hud.hit(false)
 			hud.struck(name, hp, maxHp, false, false)
+		end
+	end,
+	prog = function(p: any)
+		if type(p) == "table" then
+			state.prog = p
+			if menus then
+				menus.refresh()
+			end
+			if hud then
+				hud.refresh()
+			end
+			if traderUI then
+				traderUI.refresh()
+			end
+		end
+	end,
+	armor = function(a: any)
+		if type(a) == "table" then
+			state.armor = a
+			if menus then
+				menus.refresh()
+			end
+		end
+	end,
+	trader = function(payload: any)
+		if payload then
+			setTrader(payload)
+		end
+	end,
+	turretShot = function(pos: Vector3, kind: string?)
+		Sounds.at(kind or "pistol", pos)
+	end,
+	station = function(st: string)
+		state.station = st
+		setMenu("craft")
+		if menus then
+			menus.refresh()
 		end
 	end,
 }
@@ -746,6 +1074,14 @@ local function readPlayerAdminAttrs()
 	state.infAmmo = player:GetAttribute("InfAmmo") == true
 	state.speedMult = (player:GetAttribute("SpeedMult") or 1) :: number
 	state.kills = (player:GetAttribute("Kills") or 0) :: number
+	state.crouching = player:GetAttribute("Crouching") == true
+	state.bleed = (player:GetAttribute("Bleed") or 0) :: number
+	state.infection = (player:GetAttribute("Infection") or 0) :: number
+	state.brokenLeg = (player:GetAttribute("BrokenLeg") or 0) :: number
+	state.buffCoffee = (player:GetAttribute("BuffCoffee") or 0) :: number
+	state.buffVitamins = (player:GetAttribute("BuffVitamins") or 0) :: number
+	state.buffSteroids = (player:GetAttribute("BuffSteroids") or 0) :: number
+	state.questText = (player:GetAttribute("QuestText") or "") :: string
 	if hud then
 		hud.refresh()
 	end
@@ -753,7 +1089,7 @@ local function readPlayerAdminAttrs()
 		admin.refresh()
 	end
 end
-for _, attr in { "IsAdmin", "GodMode", "InfAmmo", "SpeedMult", "Kills" } do
+for _, attr in { "IsAdmin", "GodMode", "InfAmmo", "SpeedMult", "Kills", "Crouching", "Bleed", "Infection", "BrokenLeg", "BuffCoffee", "BuffVitamins", "BuffSteroids", "QuestText" } do
 	player:GetAttributeChangedSignal(attr):Connect(readPlayerAdminAttrs)
 end
 readPlayerAdminAttrs()
@@ -813,6 +1149,8 @@ playerGui.DescendantAdded:Connect(function(added)
 	end
 end)
 local lookWait = 0
+local locWait = 0
+local lastCityId: string? = "Harlow"
 RunService.RenderStepped:Connect(function(dt)
 	if state.lobby then
 		camera.CameraType = Enum.CameraType.Scriptable -- Roblox's own camera script takes it back when the character loads
@@ -827,8 +1165,89 @@ RunService.RenderStepped:Connect(function(dt)
 		menus.step()
 	end
 	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local myHum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if myHum and not state.lobby then
+		local seatVeh = if myHum.SeatPart then findVehicle(myHum.SeatPart) else nil
+		if seatVeh then
+			local prevNull = state.driving == nil
+			state.driving = {
+				name = seatVeh:GetAttribute("VehicleName") or "Vehicle",
+				speed = seatVeh:GetAttribute("Speed") or 0,
+				fuel = seatVeh:GetAttribute("Fuel") or 0,
+				fuelMax = seatVeh:GetAttribute("FuelMax") or 0,
+				lights = seatVeh:GetAttribute("Lights") == true,
+			}
+			if prevNull then
+				player.CameraMinZoomDistance = 12
+				player.CameraMaxZoomDistance = 18
+			end
+			if hud then
+				hud.refresh()
+			end
+		elseif state.driving ~= nil then
+			state.driving = nil
+			player.CameraMinZoomDistance = 0.5
+			player.CameraMaxZoomDistance = 0.5
+			if hud then
+				hud.refresh()
+			end
+		end
+		local targetOff = Vector3.new(0, if state.crouching and not state.driving then -1.45 else 0, 0)
+		myHum.CameraOffset = myHum.CameraOffset:Lerp(targetOff, math.clamp(dt * 12, 0, 1))
+	end
+	locWait -= dt
+	if locWait <= 0 and myRoot then
+		locWait = 0.5
+		local pName, pSkulls, pTemp, cityId = Town.infoAt(myRoot.Position.X, myRoot.Position.Z)
+		if pName ~= state.place or pSkulls ~= state.skulls or pTemp ~= state.tempC then
+			state.place, state.skulls, state.tempC = pName, pSkulls, pTemp
+			if hud then
+				hud.refresh()
+			end
+		end
+		if cityId ~= lastCityId then
+			lastCityId = cityId
+			if cityId and not state.lobby and hud then
+				hud.say(`ENTERING {pName}`, if pSkulls >= 4 then Kit.RED else Kit.AMBER)
+			end
+		end
+	end
 	local zBearing = if state.horde and myRoot then ZombieFX.nearestBearing(myRoot.Position) else nil
-	hud.step(dt, math.deg(math.atan2(look.X, -look.Z)) % 360, zBearing)
+	local extra: { way: number?, drop: number?, quest: number? } = {}
+	if myRoot then
+		local function bearingTo(target: Vector3): number
+			local d = target - myRoot.Position
+			return math.deg(math.atan2(d.X, -d.Z)) % 360
+		end
+		if typeof(state.waypoint) == "Vector3" then
+			extra.way = bearingTo(state.waypoint)
+		end
+		local qPos = player:GetAttribute("QuestPos")
+		if typeof(qPos) == "Vector3" then
+			extra.quest = bearingTo(qPos)
+		end
+		local rawDrops = ReplicatedStorage:GetAttribute("Airdrops")
+		if type(rawDrops) == "string" and #rawDrops > 2 then
+			local ok, list = pcall(HttpService.JSONDecode, HttpService, rawDrops)
+			if ok and type(list) == "table" then
+				local bestD, bestPos = math.huge, nil
+				for _, d in list :: { any } do
+					local p = Vector3.new(d.x, myRoot.Position.Y, d.z)
+					local dist = (p - myRoot.Position).Magnitude
+					if dist < bestD then
+						bestD, bestPos = dist, p
+					end
+				end
+				if bestPos then
+					extra.drop = bearingTo(bestPos)
+				end
+			end
+		end
+	end
+	if state.mapOpen and worldMap and locWait == 0.5 then
+		worldMap.refresh()
+	end
+	hud.step(dt, math.deg(math.atan2(look.X, -look.Z)) % 360, zBearing, extra)
 end)
 
 -- Lets a test jump to a screen: set Preview to lobby, hud, horde, craft, loot or ready.

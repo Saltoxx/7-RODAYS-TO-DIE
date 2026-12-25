@@ -456,7 +456,10 @@ function Hands.new(state: any, act: any)
 		if def and def.made then
 			return def.made
 		end
-		return if part:IsA("Terrain") then "dirt" elseif part:FindFirstAncestor("Harlow") and part.Name:find("^Shop") then "stone" else "wood"
+		return if part:IsA("Terrain") then "dirt"
+			elseif part.Name:find("^Shop") or part.Name:find("^Concrete") or part.Name:find("^HouseFoundation") or part.Name:find("^Chimney") or part.Name:find("^RoadBarrier") then "stone"
+			elseif part.Name:find("^Steel") or part.Name:find("^FuelPump") or part.Name:find("^Generator") or part.Name:find("^ChainLink") then "metal"
+			else "wood"
 	end
 
 	local function shoot(stack: Items.Stack, item: Items.Item, held: Model)
@@ -470,8 +473,12 @@ function Hands.new(state: any, act: any)
 		if not state.infAmmo then
 			stack.clip = (stack.clip :: number) - 1 -- shown at once; the server's count follows
 		end
-		kick = math.min(1.4, kick + 1)
-		flashOn(vmProp or held, item)
+		kick = math.min(1.4, kick + (if item.silent then 0.35 else 1))
+		if item.silent then
+			Sounds.play("swing", (vmProp and vmProp.PrimaryPart or held.PrimaryPart) :: BasePart, 1.45)
+		else
+			flashOn(vmProp or held, item)
+		end
 		local hits = {}
 		for _ = 1, item.pellets :: number do
 			local spreadScale = if (item.pellets :: number) > 1 then (1 - 0.25 * aim) else (1 - 0.85 * aim)
@@ -502,6 +509,14 @@ function Hands.new(state: any, act: any)
 		end
 		if item.ammo then
 			shoot(stack, item, held)
+		elseif item.vehicle then
+			busy = now + 0.8
+			act.send("deployVehicle")
+		elseif item.throwable then
+			busy = now + 0.85
+			local eye = camera.CFrame
+			act.send("throw", eye.Position + eye.LookVector * 2.2, eye.LookVector)
+			Sounds.play("swing", (vmProp and vmProp.PrimaryPart or held.PrimaryPart) :: BasePart, 1.35)
 		elseif item.effort then
 			if state.stamina < item.effort then
 				busy = now + 0.5
@@ -511,7 +526,7 @@ function Hands.new(state: any, act: any)
 			busy = now + item.seconds :: number
 			act.send("swing")
 			Sounds.play("swing", (vmProp and vmProp.PrimaryPart or held.PrimaryPart) :: BasePart, 1.25 - 0.3 * (item.seconds :: number))
-		elseif item.said then
+		elseif item.said or item.mag then
 			busy = now + 1
 			act.send("use", "belt", state.held)
 		end
@@ -531,8 +546,12 @@ function Hands.new(state: any, act: any)
 	end
 	function self.reload()
 		local stack, item = holding()
-		if stack and item and item.ammo and stack.clip ~= item.clip and os.clock() > reloadFrom + reloadFor then
-			act.send("reload")
+		if stack and item and item.ammo and os.clock() > reloadFrom + reloadFor then
+			local ext = stack.mods and table.find(stack.mods, "mod_extmag") ~= nil
+			local maxC = if ext then math.ceil((item.clip or 0) * 1.5) else (item.clip or 0)
+			if stack.clip ~= maxC then
+				act.send("reload")
+			end
 		end
 	end
 	function self.reloading(seconds: number)
@@ -615,7 +634,7 @@ function Hands.new(state: any, act: any)
 			local settle = 1 - math.exp(-12 * dt)
 			sway = sway:Lerp(Vector2.new(math.clamp(dy * 1.4, -0.1, 0.1), math.clamp(dx * 1.4, -0.1, 0.1)), settle)
 			kick *= math.exp(-11 * dt)
-			local uiOpen = state.menuOpen or state.adminOpen
+			local uiOpen = state.menuOpen or state.adminOpen or state.mapOpen
 			local want = aiming and not uiOpen and item.aim ~= nil and now > reloadFrom + reloadFor
 			if want ~= sentAim then
 				sentAim = want

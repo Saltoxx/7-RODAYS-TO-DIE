@@ -35,7 +35,7 @@ export type Spec = {
 
 local rgb = Color3.fromRGB
 
-Zombies.ORDER = { "drifter", "farmer", "neighbor", "bloater" }
+Zombies.ORDER = { "drifter", "farmer", "neighbor", "bloater", "cop", "spider", "screamer", "demolisher" }
 
 Zombies.ALL = {
 	drifter = {
@@ -150,25 +150,149 @@ Zombies.ALL = {
 			head = 1.08,
 		},
 	},
+	cop = {
+		id = "cop",
+		name = "Infected Cop",
+		model = "ZombieCop",
+		health = 340,
+		damage = 28,
+		walk = 5.8,
+		run = 12.2,
+		attackRange = 6.0,
+		attackRate = 1.5,
+		windup = 0.4,
+		stagger = 0.1,
+		scale = 1.14,
+		pitch = 0.66,
+		weight = 7,
+		lootChance = 0.7,
+		hunch = 12,
+		stride = 0.88,
+		profile = {
+			skin = rgb(114, 146, 96),
+			shirt = rgb(36, 48, 74),
+			pants = rgb(32, 38, 52),
+			height = 1.1,
+			width = 1.34,
+			depth = 1.36,
+			head = 1.06,
+		},
+	},
+	spider = {
+		id = "spider",
+		name = "Spider Leaper",
+		model = "ZombieSpider",
+		health = 115,
+		damage = 16,
+		walk = 9.2,
+		run = 18.5,
+		attackRange = 5.2,
+		attackRate = 0.9,
+		windup = 0.22,
+		stagger = 0.24,
+		scale = 0.92,
+		pitch = 1.28,
+		weight = 9,
+		lootChance = 0.3,
+		hunch = 36,
+		stride = 1.4,
+		profile = {
+			skin = rgb(118, 122, 118),
+			shirt = rgb(72, 74, 68),
+			pants = rgb(44, 46, 48),
+			height = 0.86,
+			width = 0.78,
+			depth = 0.82,
+			head = 0.92,
+		},
+	},
+	screamer = {
+		id = "screamer",
+		name = "Screamer",
+		model = "ZombieScreamer",
+		health = 125,
+		damage = 15,
+		walk = 7.4,
+		run = 15.8,
+		attackRange = 5.0,
+		attackRate = 1.05,
+		windup = 0.26,
+		stagger = 0.28,
+		scale = 0.96,
+		pitch = 1.48,
+		weight = 2,
+		lootChance = 0.55,
+		hunch = 14,
+		stride = 1.15,
+		profile = {
+			skin = rgb(186, 190, 184),
+			shirt = rgb(198, 196, 190),
+			pants = rgb(172, 170, 164),
+			height = 0.95,
+			width = 0.8,
+			depth = 0.8,
+			head = 0.96,
+		},
+	},
+	demolisher = {
+		id = "demolisher",
+		name = "Demolisher",
+		model = "ZombieDemolisher",
+		health = 650,
+		damage = 40,
+		walk = 6.2,
+		run = 13.8,
+		attackRange = 6.6,
+		attackRate = 1.55,
+		windup = 0.42,
+		stagger = 0.04,
+		scale = 1.24,
+		pitch = 0.56,
+		weight = 3,
+		lootChance = 0.9,
+		hunch = 10,
+		stride = 0.85,
+		profile = {
+			skin = rgb(116, 118, 106),
+			shirt = rgb(62, 74, 58),
+			pants = rgb(48, 52, 46),
+			height = 1.22,
+			width = 1.32,
+			depth = 1.28,
+			head = 1.05,
+		},
+	},
 } :: { [string]: Spec }
 
-function Zombies.pick(r: Random, horde: boolean?): string
+function Zombies.pick(r: Random, horde: boolean?, skulls: number?): string
+	local sk = skulls or 2
 	local total = 0
-	for _, id in Zombies.ORDER do
+	local function weightOf(id: string): number
 		local w = Zombies.ALL[id].weight
-		if horde and (id == "neighbor" or id == "bloater") then
-			w = math.floor(w * 1.6)
+		if id == "screamer" then
+			return 0 -- Screamers spawn via Chunk Heatmap or Admin
 		end
-		total += w
+		if id == "demolisher" then
+			if not horde and sk < 5 then
+				return 0
+			end
+			return if horde then w * 2 else w
+		end
+		if id == "cop" and not horde and sk < 3 then
+			return math.max(1, math.floor(w * 0.3))
+		end
+		if horde and (id == "neighbor" or id == "bloater" or id == "cop" or id == "spider") then
+			return math.floor(w * 1.8)
+		end
+		return w
+	end
+	for _, id in Zombies.ORDER do
+		total += weightOf(id)
 	end
 	local roll = r:NextNumber(0, total)
 	local acc = 0
 	for _, id in Zombies.ORDER do
-		local w = Zombies.ALL[id].weight
-		if horde and (id == "neighbor" or id == "bloater") then
-			w = math.floor(w * 1.6)
-		end
-		acc += w
+		acc += weightOf(id)
 		if roll <= acc then
 			return id
 		end
