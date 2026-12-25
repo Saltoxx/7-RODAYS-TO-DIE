@@ -13,7 +13,7 @@ PLANTS = ("Pine", "Oak", "DeadTree", "Bush")
 for n in ("PineTallA", "PineTallB", "PineYoung", "OakAutumn", "OakBig", "DeadTree"): B[n] = (-2, 2, -2, 2, 0, 20)   # trunk only
 for n in ("BushDead", "BushGreen"): B[n] = (-1.8, 1.8, -1.8, 1.8, 0, 4)
 B.setdefault("WaterTower", (-11.7, 11.7, -11.7, 11.7, 0, 58)); B.setdefault("GrainSilo", (-8.8, 13.4, -9, 8.8, 0, 43))
-for n in ("ShopSignHardware", "ShopSignGrocery", "ShopSignGarage", "ShopSignDrugs"): B.setdefault(n, B["ShopSign"])
+for n in ("ShopSignHardware", "ShopSignGrocery", "ShopSignGarage"): B.setdefault(n, B["ShopSign"])
 SHELL = ("House", "Shop", "Porch", "Chimney", "FrontDoor"); FLAT = {"Rug", "Curtains"}
 def rect(m, x, y, z, t, tilt=0, shrink=.12, b=None):
     a = b or B[m]; c, s = math.cos(math.radians(t)), math.sin(math.radians(t)); q = [(a[0] + shrink, a[2] + shrink), (a[1] - shrink, a[2] + shrink), (a[1] - shrink, a[3] - shrink), (a[0] + shrink, a[3] - shrink)]
@@ -39,7 +39,7 @@ for n, (a, ra) in enumerate(R):
     for b, rb in R[n + 1:]:
         if abs(a[1] - b[1]) + abs(a[2] - b[2]) > 40 or sh(a[0]) and sh(b[0]) and a[6] == b[6]: continue
         if {a[0], b[0]} in ({"TableWood", "ChairWood"}, {"WaterTower", "FuelCan"}): continue   # tucked in; between the legs
-        if {a[0], b[0]} & {"WaterJar", "CashRegister", "FoodCan", "PillBottle"} or "Fence" in a[0] and "Fence" in b[0]: continue
+        if {a[0], b[0]} & {"WaterJar", "CashRegister", "FoodCan"} or "Fence" in a[0] and "Fence" in b[0]: continue
         if a[6] == b[6] and any(m in ("HouseFloor", "ShopFloor", "ShopBeam") for m in (a[0], b[0])): continue   # loose boards; a pipe column is thinner than its box
         if hit(ra, rb): out[a[0], b[0]] += 1; show.append(f"{a[6]}:{a[0]}({a[1]:.0f},{a[2]:.0f}) x {b[6]}:{b[0]}({b[1]:.0f},{b[2]:.0f})")
 for d, rd in doors:

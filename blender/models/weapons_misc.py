@@ -9,12 +9,12 @@ def spear():
     h = sweep(p, "branch", 40, 10, bump=bump, dome=(.6, 0), jitter=.05); recolor(h, "wood_fresh", lambda c, n: c.z > 95 or c.z < -72.1)
     cut(h, box((0, 0, 99), (.5, 5, 16), "wood_dark", bev=0), smooth=48)
     # head filed out of a car leaf spring: uneven leaf shape, ridge line, tang in the split shaft
-    g.MATS["sp_steel"] = ("metal", (88, 85, 81), (52, 50, 48), {"rust": .16, "rough": .5, "blood": -.1})
+    g.MATS["sp_steel"] = ("metal", (88, 85, 81), (52, 50, 48), {"rust": .16, "rough": .5})
     S = []; hd = [(88, .75, .2, 0), (100, .8, .24, 0), (102.2, 1.2, .27, 0), (103.6, 2.9, .3, .1), (105.5, 3.35, .32, .15), (109, 3.1, .33, .1), (114, 2.55, .32, 0), (119, 1.75, .28, -.05), (122.5, .95, .2, -.02), (124.8, .12, .05, 0)]
     for z, w, t, o in hd:
         S.append([V(q) * U[0] for q in [(0, o + w, z), (t * .55, o + w * .8, z), (t, o + w * .12, z), (t, o - w * .12, z), (t * .55, o - w * .78, z), (0, o - w * .97, z), (-t * .55, o - w * .78, z), (-t, o - w * .12, z), (-t, o + w * .12, z), (-t * .55, o + w * .8, z)]])
     b = g.loft(S, "sp_steel", grain="Z", smooth=12); wd = lambda z: next(a[1] + (c[1] - a[1]) * (z - a[0]) / (c[0] - a[0]) for a, c in zip(hd, hd[1:]) if a[0] <= z <= c[0])
-    recolor(b, "ground_blood", lambda c, n: c.z > 103 and abs(c.y) > .8 * wd(min(c.z, 124.7)))
+    recolor(b, "ground", lambda c, n: c.z > 103 and abs(c.y) > .8 * wd(min(c.z, 124.7)))
     cut(b, *[lat((0, y, z), [(q, -1), (q, 1)], "ground", "X", 7) for y, z, q in ((3.35, 107.4, .3), (-2.75, 111.6, .28), (2.35, 116.4, .2))], smooth=12)
     coil(p, 157.5, 161.5, 6, .25, "cord", 5, 12); coil(p, 168.6, 171.0, 4, .25, "cord", 5, 12)
     for t in (34, -34, 46, -46): lasso([h, b], (0, 0, 99.2 if abs(t) < 40 else 99.5), (1, 0, 0), (0, math.cos(R(t)), math.sin(R(t))), .22, "cord", 16, 5)

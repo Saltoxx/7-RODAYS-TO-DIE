@@ -70,14 +70,14 @@ def room():
     for z, a in ((4.3, 7), (5.9, -5)): g.plank((4.1, 7.5, z), (4.8, .12, .7), "wood_old", (0, a, 0), .02, .1)
     # kitchen run
     put("Stove", -8.55, 5.9, parts=[("StoveDoor", .9)]); put("KitchenSinkUnit", -5.2, 5.9, parts=[("KitchenSinkDoor", .8)]); put("KitchenCupboard", -4.9, 7.0, 4.9, parts=[("KitchenCupboardDoor", .75)]); put("Fridge", -1.75, 5.75, rz=-4, parts=[("FridgeDoor", .8)])
-    put("MedicineCabinet", -9.05, 7.0, 5.1, parts=[("MedicineCabinetDoor", .6)])
+    put("FirstAidCabinet", -9.05, 7.0, 5.1)
     # living side
     put("Curtains", 4.2, 7.0, .95); put("Sofa", 4.6, 5.0, rz=2); put("FloorLamp", 9.3, 5.7, rz=30); put("Armchair", 8.6, .9, rz=-68); put("Rug", 4.4, .9, rz=6); put("Bookshelf", -9.3, 1.0, rz=90)
     put("CRTTelevision", 8.9, -2.3, rz=-62)
     put("TableWood", -3.6, .8, rz=14); put("ChairWood", -5.9, -.9, rz=128); put("ChairBroken", .7, -1.6, rz=35)
     put("TrashCan", 9.2, 3.5, rz=-60); put("TrashCanLid", 1.7, 3.55, .13, rz=20); put("DuffelBag", 4.0, 1.4, .05, rz=-24) ; put("CardboardStack", -8.4, -3.6, rz=70)
     # pickups people would actually find
-    for a in (("FoodCan", -5.0, -2.7, 0, 30), ("FoodCan", -1.2, 1.2, 0, 100), ("BandageRoll", 6.2, -.6, .05, 40), ("ClothPile", 1.7, .9, 0, 30), ("Schematic", 6.6, 1.3, .06, -20), ("PillBottle", -3.75, 5.3, 3.02, 0), ("TapeRoll", -1.9, -2.5, 0, 0)): put(*a)
+    for a in (("FoodCan", -5.0, -2.7, 0, 30), ("FoodCan", -1.2, 1.2, 0, 100), ("BandageRoll", 6.2, -.6, .05, 40), ("ClothPile", 1.7, .9, 0, 30), ("Schematic", 6.6, 1.3, .06, -20), ("TapeRoll", -1.9, -2.5, 0, 0)): put(*a)
     put("WaterJar", -6.9, 5.35, 3.02); put("WaterJarGlass", -6.9, 5.35, 3.02)
     scatter(60, -9, 9.5, -7, 6); papers(12, -8, 8, -6, 4)
     for i in range(6): g.plank((R.uniform(-7, 8), R.uniform(-5, 3), .08 + .01 * i), (R.uniform(.8, 2.2), .1, .05), "wood_fresh", (0, 0, R.uniform(0, 180)), .02, .15)

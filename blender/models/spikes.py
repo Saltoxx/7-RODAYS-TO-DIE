@@ -8,7 +8,7 @@ for ix in range(4):
     for iy in range(4):
         x, y = -1.5 + ix + r.uniform(-.16, .16), -1.5 + iy + r.uniform(-.16, .16)
         h = r.uniform(2.1, 3.2); rad = r.uniform(.15, .21)
-        g.lathe((x, y, 0), [(rad, 0), (rad * 1.02, h * .35), (rad * .92, h - .85), (0, h)], "wood_blood" if r.random() < .75 else "wood",
+        g.lathe((x, y, 0), [(rad, 0), (rad * 1.02, h * .35), (rad * .92, h - .85), (0, h)], "wood_fresh" if r.random() < .75 else "wood",
                 8, (r.uniform(-15, 15), r.uniform(-15, 15), r.uniform(0, 90)), bevel=0, smooth=30, jitter=.05)
 for x in (-1.3, 0, 1.3):                                   # rope lashings: loops round both logs, crossed
     for y in (-1.45, 1.45):

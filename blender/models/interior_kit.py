@@ -78,7 +78,7 @@ def fabric(pattern=None):
             r = n.m("ABSOLUTE", n.m("SUBTRACT", n.noise(n.scale(v, (1, 1.8, 1.4)), sc, 1.5, .4, .6), .5))
             bump_add(n, nt, n.m("MULTIPLY", n.rng(r, 0, .11, 0, 1), zone), am)
         st = n.noise(v, .75, 7, .62); ring = n.m("MULTIPLY", n.rng(st, .53, .56), n.rng(st, .56, .60, 1, .45))
-        c = n.mix(n.m("MULTIPLY", ring, .55), c, (62, 45, 28))                              # water / old blood stains with darker rim
+        c = n.mix(n.m("MULTIPLY", ring, .55), c, (62, 45, 28))                              # old water stains with darker rim
         t = n.m("MULTIPLY_ADD", n.noise(v, 4.5, 6, .65), .7, n.attr("tear", "Fac"))          # torn through to the foam
         hole = n.rng(t, .86, .88); rim = n.rng(t, .78, .86)
         c = n.mix(n.m("MULTIPLY", rim, .7), c, (40, 32, 24))

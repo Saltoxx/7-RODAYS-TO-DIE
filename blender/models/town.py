@@ -2,7 +2,7 @@
 import sys, os
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SIGNS = {"ShopSignHardware": ("HARDWARE", "rockwell", (62, 74, 66), (44, 54, 48), (176, 164, 130)), "ShopSignGrocery": ("GROCERY", "georgiab", (150, 140, 112), (118, 108, 84), (46, 66, 48)),
-         "ShopSignGarage": ("AUTO REPAIR", "impact", (94, 50, 40), (66, 36, 30), (188, 174, 140)), "ShopSignDrugs": ("DRUG STORE", "georgiab", (146, 144, 132), (112, 110, 100), (42, 56, 82))}
+         "ShopSignGarage": ("AUTO REPAIR", "impact", (94, 50, 40), (66, 36, 30), (188, 174, 140))}
 if "masks" in sys.argv:
     from PIL import Image, ImageDraw, ImageFont
     def mask(name, words, font, W, H, box):

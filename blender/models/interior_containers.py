@@ -451,18 +451,6 @@ def CashRegisterDrawer():
     fin("CashRegisterDrawer", 700, 512, attach={"parent": "CashRegister", "at": [0, -.86, .1], "slide": [0, -1.1, 0]}, views=[("front", (.6, -1, .8), .9, None)], mud=0)
 g.MATS["money"] = ("cloth", (112, 122, 94), (82, 92, 70), {})
 
-def MedicineCabinet():
-    """Origin = bottom centre of the back, wall at y=0"""
-    W, H, D, m = 1.7, 2.1, .55, "enamel"
-    for s in (-1, 1): B((s * (W / 2 - .03), -D / 2, H / 2), (.06, D, H), m, grain="Z", bevel=.015)
-    for z in (.03, H - .03): B((0, -D / 2, z), (W - .02, D, .06), m, bevel=.015)
-    B((0, -.03, H / 2), (W - .06, .05, H - .06), m); frame((0, -D + .02, H / 2), (W + .08, H + .08), .09, "chrome", depth=.06, bevel=.015)
-    B((0, -.26, .72), (W - .1, .4, .03), "glass", bevel=0); B((.05, -.26, 1.3), (W - .14, .4, .03), "glass", (0, 5, 0), bevel=0)
-    def bot(x, z, r, h, mt, cap="porcelain", rot=(0, 0, 0)): g.lathe((x, -.25, z), [(r, 0), (r, h * .75), (r * .7, h * .8)], mt, 10, rot, smooth=40); g.lathe((x, -.25, z), [(r * .8, h * .8), (r * .8, h), (0, h)], cap, 10, rot)
-    bot(-.55, .74, .1, .36, "pillo"); bot(-.28, .74, .08, .3, "pillo"); bot(.45, .74, .12, .4, "bk_brown", "plastic"); bot(-.5, .06, .13, .5, "glass", "tin"); bot(.2, .17, .1, .4, "pillo", rot=(90, 0, 60)); carton((.52, -.28, .2), (.42, .24, .28), CARTONS[2], (0, 0, 10))
-    g.lathe((-.35, -.25, 1.28), [(.12, 0), (.12, .24), (.05, .24), (.05, 0)], "gauze", 10); bot(.3, 1.34, .07, .3, "liner", "bk_blue")
-    fin("MedicineCabinet", 1500, 1024, views=OPENV, mud=0)
-g.MATS["pillo"] = ("plain", (160, 84, 30), (116, 54, 20), {"rough": .3})
 g.MATS["mirror"] = ("plain", (118, 126, 126), (92, 100, 102), {"rough": .12})
 def mirrorhook(n, ch, nt):
     """radial crack star, flaking silver at the edges"""
@@ -473,11 +461,4 @@ def mirrorhook(n, ch, nt):
     m = n.m("MAXIMUM", ray, ringc); c = n.mix(m, ch["color"], (24, 26, 26)); fl = n.rng(n.noise(n.attr("gco"), 2.5, 7, .7), .55, .6)
     ch["color"] = n.mix(n.m("MULTIPLY", fl, .7), c, (58, 50, 40)); ch["roughness"] = n.m("MAXIMUM", ch["roughness"], n.m("MULTIPLY", fl, .8)); bump_add(n, nt, m, -1.0)
 HOOKS["mirror"] = mirrorhook
-def MedicineCabinetDoor():
-    W, H = 1.72, 2.12
-    B((W / 2, -.05, H / 2), (W - .06, .05, H - .06), "enamel", grain="Z"); B((W / 2, -.085, H / 2), (W - .16, .03, H - .16), "mirror", bevel=.008, grain="Z")
-    frame((W / 2, -.07, H / 2), (W, H), .09, "chrome", depth=.09, bevel=.02); g.lathe((W - .06, -.11, H * .45), [(.03, 0), (.05, .05), (.05, .08), (0, .09)], "chrome", 8, (90, 0, 0))
-    for z in (.4, H - .4): g.cyl((0, -.03, z), .03, .22, "steel", 6, bevel=0)
-    fin("MedicineCabinetDoor", 300, 512, attach={"parent": "MedicineCabinet", "at": [-.86, -.56, -.01], "axis": "Z", "open_deg": -115}, views=FRONT[:2], mud=0)
-
 run_main(globals())

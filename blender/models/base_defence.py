@@ -139,7 +139,7 @@ def palisade():
     ws = courses_(8, 11, .22)
     for i, (c, w) in enumerate(ws):
         r = w / 2 + .03; h = 5.5 if i == 7 else R.uniform(6.3, 7.7)
-        stake((c - 4, R.uniform(-.07, .07), 0), r, h, .5 if i == 7 else R.uniform(1.3, 1.9), ("bark", "bark", "plank_b", "plank_c")[i % 4], "tip_blood" if i % 4 == 1 else "cutwood", (R.uniform(-1.4, 1.4), R.uniform(-.9, .9), R.uniform(0, 90)), blunt=i == 7)
+        stake((c - 4, R.uniform(-.07, .07), 0), r, h, .5 if i == 7 else R.uniform(1.3, 1.9), ("bark", "bark", "plank_b", "plank_c")[i % 4], "cutwood" if i % 4 == 1 else "cutwood", (R.uniform(-1.4, 1.4), R.uniform(-.9, .9), R.uniform(0, 90)), blunt=i == 7)
     for z, a in ((1.7, .8), (4.7, -1.0)):
         g.cyl((0, .58, z), .25, 7.9, "plank_c", 9, (0, 90 + a, 0), bevel=0, smooth=50, jitter=.08)
         for k in range(0, 11, 2):
@@ -149,7 +149,6 @@ def palisade():
     for x in (-2.6, 2.5): g.cyl((x, 1.65, 2.2), .19, 5.1, "plank_b", 8, (27, 0, 0), bevel=0, smooth=50, jitter=.06)                      # rear props
     fit((8, 3.3, 7.7))
 g.MATS["cutwood"] = ("wood", (134, 114, 86), (82, 65, 47), {})
-g.MATS["tip_blood"] = ("wood", (150, 122, 88), (92, 68, 46), {"blood": .9})
 
 def bag(loc, L, W, H, mat, rot):
     """Filled sack: pillow cross sections, pinched and folded at the sewn ends, sagging."""

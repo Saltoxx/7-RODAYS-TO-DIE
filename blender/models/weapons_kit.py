@@ -22,8 +22,6 @@ g.MATS.update({
     "ground":    ("metal", (158, 157, 153), (108, 107, 104), {"rust": -.07, "rough": .36}),
     "nail":      ("metal", (92, 84, 78), (58, 50, 45), {"rust": 0.5, "rough": .6}),
     "brass":     ("metal", (122, 96, 58), (78, 60, 36), {"rust": 0.05, "rough": .48}),
-    "nail_blood":("metal", (92, 84, 78), (58, 50, 45), {"rust": .5, "rough": .6, "blood": .7}),
-    "ground_blood":("metal", (158, 157, 153), (108, 107, 104), {"rust": 0.04, "rough": .36, "blood": .42}),
     "poly":      ("plain", (44, 44, 45), (32, 32, 33), {"rough": .62}),
     "poly_tan":  ("plain", (108, 94, 70), (84, 72, 54), {"rough": .66}),
     "leather":   ("plain", (84, 56, 37), (46, 31, 21), {"rough": .68}),

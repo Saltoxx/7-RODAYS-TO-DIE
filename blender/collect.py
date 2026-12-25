@@ -3,7 +3,8 @@ import glob, json, os, re, shutil, struct
 P = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); out = os.path.join(P, "upload_remade"); os.makedirs(out, exist_ok=True)
 lua = os.path.join(P, "repo", "src", "ReplicatedStorage", "World", "ModelBounds.luau"); lines = open(lua, encoding="utf8", newline="").read().replace("\r", "").split("\n")
 END = lambda ls: next(i for i, l in enumerate(ls) if l.startswith("}"))
-n = 0; OLD = {"Motorcycle", "Minibike", "Bicycle"}                       # first tries, replaced by the drive_*.py vehicles
+n = 0; OLD = {"Motorcycle", "Minibike", "Bicycle",                        # first tries, replaced by the drive_*.py vehicles
+    "Antibiotics", "HerbalAntibiotics", "Vitamins", "Steroids", "MagMedicalJournal", "MolotovCocktail", "PillBottle", "MedicineCabinet", "MedicineCabinetDoor", "ShopSignDrugs"} # not allowed on Roblox
 files = [os.path.join(os.path.dirname(st), json.load(open(st))["name"] + ".glb") for st in glob.glob(os.path.join(P, "blender", "out", "remade", "*", "stats.json"))]
 lines = [l for l in lines if not re.match(r"\t(%s) = " % "|".join(OLD), l)]
 for src in files + glob.glob(os.path.join(P, "upload_vehicles", "*.glb")):

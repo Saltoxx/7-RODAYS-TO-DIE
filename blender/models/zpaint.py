@@ -19,27 +19,19 @@ class Mat:
     def to(s,ch):
         if ch=="normal": s.nt.links.new(s.bs.outputs[0],s.out.inputs[0])
         else: s.nt.links.new(s.ch[ch],s.em.inputs[0]); s.nt.links.new(s.em.outputs[0],s.out.inputs[0])
-def blood(M,col,rough,th=0.0,k=.92):
-    """old blood: a brown soak, dark dried crust with a hard edge, thin runs below it, specks around it"""
-    g_=M.g; b=M.f("blood"); run=g_.noise(g_.scale(M.v,(13,13,.7)),1,5,.6); spl=g_.noise(M.v,4.2,9,.76); fine=g_.noise(M.v,19,6,.75)
-    f=g_.m("ADD",b,g_.m("ADD",g_.m("MULTIPLY",g_.m("SUBTRACT",run,.5),.95),g_.m("ADD",g_.m("MULTIPLY",g_.m("SUBTRACT",spl,.5),1.5),g_.m("MULTIPLY",g_.m("SUBTRACT",fine,.5),.55))))
-    m=g_.rng(f,.56+th,.63+th); core=g_.rng(f,.62,1.05); c=g_.mix(core,(52,22,16),(23,10,8)); c=g_.mix(g_.rng(fine,.48,.66,0,.8),c,(37,22,16)); c=g_.mix(g_.rng(spl,.54,.66,0,.5),c,(66,19,14))
-    col=g_.mix(g_.rng(f,.38+th,.6+th,0,.5),col,(78,52,38)); col=g_.mix(g_.m("MULTIPLY",m,k),col,c); return col,g_.n("ShaderNodeMix",{0:g_.m("MULTIPLY",m,.8),2:rough,3:g_.rng(core,0,1,.7,.42)}),m
 def mud(M,col,lvl=.55,c=(66,54,40)):
     g_=M.g; f=g_.m("ADD",M.f("low"),g_.m("MULTIPLY",g_.m("SUBTRACT",g_.noise(M.v,1.9,8,.7),.5),1.5)); return g_.mix(g_.rng(f,.42,.85,0,lvl+.2),col,c)
 def skin(sp):
-    M=Mat("skin"); g_=M.g; v=M.v; c=sp.get("skin",((122,121,105),(78,84,70),(120,104,74),(70,50,58))); F=M.f
+    M=Mat("skin"); g_=M.g; v=M.v; c=sp.get("skin",((122,121,105),(78,84,70),(112,108,78),(72,76,72))); F=M.f
     col=g_.mix(g_.rng(g_.noise(v,1.7,7,.66,.4),.38,.62),c[0],c[1]); col=g_.mix(g_.rng(g_.noise(v,1.1,6,.6,.8),.5,.66,0,.6),col,c[2]); liv=g_.rng(g_.noise(v,2.3,9,.72,.6),.49,.63,0,.75); col=g_.mix(liv,col,c[3])
-    col=g_.mix(g_.rng(g_.noise(v,6,9,.78),.52,.64,0,.8),col,(56,46,36)); col=g_.mix(g_.rng(g_.noise(v,3.1,9,.78,.5),.57,.63,0,.7),col,(70,40,36)); col=g_.mix(g_.rng(g_.noise(v,26,5,.75),.42,.6,0,.35),col,(78,66,54))
+    col=g_.mix(g_.rng(g_.noise(v,6,9,.78),.52,.64,0,.8),col,(56,46,36)); col=g_.mix(g_.rng(g_.noise(v,3.1,9,.78,.5),.57,.63,0,.7),col,(66,64,50)); col=g_.mix(g_.rng(g_.noise(v,26,5,.75),.42,.6,0,.35),col,(78,66,54))
     wv=g_.n("ShaderNodeVectorMath",{0:v,1:g_.scale(g_.n("ShaderNodeTexNoise",{"Vector":v,"Scale":2.2,"Detail":4.0},out="Color"),(.55,)*3)},operation="ADD")
     vn=g_.m("MAXIMUM",g_.rng(g_.vor(wv,2.1),.0,.035,1,0),g_.m("MULTIPLY",g_.rng(g_.vor(wv,5.2),0,.05,1,0),.6)); vn=g_.m("MULTIPLY",vn,g_.rng(g_.noise(v,1.4,3),.44,.58)); col=g_.mix(g_.m("MULTIPLY",vn,.78),col,(46,44,54))
-    col=g_.mix(g_.m("MULTIPLY",F("bony"),.38),col,(168,152,122)); col=g_.mix(g_.m("MULTIPLY",F("socket"),.92),col,(38,22,25)); col=g_.mix(g_.m("MULTIPLY",F("lips"),.88),col,(44,24,23)); col=g_.mix(F("bag"),col,(44,12,12))
+    col=g_.mix(g_.m("MULTIPLY",F("bony"),.38),col,(168,152,122)); col=g_.mix(g_.m("MULTIPLY",F("socket"),.72),col,(44,46,44)); col=g_.mix(g_.m("MULTIPLY",F("lips"),.7),col,(74,70,62)); col=g_.mix(F("bag"),col,(24,22,20))
     pat=g_.m("MULTIPLY",F("scalp"),g_.rng(g_.noise(v,2.0,6,.7),.4,.52)); stub=g_.rng(g_.noise(g_.scale(v,(1,1,.6)),120,2,.5),.4,.6,.35,1); col=g_.mix(g_.m("MULTIPLY",g_.m("MULTIPLY",stub,pat),sp.get("stubble",.8)),col,(44,37,31))
     h=F("handm"); col=g_.mix(g_.m("MULTIPLY",h,g_.rng(g_.noise(v,4,7,.7),.35,.6,.2,.8)),col,(52,40,33)); col=mud(M,col)
-    w=F("wound"); r=F("rim"); fib=g_.noise(g_.scale(v,(16,16,4)),1,6,.7); fl=g_.mix(g_.rng(fib,.38,.62),(34,9,9),(86,27,21)); fl=g_.mix(g_.rng(g_.noise(v,14,4),.58,.68,0,.7),fl,(112,84,56))
-    col=g_.mix(g_.m("MULTIPLY",g_.m("MAXIMUM",r,g_.m("MULTIPLY",w,.0)),.8),col,(78,30,34)); col=g_.mix(w,col,fl)
-    rough=g_.rng(g_.noise(v,9,6),.3,.7,.5,.78); rough=g_.n("ShaderNodeMix",{0:g_.m("MAXIMUM",w,g_.m("MULTIPLY",F("bag"),.9)),2:rough,3:.3}); col,rough,m=blood(M,col,rough)
-    ht=g_.m("ADD",g_.m("MULTIPLY",g_.noise(v,46,4,.6),.35),g_.m("ADD",g_.m("MULTIPLY",g_.noise(v,14,6,.7),.7),g_.m("ADD",g_.m("MULTIPLY",vn,.45),g_.m("MULTIPLY",g_.m("MULTIPLY",w,fib),2.2)))); ht=g_.m("ADD",ht,g_.m("MULTIPLY",m,.2)); return M.end(col,rough,ht,.0022,g_.m('SUBTRACT',.75,g_.m('MULTIPLY',w,.4)))
+    rough=g_.rng(g_.noise(v,9,6),.3,.7,.5,.78); rough=g_.n("ShaderNodeMix",{0:g_.m("MULTIPLY",F("bag"),.9),2:rough,3:.6})
+    ht=g_.m("ADD",g_.m("MULTIPLY",g_.noise(v,46,4,.6),.35),g_.m("ADD",g_.m("MULTIPLY",g_.noise(v,14,6,.7),.7),g_.m("MULTIPLY",vn,.45))); return M.end(col,rough,ht,.0022,.75)
 def cloth(kind,sp):
     M=Mat(kind); g_=M.g; v=M.v; F=M.f; e=F("edge")
     big=g_.noise(v,1.5,7,.7); med=g_.noise(v,5,7,.7); wr=g_.noise(g_.scale(v,(1.6,1.6,.7)),2.2,5,.6,1.2)
@@ -55,29 +47,25 @@ def cloth(kind,sp):
         col=g_.mix(g_.rng(big,.36,.62),c1,c2); col=g_.mix(g_.rng(g_.noise(v,2.4,8,.72,.8),.52,.64,0,.75),col,cw); col=g_.mix(g_.m("MULTIPLY",F("seam"),.45),col,T_(c2,.55)); fr=T_(c1,1.1)
     col=g_.mix(g_.m("MULTIPLY",weave,.09),col,T_(c2,.5)); col=g_.mix(g_.rng(med,.52,.72,0,.55),col,(58,50,39)); col=g_.mix(g_.m("MULTIPLY",g_.rng(wr,.3,.44,1,0),.4),col,T_(c2,.55))
     fz=g_.m("ADD",e,g_.m("MULTIPLY",g_.m("SUBTRACT",g_.noise(g_.scale(v,(9,9,3)),1,5,.7),.5),.03)); col=g_.mix(g_.rng(fz,.002,.02,.75,0),col,(48,40,31)); col=g_.mix(g_.m("MULTIPLY",g_.rng(fz,.0,.006,1,0),g_.rng(g_.noise(v,30,3),.45,.55,0,.8)),col,fr)
-    col=mud(M,col,.6); rough=g_.rng(med,.3,.7,.82,.95); col,rough,m=blood(M,col,rough,sp.get("clean",0),.88)
+    col=mud(M,col,.6); rough=g_.rng(med,.3,.7,.82,.95)
     ht=g_.m("ADD",g_.m("MULTIPLY",weave,.06),g_.m("ADD",g_.m("MULTIPLY",wr,2.2),g_.m("ADD",g_.m("MULTIPLY",g_.noise(v,12,5,.65),.5),g_.m("MULTIPLY",F("seam"),.8)))); return M.end(col,rough,ht,.0032,.85)
 def plain(name,c1,c2,ro,sole=False):
     M=Mat(name); g_=M.g; v=M.v; med=g_.noise(v,6,7,.7); wv=g_.n('ShaderNodeVectorMath',{0:v,1:g_.scale(g_.n('ShaderNodeTexNoise',{'Vector':v,'Scale':5.0,'Detail':5.0},out='Color'),(.6,)*3)},operation='ADD'); cr=g_.vor(g_.scale(wv,(1,1,2.2)),5); col=g_.mix(g_.rng(med,.35,.65),c1,c2); col=g_.mix(g_.rng(g_.noise(v,16,6,.75),.52,.66,0,.6),col,T_(c1,1.7)); col=g_.mix(g_.rng(cr,0,.03,.22,0),col,T_(c2,.5))
     if sole: col=g_.mix(M.f("sole"),col,(34,31,28))
     col=mud(M,col,.2,(72,60,45)); return M.end(col,g_.rng(med,.3,.7,ro-.1,ro+.18),g_.m("ADD",med,g_.m("MULTIPLY",g_.rng(cr,0,.05),.13)),.002,.85)
 def teethm():
-    M=Mat("teeth"); g_=M.g; v=M.v; col=g_.mix(g_.rng(g_.noise(v,14,5,.7),.36,.62),(168,146,98),(110,84,50)); col=g_.mix(g_.rng(g_.noise(v,34,4),.55,.66,0,.85),col,(52,34,22)); col=g_.mix(M.f("gum"),col,g_.mix(g_.noise(v,18,3),(96,34,34),(46,16,18))); col=g_.mix(g_.rng(g_.noise(v,9,5,.7),.5,.6,0,.7),col,(66,14,12)); return M.end(col,.34,g_.noise(v,30,4),.0008,.95)
+    M=Mat("teeth"); g_=M.g; v=M.v; col=g_.mix(g_.rng(g_.noise(v,14,5,.7),.36,.62),(168,146,98),(110,84,50)); col=g_.mix(g_.rng(g_.noise(v,34,4),.55,.66,0,.85),col,(52,34,22)); col=g_.mix(M.f("gum"),col,g_.mix(g_.noise(v,18,3),(92,80,70),(52,46,42))); col=g_.mix(g_.rng(g_.noise(v,9,5,.7),.5,.6,0,.7),col,(58,46,34)); return M.end(col,.34,g_.noise(v,30,4),.0008,.95)
 def eyem():
-    M=Mat("eye"); g_=M.g; v=M.v; a=M.f("gaze"); col=g_.mix(g_.rng(g_.noise(v,18,5),.35,.65),(186,174,148),(150,124,98)); col=g_.mix(g_.rng(g_.vor(v,22),0,.05,.55,0),col,(124,44,36)); ir=g_.mix(g_.rng(a,.12,.5),(166,170,162),(112,124,122)); ir=g_.mix(g_.rng(a,.4,.52),ir,(56,60,58)); ir=g_.mix(g_.rng(a,.12,.17,1,0),ir,(84,88,86)); col=g_.mix(g_.rng(a,.5,.56,1,0),col,ir); return M.end(col,.16,g_.noise(v,8,2),.0001,.8)
+    M=Mat("eye"); g_=M.g; v=M.v; a=M.f("gaze"); col=g_.mix(g_.rng(g_.noise(v,18,5),.35,.65),(186,174,148),(150,124,98)); col=g_.mix(g_.rng(g_.vor(v,22),0,.05,.55,0),col,(150,150,132)); ir=g_.mix(g_.rng(a,.12,.5),(166,170,162),(112,124,122)); ir=g_.mix(g_.rng(a,.4,.52),ir,(56,60,58)); ir=g_.mix(g_.rng(a,.12,.17,1,0),ir,(84,88,86)); col=g_.mix(g_.rng(a,.5,.56,1,0),col,ir); return M.end(col,.16,g_.noise(v,8,2),.0001,.8)
 def bonem():
-    M=Mat("bone"); g_=M.g; v=M.v; col=g_.mix(g_.rng(g_.noise(v,8,6,.7),.35,.65),(186,166,126),(138,104,72)); col=g_.mix(g_.rng(g_.noise(v,5,7,.72),.55,.68,0,.8),col,(74,22,17)); return M.end(col,.42,g_.noise(v,30,5),.0012,.9)
+    M=Mat("bone"); g_=M.g; v=M.v; col=g_.mix(g_.rng(g_.noise(v,8,6,.7),.35,.65),(186,166,126),(138,104,72)); col=g_.mix(g_.rng(g_.noise(v,5,7,.72),.55,.68,0,.8),col,(96,78,54)); return M.end(col,.42,g_.noise(v,30,5),.0012,.9)
 
 def hairm(sp):
     M=Mat("hair"); g_=M.g; v=M.v; c=sp["hair"].get("c",((46,37,30),(17,14,12))); st=g_.noise(g_.n("ShaderNodeCombineXYZ",{0:g_.m("MULTIPLY",M.f("hu"),7.0),1:g_.m("MULTIPLY",M.f("hs"),1.2),2:g_.m("MULTIPLY",M.f("hid"),60.0)}),1.6,5,.7); col=g_.mix(g_.rng(st,.36,.64),c[1],c[0]); col=g_.mix(g_.rng(M.f("hs"),0,.35,.6,0),col,T_(c[1],.6)); col=g_.mix(g_.rng(g_.noise(v,3,5),.5,.66,0,.5),col,(70,60,46)); return M.end(col,.52,st,.0014,.5)
 def fields(o,sp,J):
-    """blood, mud, worn, seam, edge: placed by position so stains run across skin and clothes alike"""
-    me=o.data; P=get(me); N=get(me,"normal"); T=tget(me); x,y,z=T.T; ax=abs(x); fr=ss(-N[:,1],-.25,.35); b=np.zeros(len(P))
-    dn=1.5-z; b=np.maximum(b,.55*np.exp(-(x/(.022+.16*np.clip(dn,0,1)))**2)*ss(z,1.02,1.4)*ss(-z,-1.53,-1.5)*fr*sp.get("bib",1)); md=np.sqrt((x/.042)**2+((y+.14)/.05)**2+((z-1.487)/.04)**2); b=np.maximum(b,.72*(1-ss(md,.55,1.5)))
-    for s in ("Left","Right"): d=np.linalg.norm(P-J[s+"Hand"]-np.array([.03 if s=="Left" else -.03,-.05,-.08]),axis=1); b=np.maximum(b,.56*(1-ss(d,.06,.17)))
-    for w in sp["wounds"]:
-        q=T-np.array(w["at"]); r=min(max(w["r"]),.05); q[:,2]=np.where(q[:,2]<0,q[:,2]*.38,q[:,2]); b=np.maximum(b,.66*(1-ss(np.linalg.norm(q,axis=1),r*.7,r*2.0)))
-    attr(me,"blood",b); attr(me,"low",1-ss(z,.02,.42)*1.0+.16*np.exp(-(((z-.47)/.07)**2)))
+    """mud, worn, seam, edge: placed by position so stains run across skin and clothes alike"""
+    me=o.data; P=get(me); N=get(me,"normal"); T=tget(me); x,y,z=T.T; ax=abs(x); fr=ss(-N[:,1],-.25,.35)
+    attr(me,"low",1-ss(z,.02,.42)*1.0+.16*np.exp(-(((z-.47)/.07)**2)))
     wn=np.exp(-((ax-.115)/.05)**2)*ss(-N[:,1],.2,.8)*np.maximum(np.exp(-((z-.66)/.12)**2),np.exp(-((z-.46)/.06)**2)); wn=np.maximum(wn,.8*np.exp(-((z-.84)/.05)**2)*ss(N[:,1],.4,.9)); attr(me,"worn",wn)
     se=np.zeros(len(P))
     if o.name.startswith("legs"):

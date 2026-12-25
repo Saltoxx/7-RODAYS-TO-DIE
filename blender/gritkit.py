@@ -174,8 +174,6 @@ MATS = {
     "wood_old":   ("wood", (112, 106, 96), (66, 61, 54), {}),                 # silvered barn wood
     "wood_fresh": ("wood", (158, 132, 96), (100, 78, 52), {}),                # sawn / sharpened
     "wood_dark":  ("wood", (82, 62, 45), (44, 33, 25), {}),
-    "wood_blood": ("wood", (132, 115, 92), (70, 57, 45), {"blood": .4, "tip": (1.5, 3.0)}),
-    "wood_tip":   ("wood", (146, 122, 92), (90, 70, 50), {"blood": 1.0}),
     "bark":       ("bark", (86, 70, 54), (42, 34, 27), {}),
     "steel":      ("metal", (96, 97, 98), (58, 59, 61), {"rust": .48, "rough": .58}),
     "steel_dark": ("metal", (56, 57, 59), (33, 34, 36), {"rust": .4, "rough": .6}),
@@ -285,7 +283,7 @@ def material(name):
     else:
         col = g.mix(g.rng(med, .3, .7), c2, c1); col = g.mix(g.m("MULTIPLY", edge, .4), col, tuple(min(255, c * 1.6 + 12) for c in c1))
         rough = g.rng(g.noise(v, 6, 6), .3, .7, rough - .08, min(1, rough + .15))
-    # shared by all: per-piece tint, dirt in corners, mud near the ground, blood, broad stains
+    # shared by all: per-piece tint, dirt in corners, mud near the ground, broad stains
     tint = g.rng(pid, 0, 1, .8, 1.16); hsv = nt.nodes.new("ShaderNodeHueSaturation"); nt.links.new(tint, hsv.inputs["Value"]); nt.links.new(col, hsv.inputs["Color"]); col = hsv.outputs[0]
     ao = g.n("ShaderNodeAmbientOcclusion", {"Distance": .9}, out="AO", samples=16)
     cav = g.m("MULTIPLY", g.rng(ao, .35, .95, 1, 0), g.rng(g.noise(pos, 2.6, 6), .3, .65, .45, 1))
@@ -295,12 +293,6 @@ def material(name):
     mud = g.m("MULTIPLY", mud, g.n("ShaderNodeValue")); mud.node.inputs[1].links[0].from_node.name = "MUD"; nt.nodes["MUD"].outputs[0].default_value = .6
     col = g.mix(mud, col, (74, 60, 43))
     col = g.mix(g.rng(big, .5, .78, 0, .32), col, (48, 42, 34))
-    if o.get("blood"):
-        b = o["blood"]; bl = g.m("MULTIPLY_ADD", g.noise(g.scale(pos, (2.2, 2.2, .7)), 1.0, 7, .66), 1.0, g.m("MULTIPLY", g.noise(pos, 6, 4), .12))
-        if "tip" in o: bl = g.m("MULTIPLY_ADD", g.rng(z.outputs[2], *o["tip"]), .26, bl)   # soaked towards the points
-        bm_ = g.rng(bl, .70 - .17 * b, .74 - .15 * b)
-        col = g.mix(g.m("MULTIPLY", bm_, .9), col, g.mix(g.rng(med, .4, .6), (34, 11, 9), (70, 21, 15)))
-        rough = g.n("ShaderNodeMix", {0: g.m("MULTIPLY", bm_, .8), 2: rough, 3: .5})
     metal = g.m("MULTIPLY", metal, g.m("SUBTRACT", 1.0, g.m("MAXIMUM", mud, g.m("MULTIPLY", cav, .5)))) if not isinstance(metal, float) or metal else 0.0
     bs = nt.nodes.new("ShaderNodeBsdfPrincipled"); out = nt.nodes.new("ShaderNodeOutputMaterial"); em = nt.nodes.new("ShaderNodeEmission")
     bump = g.n("ShaderNodeBump", {"Height": height, "Distance": hs * 1.6, "Strength": .9, "Normal": bev})
