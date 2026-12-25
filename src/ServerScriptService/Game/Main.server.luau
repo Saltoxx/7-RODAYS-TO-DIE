@@ -60,7 +60,7 @@ type Data = {
 	god: boolean, infAmmo: boolean, speedMult: number, diedOnce: boolean,
 	save: string, -- new, loading, or what Save.load answered
 	entering: boolean, unsaved: boolean, -- unsaved: told their saves cannot be reached, and may play anyway
-	home: { day: number, clock: number, every: number }?, -- their own world as they last left it, for the menu
+	home: { day: number, clock: number, every: number, rules: Rules.Set? }?, -- their own world as they last left it, for the menu
 	was: any, spot: Vector3?, health: number?,
 	look: Survivor.Look, settings: { [string]: any }, changed: boolean, -- changed: on the menu, so it has to be saved from there
 }
@@ -600,7 +600,7 @@ local function packSurvivor(player: Player, data: Data): any
 		table.insert(queue, { recipe = job.recipe, id = Items.RECIPES[job.recipe].id, left = job.left })
 	end
 	if world.key == `World_{player.UserId}` then
-		data.home = { day = worldDay, clock = clockHour, every = hordeEvery }
+		data.home = { day = worldDay, clock = clockHour, every = hordeEvery, rules = world.rules }
 	end
 	local at = data.spot
 	return {
@@ -661,6 +661,7 @@ end
 local function showHome(player: Player, data: Data)
 	local home = data.home
 	player:SetAttribute("SaveState", data.save)
+	player:SetAttribute("SavedRules", if home and home.rules then Rules.words(home.rules) else nil)
 	player:SetAttribute("SavedDay", home and home.day)
 	player:SetAttribute("SavedHours", home and Rules.hoursToHorde(home.day, home.clock, home.every))
 end
@@ -724,7 +725,7 @@ local function openWorld(player: Player, data: Data, sent: any, erase: any): str
 	end
 	if saved and sent ~= nil and erase ~= true then
 		Save.write(key, nil, true)
-		data.home = { day = saved.day, clock = saved.clock, every = saved.rules.every }
+		data.home = { day = saved.day, clock = saved.clock, every = saved.rules.every, rules = Rules.clean(saved.rules) }
 		showHome(player, data)
 		return `You already have a world, on day {saved.day}. Press START again to erase it`
 	end

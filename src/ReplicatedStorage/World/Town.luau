@@ -536,6 +536,7 @@ local function shop(group: string, x: number, y: number, turn: number, spec: Sho
 			local ruinedUpper = (i == open) or (stories == 3 and level == 3 and chance(0.28))
 			put(if ruinedUpper then "ShopWallCrumbled" else "ShopWallWindow", m, -12, lz)
 			put(if ruinedUpper then "ShopWallBreach" elseif chance(0.5) then "ShopWallWindow" else "ShopWallSolid", m, 12, lz, 180)
+			-- after a rebuild run tools/open_upper_floors.luau: it opens a way up through these
 			put("ShopFloor", m, -6, lz - 0.1)
 			put("ShopFloor", m, 6, lz - 0.1, 180)
 		end

@@ -49,7 +49,7 @@ local state = {
 	crouching = false, sprinting = false, bleed = 0, infection = 0, brokenLeg = 0, buffCoffee = 0, buffMask = 0, buffSnack = 0,
 	day = 1, clockHour = 9.0, time = "09:00", hoursToHorde = 158, every = 7,
 	place = "Harlow", skulls = 2, tempC = 9,
-	running = false, saveState = "new", savedDay = nil :: number?, savedHours = nil :: number?, entering = false, lobbyNote = nil :: string?,
+	running = false, saveState = "new", savedDay = nil :: number?, savedHours = nil :: number?, savedRules = nil :: string?, entering = false, lobbyNote = nil :: string?,
 	lobby = true, rules = Lobby.defaults("rules"), settings = Lobby.defaults("settings"), look = Lobby.defaults("look"),
 }
 
@@ -1184,6 +1184,7 @@ readPlayerAdminAttrs()
 local function readSaveAttrs()
 	state.saveState = player:GetAttribute("SaveState") or "new"
 	state.savedDay, state.savedHours = player:GetAttribute("SavedDay"), player:GetAttribute("SavedHours")
+	state.savedRules = player:GetAttribute("SavedRules")
 	lobby.refresh()
 end
 for what, name in { look = "Look", settings = "Settings" } do
@@ -1200,7 +1201,7 @@ for what, name in { look = "Look", settings = "Settings" } do
 	player:GetAttributeChangedSignal(name):Connect(read)
 	read()
 end
-for _, attr in { "SaveState", "SavedDay", "SavedHours" } do
+for _, attr in { "SaveState", "SavedDay", "SavedHours", "SavedRules" } do
 	player:GetAttributeChangedSignal(attr):Connect(readSaveAttrs)
 end
 readSaveAttrs()

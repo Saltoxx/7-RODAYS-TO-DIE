@@ -38,6 +38,15 @@ function Rules.clean(sent: any): Set
 	return Rules.pick(Rules.LIST, sent) :: any
 end
 
+-- A world's rules in one line, for the menu.
+function Rules.words(set: any): string
+	local said = {}
+	for _, c in Rules.LIST do
+		said[c.key] = c.words[table.find(c.values, set[c.key]) or c.start]
+	end
+	return `{said.difficulty}. Horde every {said.every}, {said.size}. {said.length} a day. Loot comes back: {string.lower(said.loot)}`
+end
+
 function Rules.hoursToHorde(day: number, clock: number, every: number): number
 	local left = (every - day % every) % every * 24 + 22 - clock
 	return math.max(0, math.floor(if left < 0 then left + every * 24 else left))

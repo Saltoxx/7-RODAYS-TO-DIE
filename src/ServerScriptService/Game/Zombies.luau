@@ -560,8 +560,8 @@ local function attachVariantFX(model: Model, variant: string)
 		if variant == "radiated" and torso then
 			local pl = Instance.new("PointLight")
 			pl.Color = Color3.fromRGB(84, 255, 72)
-			pl.Brightness = 2.4
-			pl.Range = 18
+			pl.Brightness = 0.8 -- a glow on itself, not green paint on the street
+			pl.Range = 9
 			pl.Parent = torso
 			local aura = Instance.new("ParticleEmitter")
 			aura.Texture = "rbxasset://textures/particles/smoke_main.dds"

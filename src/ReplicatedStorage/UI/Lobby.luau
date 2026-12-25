@@ -105,7 +105,8 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 			elseif compact then `Day {day}`
 			else `Day {day}. Horde in {hours} hours`
 		start.Text = if state.running then "JOIN" elseif sure and compact then "ERASE?" elseif sure then `ERASE DAY {state.savedDay}?` else "START"
-		lobby.note.Text = state.lobbyNote or ""
+		local note = state.lobbyNote or ""
+		lobby.note.Text = if note == "" and not state.running then state.savedRules or "" else note
 	end
 
 	local function open(to: string?)
