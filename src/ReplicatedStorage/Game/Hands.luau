@@ -64,12 +64,12 @@ local function along(keys: { { any } }, t: number): CFrame
 	return CFrame.identity
 end
 
--- A short burst of chips, dust or blood where something was hit.
+-- A short burst of chips or dust where something was hit.
 local PUFFS: { [string]: { any } } = {
 	wood = { Color3.fromRGB(150, 116, 78), 14 },
 	stone = { Color3.fromRGB(150, 146, 138), 16 },
 	metal = { Color3.fromRGB(255, 190, 96), 12 },
-	flesh = { Color3.fromRGB(96, 10, 8), 18 },
+	body = { Color3.fromRGB(138, 130, 112), 14 },
 	dirt = { Color3.fromRGB(104, 86, 64), 12 },
 }
 local function puff(at: Vector3, away: Vector3, kind: string)
@@ -443,7 +443,7 @@ function Hands.new(state: any, act: any)
 	local function kindOf(part: BasePart): string
 		local body = part:FindFirstAncestorOfClass("Model")
 		if body and body:FindFirstChildOfClass("Humanoid") then
-			return "flesh"
+			return "body"
 		end
 		if body and body:GetAttribute("BaseBlock") then
 			local pid = body:GetAttribute("Piece") :: string?
@@ -487,7 +487,7 @@ function Hands.new(state: any, act: any)
 			if hit then
 				local kind = kindOf(hit.Instance)
 				puff(hit.Position, hit.Normal, kind)
-				if kind == "flesh" and hit.Instance.Name:find("^Head") then
+				if kind == "body" and hit.Instance.Name:find("^Head") then
 					Sounds.play("headshot", camera)
 				end
 				act.struck(hit.Instance)
@@ -667,7 +667,7 @@ function Hands.new(state: any, act: any)
 					if hit then
 						local kind = kindOf(hit.Instance)
 						puff(hit.Position, hit.Normal, kind)
-						if kind == "flesh" and hit.Instance.Name:find("^Head") then
+						if kind == "body" and hit.Instance.Name:find("^Head") then
 							Sounds.play("headshot", camera)
 						end
 						act.send("hit", hit.Instance, hit.Position)

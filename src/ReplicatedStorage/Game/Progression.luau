@@ -123,12 +123,12 @@ Progression.MAGS = {
 	medical = {
 		id = "medical",
 		itemId = "mag_medical",
-		name = "Medical Journal",
+		name = "Field Care",
 		color = rgb(232, 108, 146),
 		milestones = {
-			{ rank = 2, label = "Herbal Antibiotics" },
+			{ rank = 2, label = "Hot Broth" },
 			{ rank = 3, label = "First Aid Kit" },
-			{ rank = 4, label = "Antibiotics" },
+			{ rank = 4, label = "Honey Soup" },
 		},
 	},
 	traps = {

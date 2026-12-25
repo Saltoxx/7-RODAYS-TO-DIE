@@ -38,7 +38,7 @@ local ITEM_GROUPS: { { title: string, ids: { string } } } = {
 	{ title = "WEAPON MODS (EQUIP IN BAG)", ids = { "mod_suppressor", "mod_extmag", "mod_grip", "mod_radremover" } },
 	{ title = "CRAFTING MAGAZINES", ids = { "mag_forge", "mag_guns", "mag_vehicles", "mag_cooking", "mag_medical", "mag_traps" } },
 	{ title = "MELEE, DIGGING & TOOLS", ids = { "hammer", "sledge", "stoneaxe", "axe", "crowbar", "wrench", "woodclub", "club", "machete", "knife", "spear", "torch", "lantern" } },
-	{ title = "MEDICAL, BUFFS & FOOD", ids = { "bandage", "firstaid", "pills", "honey", "herbal", "antibiotics", "splint", "vitamins", "steroids", "coffee", "yucca", "stew", "can", "water" } },
+	{ title = "FIRST AID, BUFFS & FOOD", ids = { "bandage", "firstaid", "wrap", "honey", "broth", "honeysoup", "splint", "dustmask", "trailmix", "coffee", "yucca", "stew", "can", "water" } },
 	{ title = "MATERIALS & FORGED", ids = { "wood", "stone", "scrap", "forgediron", "forgedsteel", "gunpowder", "nails", "cloth", "tape", "gas", "battery" } },
 }
 

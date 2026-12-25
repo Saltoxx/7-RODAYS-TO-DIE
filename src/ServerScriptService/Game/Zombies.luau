@@ -3,6 +3,7 @@
 -- (with gritty R15 fallback rigs until imported), drives AI, gunshot aggro, melee attacks, ragdolls,
 -- ambient Harlow spawns, and Horde Night waves.
 local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
 local PathfindingService = game:GetService("PathfindingService")
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
@@ -55,7 +56,7 @@ local LOOT_COMMON = {
 	{ "nails", 4, 8 },
 }
 local LOOT_HEAVY = {
-	{ "pills", 1, 1 },
+	{ "wrap", 1, 1 },
 	{ "tape", 1, 2 },
 	{ "shells", 4, 8 },
 	{ "rounds", 6, 14 },
@@ -439,6 +440,31 @@ local function dropZombieLoot(agent: Agent)
 	World.drop(Items.new(entry[1] :: string, n), pos)
 end
 
+-- A fallen zombie crumbles: a little dust, and the body fades out.
+local FADE = TweenInfo.new(1.2)
+local function crumble(model: Model)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") or d:IsA("Decal") then
+			TweenService:Create(d, FADE, { Transparency = 1 }):Play()
+		elseif d:IsA("ParticleEmitter") or d:IsA("Light") then
+			d.Enabled = false
+		end
+	end
+	local torso = model:FindFirstChild("UpperTorso")
+	if torso then
+		local dust = Instance.new("ParticleEmitter")
+		dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		dust.Color = ColorSequence.new(Color3.fromRGB(138, 130, 112))
+		dust.Size = NumberSequence.new(0.8, 2.2)
+		dust.Transparency = NumberSequence.new(0.65, 1)
+		dust.Lifetime = NumberRange.new(0.6, 1)
+		dust.Speed = NumberRange.new(0.5, 2)
+		dust.SpreadAngle = Vector2.new(180, 180)
+		dust.Rate = 14
+		dust.Parent = torso
+	end
+end
+
 local function killAgent(agent: Agent, killer: Player?, dir: Vector3?)
 	if agent.state == "dead" then
 		return
@@ -461,7 +487,8 @@ local function killAgent(agent: Agent, killer: Player?, dir: Vector3?)
 	ragdoll(agent.model, dir)
 	syncAttrs()
 	local model = agent.model
-	task.delay(8.5, function()
+	task.delay(2, crumble, model)
+	task.delay(3.4, function()
 		if model.Parent then
 			agents[model] = nil
 			model:Destroy()

@@ -46,7 +46,7 @@ local state = {
 	isAdmin = false, godMode = false, infAmmo = false, speedMult = 1,
 	autoSpawn = true, freezeAI = false, pauseClock = false,
 	health = 100, stamina = 100, food = 80, water = 80,
-	crouching = false, bleed = 0, infection = 0, brokenLeg = 0, buffCoffee = 0, buffVitamins = 0, buffSteroids = 0,
+	crouching = false, bleed = 0, infection = 0, brokenLeg = 0, buffCoffee = 0, buffMask = 0, buffSnack = 0,
 	day = 1, clockHour = 9.0, time = "09:00", hoursToHorde = 158, every = 7,
 	place = "Harlow", skulls = 2, tempC = 9,
 	running = false, saveState = "new", savedDay = nil :: number?, savedHours = nil :: number?, entering = false, lobbyNote = nil :: string?,
@@ -962,7 +962,7 @@ local HEAR: { [string]: (...any) -> () } = {
 			hud.hit(headshot or sneak == true)
 			hud.struck(zName, hp, maxHp, true, headshot, sneak)
 			if killed then
-				local label = if sneak and headshot then `2.5x SNEAK HEADSHOT — {zName}` elseif sneak then `2.5x SNEAK KILL — {zName}` elseif headshot then `HEADSHOT KILL — {zName}` else `KILLED {zName}`
+				local label = if sneak and headshot then `2.5x SNEAK CRIT — {zName} DOWN` elseif sneak then `2.5x SNEAK — {zName} DOWN` elseif headshot then `CRIT — {zName} DOWN` else `{zName} DOWN`
 				hud.say(label, if sneak then Color3.fromRGB(84, 232, 255) elseif headshot then Kit.AMBER else Kit.WHITE)
 			end
 		end
@@ -992,7 +992,7 @@ local HEAR: { [string]: (...any) -> () } = {
 		if hud then
 			hud.hurt()
 		end
-		Sounds.play("flesh", camera)
+		Sounds.play("body", camera)
 	end,
 	held = function(slot: number)
 		state.held = slot
@@ -1090,8 +1090,8 @@ local function readPlayerAdminAttrs()
 	state.infection = (player:GetAttribute("Infection") or 0) :: number
 	state.brokenLeg = (player:GetAttribute("BrokenLeg") or 0) :: number
 	state.buffCoffee = (player:GetAttribute("BuffCoffee") or 0) :: number
-	state.buffVitamins = (player:GetAttribute("BuffVitamins") or 0) :: number
-	state.buffSteroids = (player:GetAttribute("BuffSteroids") or 0) :: number
+	state.buffMask = (player:GetAttribute("BuffMask") or 0) :: number
+	state.buffSnack = (player:GetAttribute("BuffSnack") or 0) :: number
 	state.questText = (player:GetAttribute("QuestText") or "") :: string
 	if hud then
 		hud.refresh()
@@ -1100,7 +1100,7 @@ local function readPlayerAdminAttrs()
 		admin.refresh()
 	end
 end
-for _, attr in { "IsAdmin", "GodMode", "InfAmmo", "SpeedMult", "Kills", "Crouching", "Bleed", "Infection", "BrokenLeg", "BuffCoffee", "BuffVitamins", "BuffSteroids", "QuestText" } do
+for _, attr in { "IsAdmin", "GodMode", "InfAmmo", "SpeedMult", "Kills", "Crouching", "Bleed", "Infection", "BrokenLeg", "BuffCoffee", "BuffMask", "BuffSnack", "QuestText" } do
 	player:GetAttributeChangedSignal(attr):Connect(readPlayerAdminAttrs)
 end
 readPlayerAdminAttrs()

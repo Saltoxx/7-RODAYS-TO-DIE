@@ -35,7 +35,7 @@ export type Item = {
 	armorSet: string?,
 	armorDR: number?,
 	modEffect: string?, -- "suppressor" | "extmag" | "grip" | "radremover"
-	-- food, medicine & status cures/buffs
+	-- food, first aid & status cures/buffs
 	food: number?, water: number?, health: number?, said: string?,
 	cureBleed: boolean?, cureInfect: number?, cureLeg: boolean?, buff: string?, buffDur: number?,
 	-- how it is held: where the model's grip sits from the eye, and the second hand from the grip
@@ -86,22 +86,22 @@ Items.ALL = {
 	arrows = { name = "Stone Arrows", text = "Silent ammunition for the Wooden Bow.", model = "AmmoBox", scale = 0.34, tint = Color3.fromRGB(168, 138, 96), stack = 100, value = 3 },
 	bolts = { name = "Iron Bolts", text = "Armor-piercing bolts for the Iron Crossbow.", model = "AmmoBox", scale = 0.36, tint = Color3.fromRGB(132, 148, 166), stack = 100, value = 7 },
 	-- throwables & explosives
-	molotov = { name = "Molotov Cocktail", text = "Left-click to throw. Ignites a burning fire pool on impact.", model = "WaterJar", scale = 0.85, tint = Color3.fromRGB(255, 116, 40), stack = 10, throwable = "molotov", light = Color3.fromRGB(255, 136, 48), value = 55 },
+	molotov = { name = "Fire Jar", text = "Left-click to throw. Ignites a burning fire pool on impact.", model = "WaterJar", scale = 0.85, tint = Color3.fromRGB(255, 116, 40), stack = 10, throwable = "molotov", light = Color3.fromRGB(255, 136, 48), value = 55 },
 	pipebomb = { name = "Pipe Bomb", text = "Left-click to throw. 2.4s fuse blasting nearby infected.", model = "FoodCan", scale = 0.82, tint = Color3.fromRGB(142, 146, 154), stack = 10, throwable = "pipebomb", value = 68 },
-	grenade = { name = "Frag Grenade", text = "Left-click to throw. High-explosive military fragmentation blast.", model = "PillBottle", scale = 1.06, tint = Color3.fromRGB(82, 112, 74), stack = 10, throwable = "grenade", value = 115 },
-	-- food, drinks and medicine
+	grenade = { name = "Frag Grenade", text = "Left-click to throw. High-explosive military fragmentation blast.", model = "FoodCan", scale = 0.6, tint = Color3.fromRGB(82, 112, 74), stack = 10, throwable = "grenade", value = 115 },
+	-- food, drinks and first aid
 	can = { name = "Canned Stew", text = "The label is gone. Smells fine. Probably fine.", model = "FoodCan", stack = 10, food = 30, water = 4, said = "You ate cold stew", value = 18 },
 	stew = { name = "Meat Stew", text = "Hot campfire stew. Restores heavy hunger and health.", model = "FoodCan", tint = Color3.fromRGB(224, 152, 92), stack = 10, food = 65, water = 18, health = 25, said = "Ate hearty Meat Stew", value = 55 },
 	water = { name = "Boiled Water", text = "Boiled clean over a campfire.", model = "WaterJar", stack = 10, water = 38, said = "You drank clean water", value = 14 },
-	bandage = { name = "Bandage", text = "Stops Bleeding immediately and restores a little health.", model = "BandageRoll", stack = 10, health = 20, cureBleed = true, said = "Bandaged up", value = 16 },
-	firstaid = { name = "First Aid Kit", text = "Stops Bleeding and restores major trauma.", model = "BandageRoll", tint = Color3.fromRGB(236, 92, 84), stack = 5, health = 75, cureBleed = true, said = "Applied First Aid Kit", value = 95 },
-	pills = { name = "Painkillers", text = "Out of date by six years. Still dulls the pain.", model = "PillBottle", stack = 5, health = 45, water = -8, said = "The pain fades", value = 32 },
-	honey = { name = "Jar of Honey", text = "Harvested from stumps & kitchens. Cures 5% Zombie Infection.", model = "WaterJar", tint = Color3.fromRGB(246, 194, 62), stack = 10, food = 12, cureInfect = 5, said = "Ate Honey (-5% Infection)", value = 40 },
-	herbal = { name = "Herbal Antibiotics", text = "Campfire remedy. Cures 12% Zombie Infection.", model = "PillBottle", tint = Color3.fromRGB(116, 198, 92), stack = 5, cureInfect = 12, said = "Took Herbal Antibiotics (-12% Infection)", value = 75 },
-	antibiotics = { name = "Antibiotics", text = "Clinical grade. Cures 28% Zombie Infection.", model = "PillBottle", tint = Color3.fromRGB(108, 184, 246), stack = 5, cureInfect = 28, said = "Took Antibiotics (-28% Infection)", value = 160 },
+	bandage = { name = "Bandage", text = "Treats an injury straight away and restores a little health.", model = "BandageRoll", stack = 10, health = 20, cureBleed = true, said = "Bandaged up", value = 16 },
+	firstaid = { name = "First Aid Kit", text = "Treats an injury and restores most of your health.", model = "BandageRoll", tint = Color3.fromRGB(236, 92, 84), stack = 5, health = 75, cureBleed = true, said = "Applied First Aid Kit", value = 95 },
+	wrap = { name = "Wound Wrap", text = "Clean cloth strips, wound tight. Restores a good amount of health.", model = "BandageRoll", tint = Color3.fromRGB(206, 190, 150), stack = 5, health = 45, said = "Wrapped up tight", value = 32 },
+	honey = { name = "Jar of Honey", text = "Harvested from stumps & kitchens. Lowers Zombie Infection by 5%.", model = "WaterJar", tint = Color3.fromRGB(246, 194, 62), stack = 10, food = 12, cureInfect = 5, said = "Ate Honey (-5% Infection)", value = 40 },
+	broth = { name = "Hot Broth", text = "Slow-cooked over a campfire. Lowers Zombie Infection by 12%.", model = "FoodCan", tint = Color3.fromRGB(196, 160, 96), stack = 5, food = 10, water = 10, cureInfect = 12, said = "Drank Hot Broth (-12% Infection)", value = 75 },
+	honeysoup = { name = "Honey Soup", text = "Thick, sweet and scalding. Lowers Zombie Infection by 28%.", model = "FoodCan", tint = Color3.fromRGB(236, 180, 72), stack = 5, food = 20, water = 10, cureInfect = 28, said = "Ate Honey Soup (-28% Infection)", value = 160 },
 	splint = { name = "Splint", text = "Stabilizes a Sprained or Broken Leg so you can move again.", model = "PlankBundle", scale = 0.35, tint = Color3.fromRGB(218, 212, 196), stack = 5, cureLeg = true, said = "Applied Splint to injured leg", value = 28 },
-	vitamins = { name = "Vitamins", text = "Grants 3 minutes of 100% Infection immunity.", model = "PillBottle", tint = Color3.fromRGB(244, 178, 56), stack = 5, buff = "vitamins", buffDur = 180, said = "Vitamins active (Infection immune)", value = 65 },
-	steroids = { name = "Steroids", text = "Boosts sprint speed and ignores bag encumbrance for 2 minutes.", model = "PillBottle", tint = Color3.fromRGB(232, 74, 74), stack = 5, buff = "steroids", buffDur = 120, said = "Steroids active (+Speed & Carry)", value = 85 },
+	dustmask = { name = "Dust Mask", text = "Wear it to keep Zombie Infection out. The filter lasts 3 minutes.", model = "BandageRoll", tint = Color3.fromRGB(150, 160, 164), stack = 5, buff = "mask", buffDur = 180, said = "Dust Mask on (Infection blocked)", value = 65 },
+	trailmix = { name = "Trail Mix", text = "Nuts, oats and dried fruit. Run faster and carry a full bag easily for 2 minutes.", model = "ClothPile", scale = 0.5, tint = Color3.fromRGB(186, 140, 88), stack = 5, food = 8, buff = "snack", buffDur = 120, said = "Ate Trail Mix (+Speed & Carry)", value = 85 },
 	coffee = { name = "Black Coffee", text = "Boosts Stamina regeneration by +50% for 3 minutes.", model = "WaterJar", tint = Color3.fromRGB(102, 72, 52), stack = 10, water = 22, buff = "coffee", buffDur = 180, said = "Drank Black Coffee (+Stamina Regen)", value = 42 },
 	yucca = { name = "Yucca Juice", text = "Refreshing desert drink. Heavy hydration.", model = "WaterJar", tint = Color3.fromRGB(198, 114, 134), stack = 10, water = 55, food = 8, said = "Drank Yucca Juice", value = 36 },
 	-- materials & smelted metals
@@ -121,7 +121,7 @@ Items.ALL = {
 	mag_guns = { name = "Gunsmith Weekly", text = "Crafting Magazine. Read [USE] to unlock ammo, crossbows & firearms.", model = "Schematic", tint = Color3.fromRGB(232, 92, 82), stack = 20, mag = "guns", said = "Read Gunsmith Weekly", value = 75 },
 	mag_vehicles = { name = "Vehicle Adventures", text = "Crafting Magazine. Read [USE] to unlock Bicycle, Minibike, Motorcycle & 4x4.", model = "Schematic", tint = Color3.fromRGB(102, 194, 240), stack = 20, mag = "vehicles", said = "Read Vehicle Adventures", value = 80 },
 	mag_cooking = { name = "Home Cooking", text = "Crafting Magazine. Read [USE] to unlock Meat Stew, Coffee & Yucca Juice.", model = "Schematic", tint = Color3.fromRGB(152, 214, 102), stack = 20, mag = "cooking", said = "Read Home Cooking", value = 50 },
-	mag_medical = { name = "Medical Journal", text = "Crafting Magazine. Read [USE] to unlock Antibiotics, Splints & First Aid Kits.", model = "Schematic", tint = Color3.fromRGB(242, 126, 162), stack = 20, mag = "medical", said = "Read Medical Journal", value = 65 },
+	mag_medical = { name = "Field Care", text = "Crafting Magazine. Read [USE] to unlock Hot Broth, First Aid Kits & Honey Soup.", model = "Schematic", tint = Color3.fromRGB(242, 126, 162), stack = 20, mag = "medical", said = "Read Field Care", value = 65 },
 	mag_traps = { name = "Electrical Traps", text = "Crafting Magazine. Read [USE] to unlock Generators, Electric Fences & Turrets.", model = "Schematic", tint = Color3.fromRGB(246, 214, 78), stack = 20, mag = "traps", said = "Read Electrical Traps", value = 75 },
 	-- placeable workstations, building blocks, defences & claims (LMB to place, R to rotate)
 	forge = { name = "Forge", text = "Smelts scrap & stone into Forged Iron, Forged Steel, and Gunpowder. Press E to use.", model = "Forge", scale = 0.1, stack = 2, place = "forge", value = 180 },
@@ -133,7 +133,7 @@ Items.ALL = {
 	bars = { name = "Iron Bars", text = "Fire through the grate while keeping the infected back.", model = "IronBars", scale = 0.2, stack = 25, place = "bars" },
 	barricade = { name = "Window Barricade", text = "Quick boards for sealing a breach or window.", model = "Barricade", scale = 0.2, stack = 25, place = "barricade" },
 	ladder = { name = "Wood Ladder", text = "Climb straight up walls and watchtowers.", model = "Ladder", scale = 0.2, stack = 20, place = "ladder" },
-	spikes = { name = "Wood Spikes", text = "Anything that walks over them bleeds. Lasts about 4 hits.", model = "SpikeTrap", scale = 0.2, stack = 50, place = "spikes" },
+	spikes = { name = "Wood Spikes", text = "Anything that walks into them gets hurt. Lasts about 4 hits.", model = "SpikeTrap", scale = 0.2, stack = 50, place = "spikes" },
 	wire = { name = "Barbed Wire", text = "Snags and slows the horde inside your kill lane.", model = "BarbedWire", scale = 0.14, stack = 20, place = "wire" },
 	sandbag = { name = "Sandbag Wall", text = "Low heavy firing cover.", model = "SandbagWall", scale = 0.14, stack = 15, place = "sandbag" },
 	palisade = { name = "Wood Palisade", text = "Tall spiked log perimeter wall.", model = "Palisade", scale = 0.12, stack = 15, place = "palisade" },
@@ -175,7 +175,7 @@ Items.ALL = {
 	mod_suppressor = { name = "Silencer Mod", text = "Weapon Mod. Reduces gunshot zombie alert & chunk heat by 75%.", model = "TapeRoll", scale = 0.8, tint = Color3.fromRGB(54, 56, 62), stack = 5, modEffect = "suppressor", value = 240 },
 	mod_extmag = { name = "Extended Mag Mod", text = "Weapon Mod. Increases firearm magazine capacity by +50%.", model = "AmmoBox", scale = 0.36, tint = Color3.fromRGB(224, 168, 56), stack = 5, modEffect = "extmag", value = 260 },
 	mod_grip = { name = "Ergonomic Grip Mod", text = "Weapon Mod. Cuts melee stamina cost & weapon fire cooldown by 18%.", model = "TapeRoll", scale = 0.8, tint = Color3.fromRGB(88, 152, 212), stack = 5, modEffect = "grip", value = 220 },
-	mod_radremover = { name = "Rad Remover Mod", text = "Weapon Mod. Stops Radiated zombie HP regeneration for 12s on hit.", model = "PillBottle", scale = 0.9, tint = Color3.fromRGB(92, 242, 86), stack = 5, modEffect = "radremover", value = 340 },
+	mod_radremover = { name = "Rad Remover Mod", text = "Weapon Mod. Stops Radiated zombie HP regeneration for 12s on hit.", model = "TapeRoll", scale = 0.8, tint = Color3.fromRGB(92, 242, 86), stack = 5, modEffect = "radremover", value = 340 },
 } :: { [string]: Item }
 
 Items.BELT, Items.BAG, Items.LOOT = 10, 45, 21
@@ -192,9 +192,9 @@ Items.RECIPES = {
 	{ id = "molotov", makes = 2, seconds = 4, kind = "Weapons", needs = { { "gas", 1 }, { "cloth", 4 }, { "water", 1 } } },
 	{ id = "bandage", makes = 1, seconds = 2, kind = "Medical", needs = { { "cloth", 4 } } },
 	{ id = "splint", makes = 1, seconds = 3, kind = "Medical", needs = { { "wood", 4 }, { "cloth", 2 } } },
-	{ id = "firstaid", makes = 1, seconds = 5, kind = "Medical", needs = { { "bandage", 2 }, { "pills", 1 }, { "tape", 1 } }, magReq = { "medical", 3 } },
-	{ id = "herbal", makes = 1, seconds = 6, kind = "Medical", needs = { { "water", 1 }, { "cloth", 4 }, { "wood", 4 } }, station = "campfire", magReq = { "medical", 2 } },
-	{ id = "antibiotics", makes = 1, seconds = 8, kind = "Medical", needs = { { "herbal", 2 }, { "pills", 2 } }, station = "campfire", magReq = { "medical", 4 } },
+	{ id = "firstaid", makes = 1, seconds = 5, kind = "Medical", needs = { { "bandage", 2 }, { "wrap", 1 }, { "tape", 1 } }, magReq = { "medical", 3 } },
+	{ id = "broth", makes = 1, seconds = 6, kind = "Food", needs = { { "can", 1 }, { "water", 1 }, { "wood", 4 } }, station = "campfire", magReq = { "medical", 2 } },
+	{ id = "honeysoup", makes = 1, seconds = 8, kind = "Food", needs = { { "broth", 2 }, { "honey", 1 } }, station = "campfire", magReq = { "medical", 4 } },
 	{ id = "water", makes = 1, seconds = 3, kind = "Food", needs = { { "wood", 2 } }, station = "campfire" },
 	{ id = "coffee", makes = 1, seconds = 4, kind = "Food", needs = { { "water", 1 }, { "wood", 2 } }, station = "campfire", magReq = { "cooking", 1 } },
 	{ id = "yucca", makes = 1, seconds = 4, kind = "Food", needs = { { "water", 1 }, { "cloth", 2 } }, station = "campfire", magReq = { "cooking", 2 } },
@@ -291,7 +291,6 @@ end
 take("FoodCan", "can", 1)
 take("WaterJar", "water", 1)
 take("BandageRoll", "bandage", 1)
-take("PillBottle", "pills", 1)
 take("FuelCan", "gas", 1)
 take("CarBattery", "battery", 1)
 take("PlankBundle", "wood", 24)
@@ -312,7 +311,7 @@ search({ "Fridge" }, "Fridge", "kitchen", 1, 4)
 search({ "Stove" }, "Stove", "kitchen", 0, 2)
 search({ "KitchenSinkUnit" }, "Kitchen Sink", "kitchen", 0, 3)
 search({ "KitchenCupboard" }, "Cupboard", "kitchen", 1, 3)
-search({ "MedicineCabinet" }, "Medicine Cabinet", "medical", 1, 4)
+search({ "FirstAidCabinet" }, "First Aid Cabinet", "medical", 1, 4)
 search({ "AmmoBox" }, "Ammo Box", "ammo", 2, 4)
 search({ "WeaponCrate" }, "Weapon Crate", "guns", 3, 5)
 search({ "Safe" }, "Safe", "guns", 2, 3)
@@ -437,11 +436,17 @@ function Items.unpack(sent: { [string]: Stack }, into: Store)
 	end
 end
 
+-- Items that older saves know by another name.
+Items.RENAMED = { pills = "wrap", herbal = "broth", antibiotics = "honeysoup", vitamins = "dustmask", steroids = "trailmix" } :: { [string]: string }
+
 -- A saved store, without anything the game no longer has.
 function Items.load(sent: any, places: number): Store
 	local store = {}
 	for place, stack in if type(sent) == "table" then sent else {} do
 		local at = tonumber(place)
+		if type(stack) == "table" then
+			stack.id = Items.RENAMED[stack.id] or stack.id
+		end
 		if at and at <= places and type(stack) == "table" and Items.ALL[stack.id] then
 			store[at] = stack
 		end

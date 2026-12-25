@@ -23,7 +23,7 @@ local SETTINGS: { Choice } = {
 local NOTES = {
 	{ "skull", "They know where you are", "On horde night they all come at once. Be behind something solid by dark." },
 	{ "hammer", "Fix it before it breaks", "A cracked wall costs a few planks. A new one costs a whole day." },
-	{ "blood", "Stop the bleeding first", "A bandage takes two seconds. Running with an open cut takes longer to forgive." },
+	{ "check", "Patch yourself up", "A bandage takes two seconds. Limping through the night takes a lot longer." },
 	{ "weight", "Drop what you do not need", "A full bag makes you slow, and slow gets caught." },
 	{ "cold", "Dress for the north", "The snow is quiet and full of loot. It will also freeze you by midnight." },
 	{ "water", "Boil it", "Lake water keeps you alive tonight and makes you sick tomorrow." },

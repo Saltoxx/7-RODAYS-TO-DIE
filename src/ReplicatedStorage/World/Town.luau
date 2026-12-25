@@ -289,12 +289,12 @@ end
 function ROOMS.bedroom(put, side)
 	put("BedFrame", 2.6 * side, 6.3, 1.5, 3)
 	put("Bookshelf", -3.4 * side, 10.7, 1.5)
-	put("MedicineCabinet", 5.35 * side, 1.2, 6.4, -90 * side)
+	put("FirstAidCabinet", 5.35 * side, 1.2, 6.4, -90 * side)
 	put("Toilet", 4 * side, -9.6, 1.5, 180)
 	put("Bathtub", 3.6 * side, -4.4, 1.5, 2)
 	put("Backpack", -1.6 * side, 3.2, 1.5, 48)
 	put("ClothPile", -0.6 * side, 0.6, 1.5, 30)
-	put("PillBottle", 2 * side, -0.4, 1.5)
+	put("BandageRoll", 2 * side, -0.4, 1.5)
 end
 
 -- HOUSES ------------------------------------------------------------------------------------------------------------------------------------
@@ -459,17 +459,17 @@ end
 function STOCK.clinic(put, i)
 	if i % 2 == 1 then
 		put("Desk", -0.8, 5.2, 0.3, 0)
-		put("MedicineCabinet", 4.8, 10.6, 5.6, 0)
-		put("MedicineCabinet", -4.8, 10.6, 5.6, 0)
+		put("FirstAidCabinet", 4.8, 10.6, 5.6, 0)
+		put("FirstAidCabinet", -4.8, 10.6, 5.6, 0)
 		put("ShelfGondola", 3.6, -0.8, 0.3, -90)
-		put("PillBottle", -1.4, 5.2, 3.35, 15)
+		put("BandageRoll", -1.4, 5.2, 3.35, 15)
 		put("BandageRoll", 0.6, 5.0, 3.35, -20)
 	else
 		put("BedFrame", -2.2, 6.2, 0.3, 0)
 		put("ShelfGondolaBare", 3.8, 5.4, 0.3, -90)
 		put("Backpack", 1.6, 0.6, 0.3, 40)
 		put("WaterJar", -3.2, -2.6, 0.3, 0)
-		put("PillBottle", 2.6, -2.2, 0.3, 35)
+		put("BandageRoll", 2.6, -2.2, 0.3, 35)
 	end
 end
 
@@ -1391,8 +1391,8 @@ local OUTPOSTS: { [string]: Outpost } = {
 	},
 	jen = {
 		wall = "CobbleBlock", panel = "PlankPanel", stories = 1, slot = "gravel",
-		left = { { "BedFrame", -3, 1, 0 }, { "MedicineCabinet", 4.9, 3, -90, 5.6 }, { "TableWood", 2.6, 3, 90 }, { "BandageRoll", 2, 3.2, 30, 2.6 } },
-		right = { { "ShelfGondola", 4, 5, -90 }, { "ShelfGondola", 4, 0.6, -90 }, { "Locker", 0, 3, 0 }, { "PillBottle", 0.4, -3, 0 } },
+		left = { { "BedFrame", -3, 1, 0 }, { "FirstAidCabinet", 4.9, 3, -90, 5.6 }, { "TableWood", 2.6, 3, 90 }, { "BandageRoll", 2, 3.2, 30, 2.6 } },
+		right = { { "ShelfGondola", 4, 5, -90 }, { "ShelfGondola", 4, 0.6, -90 }, { "Locker", 0, 3, 0 }, { "BandageRoll", 0.4, -3, 0 } },
 		yard = {
 			{ "BedFrame", 22.4, 12, 0 }, { "BedFrame", 29.4, 12, 0 }, { "FloorLamp", 25.6, 15, 0 }, { "TableWood", 27, 1, 4 }, { "WaterJar", 26.8, 0.9, 0, 2.6 },
 			{ "ChairWood", 27, -4, 180 }, { "StorageCrate", 30, -12, -88 }, { "CardboardStack", 29, -19, 80 }, { "Backpack", 23.6, 4, 60 },

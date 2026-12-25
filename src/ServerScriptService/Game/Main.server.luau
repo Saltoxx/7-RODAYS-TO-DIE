@@ -39,7 +39,7 @@ type Data = {
 	belt: Items.Store, bag: Items.Store, armor: { [string]: Items.Stack }, held: number, queue: { Job }, open: Instance?,
 	prog: Progression.State,
 	playing: boolean, sprint: boolean, aim: boolean, crouch: boolean, tired: number, ready: number, swing: Items.Stack?, reloading: number, tokens: number, dirty: boolean,
-	bleed: number, infection: number, brokenLeg: number, buffVitamins: number, buffSteroids: number, buffCoffee: number, lastFallVy: number,
+	bleed: number, infection: number, brokenLeg: number, buffMask: number, buffSnack: number, buffCoffee: number, lastFallVy: number,
 	god: boolean, infAmmo: boolean, speedMult: number, diedOnce: boolean,
 	save: string, -- new, loading, or what Save.load answered
 	entering: boolean, unsaved: boolean, -- unsaved: told their saves cannot be reached, and may play anyway
@@ -106,8 +106,8 @@ local function syncStatus(player: Player, data: Data)
 	player:SetAttribute("Infection", math.floor(math.clamp(data.infection, 0, 100) * 10) / 10)
 	player:SetAttribute("BrokenLeg", math.ceil(math.max(0, data.brokenLeg)))
 	player:SetAttribute("BuffCoffee", math.ceil(math.max(0, data.buffCoffee)))
-	player:SetAttribute("BuffVitamins", math.ceil(math.max(0, data.buffVitamins)))
-	player:SetAttribute("BuffSteroids", math.ceil(math.max(0, data.buffSteroids)))
+	player:SetAttribute("BuffMask", math.ceil(math.max(0, data.buffMask)))
+	player:SetAttribute("BuffSnack", math.ceil(math.max(0, data.buffSnack)))
 end
 
 local function syncArmor(player: Player)
@@ -578,7 +578,7 @@ local function packSurvivor(player: Player, data: Data): any
 		-- none of these for someone who left while dead: they start again like any other respawn
 		health = data.health, food = player:GetAttribute("Food"), water = player:GetAttribute("Water"),
 		bleed = data.bleed, infection = data.infection, brokenLeg = data.brokenLeg,
-		vitamins = data.buffVitamins, steroids = data.buffSteroids, coffee = data.buffCoffee,
+		mask = data.buffMask, snack = data.buffSnack, coffee = data.buffCoffee,
 		at = if at then { x = at.X, y = at.Y, z = at.Z, world = world.id } else nil,
 	}
 end
@@ -594,10 +594,11 @@ local function unpackSurvivor(player: Player, data: Data, saved: any)
 	end
 	for _, job in saved.queue do
 		local at: number? = job.recipe
-		if not Items.RECIPES[job.recipe] or Items.RECIPES[job.recipe].id ~= job.id then -- the list has changed since
+		local id = Items.RENAMED[job.id] or job.id
+		if not Items.RECIPES[job.recipe] or Items.RECIPES[job.recipe].id ~= id then -- the list has changed since
 			at = nil
 			for i, recipe in Items.RECIPES do
-				at = at or if recipe.id == job.id then i else nil
+				at = at or if recipe.id == id then i else nil
 			end
 		end
 		if at then
@@ -772,7 +773,7 @@ local function wake(player: Player, data: Data)
 	player:SetAttribute("Water", was.water)
 	humanoid.Health = was.health
 	data.bleed, data.infection, data.brokenLeg = was.bleed, was.infection, was.brokenLeg
-	data.buffVitamins, data.buffSteroids, data.buffCoffee = was.vitamins, was.steroids, was.coffee
+	data.buffMask, data.buffSnack, data.buffCoffee = was.mask or was.vitamins, was.snack or was.steroids, was.coffee -- the second names are from older saves
 	syncStatus(player, data)
 	if was.at and was.at.world == world.id then
 		local dest = Vector3.new(was.at.x, was.at.y + 0.5, was.at.z)
@@ -1103,10 +1104,10 @@ function DO.use(player, data, which, place)
 		end
 		if item.buff == "coffee" then
 			data.buffCoffee = math.max(data.buffCoffee, item.buffDur or 180)
-		elseif item.buff == "vitamins" then
-			data.buffVitamins = math.max(data.buffVitamins, item.buffDur or 180)
-		elseif item.buff == "steroids" then
-			data.buffSteroids = math.max(data.buffSteroids, item.buffDur or 120)
+		elseif item.buff == "mask" then
+			data.buffMask = math.max(data.buffMask, item.buffDur or 180)
+		elseif item.buff == "snack" then
+			data.buffSnack = math.max(data.buffSnack, item.buffDur or 120)
 		end
 		syncStatus(player, data)
 		say(player, item.said, "green")
@@ -1845,14 +1846,14 @@ function DO.admin(player, data, cmd, a, b)
 		elseif a == "meds" then
 			give(player, Items.new("bandage", 5))
 			give(player, Items.new("firstaid", 3))
-			give(player, Items.new("pills", 5))
+			give(player, Items.new("wrap", 5))
 			give(player, Items.new("honey", 3))
-			give(player, Items.new("antibiotics", 2))
+			give(player, Items.new("honeysoup", 2))
 			give(player, Items.new("splint", 2))
 			give(player, Items.new("coffee", 3))
 			give(player, Items.new("stew", 4))
 			give(player, Items.new("water", 5))
-			say(player, "Added full medical, buff & food supplies", "green")
+			say(player, "Added first aid, buff & food supplies", "green")
 		elseif a == "mats" then
 			for _, pair in { { "wood", 250 }, { "stone", 250 }, { "scrap", 250 }, { "nails", 100 }, { "cloth", 50 }, { "tape", 10 }, { "gas", 5 }, { "spikes", 20 } } do
 				give(player, Items.new(pair[1] :: string, pair[2] :: number))
@@ -2037,7 +2038,7 @@ local function join(player: Player)
 		belt = {}, bag = {}, armor = {}, held = 1, queue = {}, open = nil,
 		prog = Progression.defaultState(),
 		playing = false, sprint = false, aim = false, crouch = false, tired = 0, ready = 0, swing = nil, reloading = 0, tokens = 40, dirty = false,
-		bleed = 0, infection = 0, brokenLeg = 0, buffVitamins = 0, buffSteroids = 0, buffCoffee = 0, lastFallVy = 0,
+		bleed = 0, infection = 0, brokenLeg = 0, buffMask = 0, buffSnack = 0, buffCoffee = 0, lastFallVy = 0,
 		god = false, infAmmo = false, speedMult = 1, diedOnce = false,
 		save = "new", entering = false, unsaved = false, home = nil, was = nil, spot = nil, health = nil,
 	}
@@ -2162,14 +2163,14 @@ Zombies.start({
 			local changed = false
 			if math.random() < 0.22 then
 				if d.bleed <= 0 then
-					say(player, "BLEEDING! Use a Bandage", "red")
+					say(player, "INJURED! Use a Bandage", "red")
 				end
 				d.bleed = math.max(d.bleed, 16)
 				changed = true
 			end
-			if d.buffVitamins <= 0 and math.random() < 0.18 then
+			if d.buffMask <= 0 and math.random() < 0.18 then
 				if d.infection <= 0 then
-					say(player, "INFECTED! Take Honey or Antibiotics", "red")
+					say(player, "INFECTED! Have some Honey or Hot Broth", "red")
 				end
 				d.infection = math.min(100, d.infection + 4.5)
 				changed = true
@@ -2327,7 +2328,7 @@ while true do
 		end
 
 		-- Tick status effects & active buffs
-		local hadStatus = data.bleed > 0 or data.infection > 0 or data.brokenLeg > 0 or data.buffCoffee > 0 or data.buffVitamins > 0 or data.buffSteroids > 0
+		local hadStatus = data.bleed > 0 or data.infection > 0 or data.brokenLeg > 0 or data.buffCoffee > 0 or data.buffMask > 0 or data.buffSnack > 0
 		if data.god then
 			data.bleed, data.infection, data.brokenLeg = 0, 0, 0
 		else
@@ -2339,7 +2340,7 @@ while true do
 				data.infection = math.min(100, data.infection + 0.055 * dt)
 				if data.infection >= 100 then
 					humanoid.Health = 0
-					say(player, "Succumbed to Zombie Infection!", "red")
+					say(player, "The infection won this time", "red")
 				end
 			end
 			if data.brokenLeg > 0 then
@@ -2349,11 +2350,11 @@ while true do
 		if data.buffCoffee > 0 then
 			data.buffCoffee = math.max(0, data.buffCoffee - dt)
 		end
-		if data.buffVitamins > 0 then
-			data.buffVitamins = math.max(0, data.buffVitamins - dt)
+		if data.buffMask > 0 then
+			data.buffMask = math.max(0, data.buffMask - dt)
 		end
-		if data.buffSteroids > 0 then
-			data.buffSteroids = math.max(0, data.buffSteroids - dt)
+		if data.buffSnack > 0 then
+			data.buffSnack = math.max(0, data.buffSnack - dt)
 		end
 		if hadStatus then
 			syncStatus(player, data)
@@ -2364,11 +2365,11 @@ while true do
 			used += 1
 		end
 		local baseSpeed = if running then SPRINT elseif data.crouch then WALK * 0.54 elseif data.aim then AIM_WALK else WALK
-		local encumber = if used > LIGHT and data.buffSteroids <= 0 then 0.7 else 1
+		local encumber = if used > LIGHT and data.buffSnack <= 0 then 0.7 else 1
 		local legMult = if data.brokenLeg > 0 then 0.52 else 1
-		local steroidMult = if data.buffSteroids > 0 then 1.22 else 1
+		local snackMult = if data.buffSnack > 0 then 1.22 else 1
 		local rogueMult = if fullSet == "rogue" then 1.15 else 1
-		humanoid.WalkSpeed = baseSpeed * data.speedMult * encumber * legMult * steroidMult * rogueMult
+		humanoid.WalkSpeed = baseSpeed * data.speedMult * encumber * legMult * snackMult * rogueMult
 		if data.god then
 			humanoid.Health = humanoid.MaxHealth
 			player:SetAttribute("Food", 100)

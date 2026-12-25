@@ -38,13 +38,13 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		new("UIGradient", { Rotation = turn, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(0.5, 0.72), NumberSequenceKeypoint.new(1, 1) }) }, side)
 	end
 
-	-- Blood damage vignette when a zombie hits the player
+	-- The edges darken when a zombie hits the player
 	local hurtFlash = new("Frame", { Name = "HurtFlash", BackgroundTransparency = 1, Position = UDim2.fromOffset(-90, -90), Size = UDim2.new(1, 180, 1, 180), ZIndex = -4, Visible = false }, root)
 	local hurtSides: { Frame } = {}
 	local hurtDeep, hurtTall = 90 + w * 0.19, 90 + h * 0.21
 	for turn, size in { [0] = UDim2.new(0, hurtDeep, 1, 0), [180] = UDim2.new(0, hurtDeep, 1, 0), [90] = UDim2.new(1, 0, 0, hurtTall), [270] = UDim2.new(1, 0, 0, hurtTall) } do
 		local far = if turn == 180 or turn == 270 then 1 else 0
-		local side = new("Frame", { AnchorPoint = Vector2.new(far, far), Position = UDim2.fromScale(far, far), Size = size, BackgroundColor3 = rgb(146, 12, 8), BackgroundTransparency = 1 }, hurtFlash)
+		local side = new("Frame", { AnchorPoint = Vector2.new(far, far), Position = UDim2.fromScale(far, far), Size = size, BackgroundColor3 = rgb(92, 62, 20), BackgroundTransparency = 1 }, hurtFlash)
 		new("UIGradient", { Rotation = turn, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(0.55, 0.65), NumberSequenceKeypoint.new(1, 1) }) }, side)
 		table.insert(hurtSides, side)
 	end
@@ -139,7 +139,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		return f, lbl
 	end
 	local sneakPill, sneakLbl = makePill(1, rgb(44, 86, 104))
-	local bleedPill, bleedLbl = makePill(2, rgb(164, 30, 24))
+	local bleedPill, bleedLbl = makePill(2, rgb(150, 92, 30))
 	local infectPill, infectLbl = makePill(3, rgb(68, 122, 34))
 	local legPill, legLbl = makePill(4, rgb(176, 98, 28))
 	local buffPill, buffLbl = makePill(5, rgb(46, 112, 146))
@@ -368,7 +368,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 
 		local bleed = state.bleed or 0
 		bleedPill.Visible = bleed > 0
-		bleedLbl.Text = `BLEED {bleed}s`
+		bleedLbl.Text = `HURT {bleed}s`
 		bleedPill.Size = UDim2.fromOffset(78, 22)
 
 		local inf = state.infection or 0
@@ -383,8 +383,8 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 
 		local buffs = {}
 		if (state.buffCoffee or 0) > 0 then table.insert(buffs, `COF {state.buffCoffee}s`) end
-		if (state.buffVitamins or 0) > 0 then table.insert(buffs, `VIT {state.buffVitamins}s`) end
-		if (state.buffSteroids or 0) > 0 then table.insert(buffs, `STR {state.buffSteroids}s`) end
+		if (state.buffMask or 0) > 0 then table.insert(buffs, `MASK {state.buffMask}s`) end
+		if (state.buffSnack or 0) > 0 then table.insert(buffs, `RUN {state.buffSnack}s`) end
 		buffPill.Visible = #buffs > 0
 		buffLbl.Text = table.concat(buffs, " · ")
 		buffPill.Size = UDim2.fromOffset(math.max(76, #buffLbl.Text * 8 + 14), 22)
