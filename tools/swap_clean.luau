@@ -2,9 +2,17 @@
 -- 1. run with STEP = 1 (sets the old store pieces aside)   2. Town.prepare(the imported models)   3. run with STEP = 2 (swaps every placed copy)
 local STEP = 1
 local NOW = { -- old name -> clean model that takes its place; the first nine keep their names
-	SpikeTrap = "SpikeTrap", Palisade = "Palisade", NailBat = "NailBat", WoodenClub = "WoodenClub", FireAxe = "FireAxe",
-	HuntingKnife = "HuntingKnife", Machete = "Machete", Spear = "Spear", Crowbar = "Crowbar",
-	PillBottle = "BandageRoll", MedicineCabinet = "FirstAidCabinet",
+	SpikeTrap = "SpikeTrap",
+	Palisade = "Palisade",
+	NailBat = "NailBat",
+	WoodenClub = "WoodenClub",
+	FireAxe = "FireAxe",
+	HuntingKnife = "HuntingKnife",
+	Machete = "Machete",
+	Spear = "Spear",
+	Crowbar = "Crowbar",
+	PillBottle = "BandageRoll",
+	MedicineCabinet = "FirstAidCabinet",
 }
 local ServerStorage = game:GetService("ServerStorage")
 
