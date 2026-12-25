@@ -157,6 +157,13 @@ local function addLightFX(model: Model, id: string, item: Items.Item)
 	lamp.Color, lamp.Brightness, lamp.Range, lamp.Shadows = item.light, 2.4, 28, true
 	lamp.Parent = spot
 	if id == "torch" then
+		-- the flame sits above the wrapped head and leaves it black on the side the player sees
+		local glow = Instance.new("Attachment")
+		glow.CFrame = grip * CFrame.new(0, 1.7, 1.1)
+		glow.Parent = part
+		local near = Instance.new("PointLight")
+		near.Color, near.Brightness, near.Range = item.light, 1.2, 3
+		near.Parent = glow
 		local fire = Instance.new("ParticleEmitter")
 		fire.Texture = "rbxasset://textures/particles/fire_main.dds"
 		fire.Color = ColorSequence.new({
