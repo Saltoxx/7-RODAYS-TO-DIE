@@ -38,6 +38,7 @@ type Entry = {
 }
 
 local DRIVE_FORCE = 180000
+local LIFT_FORCE = 1e6 -- plenty: it only has to hold the springs, and too little makes the ride bounce
 local nextId = 1
 local active: { [Model]: Entry } = {}
 local onRoadkill: ((pos: Vector3, radius: number, dmg: number, driver: Player?) -> ())? = nil
@@ -85,6 +86,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	chassis.Color = spec.color
 	chassis.Material = Enum.Material.Metal
 	chassis.CFrame = cf
+	chassis.RootPriority = 127 -- so only the chassis has weight, not the big body welded to it
 	chassis.CustomPhysicalProperties = PhysicalProperties.new(1.5, 0.2, 0.1, 1, 1)
 	chassis.Parent = model
 	model.PrimaryPart = chassis
@@ -94,7 +96,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	local dark = spec.accent
 
 	if spec.id == "truck" then
-		-- The town's own pickup, patched up: its back wheels are missing, so it gets two new ones
+		-- The town's own pickup, patched up: one back wheel is missing, so it gets a new one
 		chassis.Transparency = 1
 		local shell = (ServerStorage:WaitForChild("Buildings"):WaitForChild("WreckedPickup") :: Model):Clone()
 		shell:PivotTo(cf * CFrame.new(0, -spec.rideHeight, 0) * CFrame.Angles(0, math.pi, 0))
@@ -107,10 +109,9 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 		bw.Part0, bw.Part1 = chassis, body
 		bw.Parent = body
 		weldPart(model, chassis, "Bumper", Vector3.new(6.8, 2.4, 16.6), CFrame.new(0, 1, 0), dark, Enum.Material.Metal, nil, 1).CanCollide = true
-		for _, wx in { -3, 3 } do
-			weldPart(model, chassis, "Wheel", Vector3.new(1.1, 2.7, 2.7), CFrame.new(wx, -0.75, 5.2), rubber, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-			weldPart(model, chassis, "Rim", Vector3.new(1.16, 1.3, 1.3), CFrame.new(wx, -0.75, 5.2), dark, Enum.Material.CorrodedMetal, Enum.PartType.Cylinder)
-		end
+		local hub = CFrame.new(2.5, 1.23 - spec.rideHeight, 4.22)
+		weldPart(model, chassis, "Wheel", Vector3.new(0.9, 2.46, 2.46), hub, rubber, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		weldPart(model, chassis, "Rim", Vector3.new(0.96, 1.4, 1.4), hub, dark, Enum.Material.CorrodedMetal, Enum.PartType.Cylinder)
 	else
 		-- Two-wheeler frame (Bicycle / Minibike / Motorcycle)
 		local wheelD = if spec.id == "bicycle" then 2.3 elseif spec.id == "minibike" then 1.9 else 2.4
@@ -147,7 +148,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	seat.MaxSpeed = spec.maxSpeed
 	seat.CanCollide = false
 	seat.Massless = true
-	local seatOffset = if spec.id == "truck" then CFrame.new(-1.6, 0.1, -0.6) else CFrame.new(0, 1.25, 0.5)
+	local seatOffset = if spec.id == "truck" then CFrame.new(-1.6, -0.8, -0.6) else CFrame.new(0, 1.25, 0.5)
 	seat.CFrame = chassis.CFrame * seatOffset
 	seat.Parent = model
 	local sw = Instance.new("WeldConstraint")
@@ -162,7 +163,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 		pass.Material = Enum.Material.Leather
 		pass.CanCollide = false
 		pass.Massless = true
-		pass.CFrame = chassis.CFrame * CFrame.new(1.6, 0.1, -0.6)
+		pass.CFrame = chassis.CFrame * CFrame.new(1.6, -0.8, -0.6)
 		pass.Parent = model
 		local pw = Instance.new("WeldConstraint")
 		pw.Part0, pw.Part1 = chassis, pass
@@ -453,7 +454,7 @@ function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, 
 			if math.abs(e.speed) > 8 and math.abs(real) < math.abs(e.speed) * 0.35 then
 				e.speed = real
 			end
-			e.linVel.MaxAxesForce = Vector3.new(DRIVE_FORCE, if lift then DRIVE_FORCE else 0, DRIVE_FORCE)
+			e.linVel.MaxAxesForce = Vector3.new(DRIVE_FORCE, if lift then LIFT_FORCE else 0, DRIVE_FORCE)
 			e.linVel.VectorVelocity = flatFwd * e.speed + Vector3.new(0, lift or 0, 0)
 			e.model:SetAttribute("Speed", math.round(math.abs(e.speed) * 1.6)) -- approx km/h display
 
