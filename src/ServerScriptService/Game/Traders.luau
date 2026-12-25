@@ -465,9 +465,15 @@ local function stepClear(player: Player, q: QuestState)
 	end
 	local city = Town.BY_ID[(Traders.ALL[q.traderId] :: TraderDef).cityId] or Town.CITIES[1]
 	for _ = #infected + 1, q.total - q.done do
-		local a, far = math.random() * math.pi * 2, math.random(8, 22)
-		local at = World.open(q.targetPos.X + math.cos(a) * far, q.targetPos.Z + math.sin(a) * far) or q.targetPos
-		local body = spawnZombieFn(nil, at, { skulls = math.max(city.skulls, q.tier), variant = if q.tier >= 4 then "feral" else nil })
+		local at: Vector3? = nil
+		for _ = 1, 10 do
+			local a, far = math.random() * math.pi * 2, math.random(8, 22)
+			at = World.open(q.targetPos.X + math.cos(a) * far, q.targetPos.Z + math.sin(a) * far)
+			if at then
+				break
+			end
+		end
+		local body = spawnZombieFn(nil, at or q.targetPos, { skulls = math.max(city.skulls, q.tier), variant = if q.tier >= 4 then "feral" else nil })
 		if not body then
 			break -- the world is full: the rest come on a later pass
 		end

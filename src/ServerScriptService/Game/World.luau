@@ -91,11 +91,18 @@ function World.ground(from: Vector3, ignore: { Instance }): Vector3
 	return if hit then hit.Position else from
 end
 
--- Bare ground at a spot, or nothing where a roof, a tree or water is in the way.
+local solid = OverlapParams.new()
+solid.RespectCanCollide = true
+
+-- Bare ground with room for a body, or nothing where a roof, a wall, a tree or water is in the way.
 function World.open(x: number, z: number): Vector3?
 	local y = Gen.height(x, z)
 	local hit = workspace:Raycast(Vector3.new(x, y + 150, z), Vector3.new(0, -170, 0))
-	return if hit and hit.Position.Y - y < 1.5 and hit.Material ~= Enum.Material.Water then hit.Position else nil
+	if not hit or hit.Position.Y - y >= 1.5 or hit.Material == Enum.Material.Water then
+		return nil
+	end
+	local room = CFrame.new(hit.Position + Vector3.new(0, 4, 0))
+	return if #workspace:GetPartBoundsInBox(room, Vector3.new(4, 5, 4), solid) == 0 then hit.Position else nil
 end
 
 -- What picking a thing up gives, or nothing if it is not that kind of thing.
