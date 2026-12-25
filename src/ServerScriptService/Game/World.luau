@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Items = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Items"))
+local Remade = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Remade"))
 local Loot = require(script.Parent.Loot)
 local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
 
@@ -24,14 +25,19 @@ local props = Instance.new("Folder")
 props.Name = "Props"
 local buildings = ServerStorage:WaitForChild("Buildings")
 for id, item in Items.ALL do
-	local from = buildings:FindFirstChild(item.model)
+	local remade, scale = Remade(buildings, id)
+	local from = remade or buildings:FindFirstChild(item.model)
 	if not from then
 		warn(`{item.model} is not imported yet, {id} borrows the fire axe`)
 		from = buildings:FindFirstChild("FireAxe")
 	end
 	local prop = from:Clone() :: Model
 	prop.Name = id
-	prop:ScaleTo(prop:GetScale() * (item.scale or 1) * (if from.Name == item.model then 1 else 0.67))
+	if not remade then
+		scale = (item.scale or 1) * (if from.Name == item.model then 1 else 0.67)
+	end
+	prop:SetAttribute("Shown", scale)
+	prop:ScaleTo(prop:GetScale() * scale)
 	local savedPos = prop:GetPivot().Position
 	for _, part in prop:GetDescendants() do
 		if part:IsA("BasePart") then
@@ -43,7 +49,7 @@ for id, item in Items.ALL do
 				part.PivotOffset = CFrame.new(0, -part.Size.Y / 2, 0)
 			end
 			prop.PrimaryPart = part
-		elseif part:IsA("SurfaceAppearance") and item.tint then
+		elseif part:IsA("SurfaceAppearance") and item.tint and not remade then
 			part.Color = item.tint
 		end
 	end

@@ -11,6 +11,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local GameFolder = ReplicatedStorage:WaitForChild("Game")
 local VSpecs = require(GameFolder:WaitForChild("Vehicles"))
 local Items = require(GameFolder:WaitForChild("Items"))
+local Remade = require(GameFolder:WaitForChild("Remade"))
 local World = require(script.Parent.World)
 
 local Vehicles = {}
@@ -95,10 +96,10 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	local chrome = Color3.fromRGB(168, 172, 178)
 	local dark = spec.accent
 
-	if spec.id == "truck" then
-		-- The town's own pickup, patched up: one back wheel is missing, so it gets a new one
+	local made = Remade(ServerStorage:WaitForChild("Buildings"), spec.id) :: Model?
+	if made then
 		chassis.Transparency = 1
-		local shell = (ServerStorage:WaitForChild("Buildings"):WaitForChild("WreckedPickup") :: Model):Clone()
+		local shell = made:Clone()
 		shell:PivotTo(cf * CFrame.new(0, -spec.rideHeight, 0) * CFrame.Angles(0, math.pi, 0))
 		local body = shell:FindFirstChildWhichIsA("BasePart", true) :: BasePart
 		body.Name = "Body"
@@ -108,12 +109,15 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 		local bw = Instance.new("WeldConstraint")
 		bw.Part0, bw.Part1 = chassis, body
 		bw.Parent = body
+	end
+	if spec.id == "truck" then
+		-- The town's own pickup, patched up: one back wheel is missing, so it gets a new one
 		weldPart(model, chassis, "Bumper", Vector3.new(6.8, 2.4, 16.6), CFrame.new(0, 1, 0), dark, Enum.Material.Metal, nil, 1).CanCollide = true
 		local hub = CFrame.new(2.5, 1.23 - spec.rideHeight, 4.22)
 		weldPart(model, chassis, "Wheel", Vector3.new(0.9, 2.46, 2.46), hub, rubber, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
 		weldPart(model, chassis, "Rim", Vector3.new(0.96, 1.4, 1.4), hub, dark, Enum.Material.CorrodedMetal, Enum.PartType.Cylinder)
-	else
-		-- Two-wheeler frame (Bicycle / Minibike / Motorcycle)
+	elseif not made then
+		-- Stand-in two-wheeler until its model is imported (Bicycle / Minibike / Motorcycle)
 		local wheelD = if spec.id == "bicycle" then 2.3 elseif spec.id == "minibike" then 1.9 else 2.4
 		local wheelW = if spec.id == "bicycle" then 0.35 elseif spec.id == "minibike" then 0.7 else 0.9
 		local halfZ = spec.size.Z * 0.36
@@ -127,7 +131,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 
 	-- Headlight block + SpotLight
 	local lampZ = -spec.size.Z * 0.46
-	local lampPart = weldPart(model, chassis, "Headlamp", Vector3.new(if spec.id == "truck" then 4.8 else 0.7, 0.55, 0.35), CFrame.new(0, if spec.id == "truck" then 1.4 else 1.45, lampZ), Color3.fromRGB(255, 244, 206), Enum.Material.Neon, nil, if spec.id == "truck" then 1 else 0)
+	local lampPart = weldPart(model, chassis, "Headlamp", Vector3.new(if spec.id == "truck" then 4.8 else 0.7, 0.55, 0.35), CFrame.new(0, if spec.id == "truck" then 1.4 else 1.45, lampZ), Color3.fromRGB(255, 244, 206), Enum.Material.Neon, nil, if made then 1 else 0)
 	local spot = Instance.new("SpotLight")
 	spot.Name = "Headlight"
 	spot.Face = Enum.NormalId.Front

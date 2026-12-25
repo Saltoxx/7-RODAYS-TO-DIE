@@ -140,7 +140,7 @@ function BuildPreview.new(state: any, act: any)
 		local clone = src:Clone()
 		clone.Name = "_BuildPreview"
 		-- Scale back up from held prop scale to full 1:1 world grid size
-		local invScale = 1 / (item.scale or 1)
+		local invScale = 1 / (src:GetAttribute("Shown") :: number? or 1)
 		clone:ScaleTo(clone:GetScale() * invScale)
 		for _, d in clone:GetDescendants() do
 			if d:IsA("BasePart") then

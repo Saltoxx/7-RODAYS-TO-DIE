@@ -10,6 +10,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local GameFolder = ReplicatedStorage:WaitForChild("Game")
 local Building = require(GameFolder:WaitForChild("Building"))
 local Items = require(GameFolder:WaitForChild("Items"))
+local Remade = require(GameFolder:WaitForChild("Remade"))
 local World = require(script.Parent.World)
 
 local Base = {}
@@ -135,7 +136,8 @@ end
 -- Decorate newly spawned model with collision, lights, climbable truss, door hinge, etc.
 local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: number, rot: number, useDamaged: boolean, isOpen: boolean): Model
 	local modelName = if useDamaged and piece.damagedModel then piece.damagedModel else piece.model
-	local src = buildings:FindFirstChild(modelName) or buildings:FindFirstChild(piece.model)
+	local remade = Remade(buildings, piece.id)
+	local src = remade or buildings:FindFirstChild(modelName) or buildings:FindFirstChild(piece.model)
 	assert(src and src:IsA("Model"), `Missing building model {modelName}`)
 	local model = src:Clone()
 	model.Name = piece.name
@@ -166,9 +168,23 @@ local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: num
 			if not model.PrimaryPart then
 				model.PrimaryPart = d
 			end
-		elseif d:IsA("SurfaceAppearance") and piece.tint then
+		elseif d:IsA("SurfaceAppearance") and piece.tint and not remade then
 			d.Color = piece.tint
 		end
+	end
+
+	-- The blade trap's blades are a model of their own, so only they turn
+	local blades = if remade and piece.id == "bladetrap" then buildings:FindFirstChild("BladeTrapRotor") else nil
+	if blades and blades:IsA("Model") then
+		local rotor = blades:Clone()
+		rotor.Name = "Rotor"
+		rotor:PivotTo(baseCF * CFrame.new(0, 1.2, 0))
+		for _, d in rotor:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Anchored, d.CanCollide = true, false
+			end
+		end
+		rotor.Parent = model
 	end
 
 	-- Subtle green beacon glow on Land Claim Blocks so players spot their claim easily

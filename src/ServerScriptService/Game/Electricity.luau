@@ -379,7 +379,8 @@ function Electricity.step(dt: number, liveZombies: { { model: Model, pos: Vector
 
 		if kind == "bladetrap" then
 			-- Spin blade trap smoothly & slice nearby zombies
-			model:PivotTo(model:GetPivot() * CFrame.Angles(0, dt * 9.5, 0))
+			local blades = model:FindFirstChild("Rotor") :: Model? or model
+			blades:PivotTo(blades:GetPivot() * CFrame.Angles(0, dt * 9.5, 0))
 			for _, z in liveZombies do
 				if (z.pos - pos).Magnitude <= 5.6 and due(model, z.model, 0.5, now) then
 					hurtZombie(z.model, 46)
@@ -399,7 +400,8 @@ function Electricity.step(dt: number, liveZombies: { { model: Model, pos: Vector
 				end
 			end
 		elseif kind == "turret" then
-			local muzzle = pos + Vector3.new(0, 3.4, 0)
+			local base = model:GetPivot().Position
+			local muzzle = base + Vector3.new(0, model:GetExtentsSize().Y * 0.8, 0)
 			local bestZ: { model: Model, pos: Vector3 }? = nil
 			local bestD = 72
 			for _, z in liveZombies do
@@ -411,10 +413,11 @@ function Electricity.step(dt: number, liveZombies: { { model: Model, pos: Vector
 			end
 			if bestZ and due(model, model, 0.28, now) then
 				hurtZombie(bestZ.model, 28)
+				model:PivotTo(CFrame.lookAt(base, Vector3.new(bestZ.pos.X, base.Y, bestZ.pos.Z)))
 				local targetPt = bestZ.pos + Vector3.new(0, 2.2, 0)
 				showTracer(muzzle, targetPt, Color3.fromRGB(255, 214, 96), 0.22)
 				if onShotFx then
-					onShotFx(pos, targetPt, "pistol")
+					onShotFx(muzzle, targetPt, "pistol")
 				end
 			end
 		end
