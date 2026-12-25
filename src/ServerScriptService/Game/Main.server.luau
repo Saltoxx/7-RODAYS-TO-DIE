@@ -374,6 +374,11 @@ local function whole(x: any, most: number): boolean
 	return type(x) == "number" and x % 1 == 0 and x >= 1 and x <= most
 end
 
+-- NaN slips past every distance check, so anything a client sends as a coordinate goes through here.
+local function finite(x: any): boolean
+	return type(x) == "number" and math.abs(x) < 1e6
+end
+
 local function store(data: Data, which: any, place: any): (Items.Store?, Items.Stack?)
 	local list = if which == "belt" then data.belt elseif which == "bag" then data.bag else nil
 	if list and whole(place, if which == "belt" then Items.BELT else Items.BAG) then
@@ -1017,7 +1022,7 @@ function DO.throw(player, data, origin, dir)
 	if not stack or not item or not item.throwable or not head or now < data.ready then
 		return
 	end
-	if typeof(dir) ~= "Vector3" or dir.Magnitude < 0.05 then
+	if typeof(dir) ~= "Vector3" or not finite(dir.Magnitude) or dir.Magnitude < 0.05 then
 		return
 	end
 	data.ready = now + 0.8
@@ -1169,7 +1174,7 @@ function DO.place(player, data, gx, gy, gz, rot)
 	if not stack or not item or not item.place then
 		return
 	end
-	if type(gx) ~= "number" or type(gy) ~= "number" or type(gz) ~= "number" or type(rot) ~= "number" then
+	if not (finite(gx) and finite(gy) and finite(gz) and finite(rot)) then
 		return
 	end
 	gx, gy, gz, rot = math.round(gx), math.round(gy), math.round(gz), math.round(rot) % 4

@@ -369,15 +369,22 @@ function Base.recalcStability(): number
 	end
 
 	local fell = 0
+	local spills: { { any } } = {}
 	for _, block in table.clone(byKey) do
 		local s = spanOf[block]
 		if s == nil then
+			if block.piece.storage then
+				table.insert(spills, { World.unload(block.model) })
+			end
 			collapseBlock(block)
 			fell += 1
 		else
 			block.span = s
 			block.model:SetAttribute("Span", s)
 		end
+	end
+	for _, spill in spills do -- only now is it known which floors are left to land on
+		World.pour(spill[1], spill[2], {})
 	end
 	if fell > 0 then
 		syncStats()
@@ -545,12 +552,14 @@ function Base.damage(model: Instance, amount: number): (boolean, number, number,
 		local maxHp = block.piece.health
 		local pos = block.model:GetPivot().Position + Vector3.new(0, 2, 0)
 		local made = block.piece.made
+		local spilled, from = World.unload(block.model)
 		unregister(block)
 		block.model:Destroy()
 		if onCollapseEffect then
 			onCollapseEffect(pos, made)
 		end
 		Base.recalcStability()
+		World.pour(spilled, from, {})
 		syncStats()
 		return true, 0, maxHp, name
 	end

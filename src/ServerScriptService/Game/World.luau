@@ -137,6 +137,22 @@ function World.emptied(thing: Instance)
 	end
 end
 
+-- Takes everything out of a thing that is about to go. Pour it out once whatever stood there has gone too.
+function World.unload(thing: Instance): (Items.Store?, Vector3)
+	local store = contents[thing]
+	contents[thing] = nil
+	return store, ((thing :: Model):GetBoundingBox()).Position
+end
+
+function World.pour(store: Items.Store?, from: Vector3, ignore: { Instance })
+	if store and next(store) then
+		local low = World.ground(from, ignore)
+		for _, stack in store do
+			World.drop(stack, low + Vector3.new(r:NextNumber(-1.5, 1.5), 0, r:NextNumber(-1.5, 1.5)))
+		end
+	end
+end
+
 -- Breaks a thing down a little. Returns how much material came off and whether that was the end of it.
 function World.hurt(thing: Instance, def: Items.Thing, amount: number): (number, boolean)
 	local most = def.health :: number
@@ -151,15 +167,9 @@ function World.hurt(thing: Instance, def: Items.Thing, amount: number): (number,
 	if now > 0 then
 		return came, false
 	end
-	local spilled = World.inside(thing)
-	if spilled then
-		contents[thing] = nil
-		local box = (thing :: Model):GetBoundingBox()
-		local low = World.ground(box.Position, { thing })
-		for _, stack in spilled do
-			World.drop(stack, low + Vector3.new(r:NextNumber(-1.5, 1.5), 0, r:NextNumber(-1.5, 1.5)))
-		end
-	end
+	World.inside(thing) -- fills it if nobody has looked in it yet
+	local spilled, from = World.unload(thing)
+	World.pour(spilled, from, { thing })
 	for _, part in thing:GetDescendants() do
 		if part:IsA("BasePart") then
 			part.CanCollide, part.CanQuery = false, false
