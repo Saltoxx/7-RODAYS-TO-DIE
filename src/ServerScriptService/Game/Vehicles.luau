@@ -304,7 +304,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	seat.Material = Enum.Material.Leather
 	seat.HeadsUpDisplay = false
 	seat.MaxSpeed = spec.maxSpeed
-	seat.CanCollide = false
+	seat.CanCollide, seat.CanTouch = false, false -- you get on by choice, not by brushing past
 	seat.Massless = true
 	local down = Vector3.new(0, -spec.rideHeight, 0)
 	local seatOffset = if models then CFrame.new(rig.seats[1] + down) elseif spec.id == "truck" then CFrame.new(1.4, -0.8, -0.6) else CFrame.new(0, 1.25, 0.5)
@@ -325,7 +325,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 		pass.Size = Vector3.new(2.0, 0.6, 2.0)
 		pass.Color = Color3.fromRGB(48, 42, 36)
 		pass.Material = Enum.Material.Leather
-		pass.CanCollide = false
+		pass.CanCollide, pass.CanTouch = false, false
 		pass.Massless = true
 		pass.CFrame = chassis.CFrame * if models then CFrame.new(rig.seats[2] + down) else CFrame.new(-1.4, -0.8, -0.6)
 		pass.Transparency = chassis.Transparency

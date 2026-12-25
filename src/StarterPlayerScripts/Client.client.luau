@@ -46,7 +46,7 @@ local state = {
 	isAdmin = false, godMode = false, infAmmo = false, speedMult = 1,
 	autoSpawn = true, freezeAI = false, pauseClock = false,
 	health = 100, stamina = 100, food = 80, water = 80,
-	crouching = false, bleed = 0, infection = 0, brokenLeg = 0, buffCoffee = 0, buffMask = 0, buffSnack = 0,
+	crouching = false, sprinting = false, bleed = 0, infection = 0, brokenLeg = 0, buffCoffee = 0, buffMask = 0, buffSnack = 0,
 	day = 1, clockHour = 9.0, time = "09:00", hoursToHorde = 158, every = 7,
 	place = "Harlow", skulls = 2, tempC = 9,
 	running = false, saveState = "new", savedDay = nil :: number?, savedHours = nil :: number?, entering = false, lobbyNote = nil :: string?,
@@ -65,6 +65,13 @@ local function say(words: string, color: any?)
 	end
 end
 local screens: { ScreenGui } = {}
+local function sprint(on: boolean)
+	state.sprinting = on
+	send("sprint", on)
+	if hud then
+		hud.refresh()
+	end
+end
 
 -- Each scene recolours the place's own light; anything a scene leaves out goes back to the place's daytime value.
 local sky = Lighting:WaitForChild("Atmosphere") :: Atmosphere
@@ -173,6 +180,17 @@ local opened: Instance? = nil -- the box being searched
 local function updateMouse()
 	if freeMouse then
 		freeMouse.Visible = state.menuOpen or state.adminOpen or state.mapOpen or state.traderOpen or state.lobby
+		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then -- a controller has no pointer: start it off on the page that opened
+			local page = if state.lobby then 3 elseif state.traderOpen then 6 elseif state.adminOpen then 4 elseif state.mapOpen then 5 elseif state.menuOpen then 2 else nil
+			GuiService.SelectedObject = nil
+			if page then
+				task.defer(function()
+					if screens[page] and screens[page].Parent then
+						GuiService:Select(screens[page])
+					end
+				end)
+			end
+		end
 	end
 end
 
@@ -193,7 +211,7 @@ local function setTrader(payload: any?)
 	if payload and hands then
 		hands.press(false)
 		hands.aim(false)
-		send("sprint", false)
+		sprint(false)
 	end
 	if traderUI then
 		if payload then
@@ -231,7 +249,7 @@ local function setMap(open: boolean)
 	if open and hands then
 		hands.press(false)
 		hands.aim(false)
-		send("sprint", false)
+		sprint(false)
 	end
 	if worldMap then
 		worldMap.setOpen(open)
@@ -268,7 +286,7 @@ local function setAdmin(open: boolean)
 	if open and hands then
 		hands.press(false)
 		hands.aim(false)
-		send("sprint", false)
+		sprint(false)
 	end
 	if admin then
 		admin.setOpen(open)
@@ -302,7 +320,7 @@ local function setMenu(page: string?)
 	if state.menuOpen and hands then
 		hands.press(false)
 		hands.aim(false)
-		send("sprint", false)
+		sprint(false)
 	end
 	updateMouse()
 	if page then
@@ -511,7 +529,7 @@ local function lookAround()
 		local fuel = (focusVehicle:GetAttribute("Fuel") or 0) :: number
 		local fuelMax = (focusVehicle:GetAttribute("FuelMax") or 0) :: number
 		local fuelStr = if fuelMax > 0 then `Fuel {math.round(fuel / fuelMax * 100)}%` else "Pedal Power"
-		hud.look(`Drive {vName} ({fuelStr})`, "[T] Trunk  ·  [R] Refuel  ·  [P] Pack Up")
+		hud.look(`Drive {vName} ({fuelStr})`, "[T] Trunk  ·  [R] Refuel  ·  [P] Pack Up", true)
 		return
 	end
 
@@ -629,6 +647,30 @@ local function hold(place: number)
 	hud.refresh()
 end
 
+local function free(): boolean -- nothing open over the world
+	return not (state.menuOpen or state.adminOpen or state.mapOpen or state.traderOpen)
+end
+local function vehicleAct(what: string)
+	if free() and focusVehicle then
+		if what == "trunk" then
+			opened = focusVehicle
+			Sounds.play("open", camera)
+		end
+		send("vehicle", what, focusVehicle)
+	end
+end
+local function lights()
+	if free() and state.driving then
+		send("vehicle", "lights")
+	end
+end
+local function crouch()
+	if free() then
+		state.sprinting = false
+		send("crouch", not state.crouching)
+	end
+end
+
 local function jumpRect(root: Frame, scale: number): Rect?
 	local touchGui = playerGui:FindFirstChild("TouchGui")
 	local jump = touchGui and touchGui:FindFirstChild("JumpButton", true) :: GuiObject?
@@ -699,6 +741,8 @@ function build()
 		toggleAdmin = function() setAdmin(not state.adminOpen) end,
 		toggleMap = function() setMap(not state.mapOpen) end,
 		toMenu = toMenu,
+		vehicle = vehicleAct, lights = lights, crouch = crouch,
+		run = function() sprint(not state.sprinting) end,
 	})
 	menus = Menus.new(roots[2], view, state, {
 		close = function() setMenu(nil) end,
@@ -794,7 +838,7 @@ bind("Craft", { Enum.KeyCode.Tab, Enum.KeyCode.ButtonY }, function() toggle("cra
 bind("Skills", { Enum.KeyCode.K }, function() toggle("skills") end)
 bind("Use", { Enum.KeyCode.E, Enum.KeyCode.ButtonX }, use)
 bind("Reload", { Enum.KeyCode.R, Enum.KeyCode.ButtonL1 }, function()
-	if not state.menuOpen and not state.adminOpen and not state.mapOpen then
+	if free() then
 		if focusVehicle then
 			send("vehicle", "refuel", focusVehicle)
 		elseif builder and builder.active() then
@@ -805,29 +849,19 @@ bind("Reload", { Enum.KeyCode.R, Enum.KeyCode.ButtonL1 }, function()
 	end
 end)
 bind("VehicleTrunk", { Enum.KeyCode.T }, function()
-	if not state.menuOpen and not state.adminOpen and not state.mapOpen and focusVehicle then
-		opened = focusVehicle
-		Sounds.play("open", camera)
-		send("vehicle", "trunk", focusVehicle)
-	end
+	vehicleAct("trunk")
 end)
 bind("VehiclePack", { Enum.KeyCode.P }, function()
-	if not state.menuOpen and not state.adminOpen and not state.mapOpen and focusVehicle then
-		send("vehicle", "pack", focusVehicle)
-	end
+	vehicleAct("pack")
 end)
-bind("Headlights", { Enum.KeyCode.F }, function()
-	if not state.menuOpen and not state.adminOpen and not state.mapOpen and state.driving then
-		send("vehicle", "lights")
-	end
-end)
+bind("Headlights", { Enum.KeyCode.F }, lights)
 bind("Drop", { Enum.KeyCode.G }, function()
-	if not state.menuOpen and not state.adminOpen and not state.mapOpen then
+	if free() then
 		send("drop", "belt", state.held)
 	end
 end)
 bind("Swing", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, function()
-	if not state.menuOpen and not state.adminOpen and not state.mapOpen and not state.traderOpen then
+	if free() then
 		local heldStack = state.belt[state.held]
 		if heldStack and heldStack.id == "wiretool" and focusBase then
 			local pid = focusBase:GetAttribute("Piece") :: string?
@@ -851,7 +885,7 @@ bind("Swing", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, function(
 	end
 end, function() hands.press(false) end)
 bind("Aim", { Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2 }, function()
-	if state.menuOpen or state.adminOpen or state.mapOpen or state.traderOpen then
+	if not free() then
 		return
 	end
 	local stack = state.belt[state.held]
@@ -862,14 +896,10 @@ bind("Aim", { Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2 }, function()
 	end
 	hands.aim(true)
 end, function() hands.aim(false) end)
-bind("Sprint", { Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3 }, function() send("sprint", true) end, function() send("sprint", false) end)
-bind("CrouchToggle", { Enum.KeyCode.C }, function()
-	if not state.menuOpen and not state.adminOpen and not state.mapOpen then
-		send("crouch", not state.crouching)
-	end
-end)
+bind("Sprint", { Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3 }, function() sprint(true) end, function() sprint(false) end)
+bind("CrouchToggle", { Enum.KeyCode.C, Enum.KeyCode.ButtonR3 }, crouch)
 bind("CrouchHold", { Enum.KeyCode.LeftControl }, function()
-	if not state.menuOpen and not state.adminOpen and not state.mapOpen then
+	if free() then
 		send("crouch", true)
 	end
 end, function()
@@ -890,6 +920,8 @@ bind("Back", { Enum.KeyCode.ButtonB }, function()
 		setMap(false)
 	elseif state.adminOpen then
 		setAdmin(false)
+	elseif state.traderOpen then
+		setTrader(nil)
 	else
 		setMenu(nil)
 	end
@@ -897,10 +929,24 @@ end)
 for place, code in { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven, Enum.KeyCode.Eight, Enum.KeyCode.Nine, Enum.KeyCode.Zero } do
 	bind(`Hold{place}`, { code }, function() hold(place) end)
 end
+local function cycle(by: number)
+	hold((state.held - 1 + by) % Items.BELT + 1)
+end
+-- On a controller. While a page is open the same buttons move around that page.
+for name, pad in {
+	NextItem = { Enum.KeyCode.ButtonR1, function() cycle(1) end }, PadRight = { Enum.KeyCode.DPadRight, function() cycle(1) end }, PadLeft = { Enum.KeyCode.DPadLeft, function() cycle(-1) end },
+	PadMap = { Enum.KeyCode.DPadUp, function() setMap(true) end },
+	PadVehicle = { Enum.KeyCode.DPadDown, function() if state.driving then lights() else vehicleAct("trunk") end end },
+} :: { [string]: { any } } do
+	bind(name, { pad[1] }, function()
+		if free() then
+			pad[2]()
+		end
+	end)
+end
 UserInputService.InputChanged:Connect(function(input, processed)
-	if not processed and input.UserInputType == Enum.UserInputType.MouseWheel and not state.lobby and not state.menuOpen and not state.adminOpen and not state.mapOpen then
-		local dir = if input.Position.Z > 0 then -1 else 1
-		hold((state.held - 1 + dir) % Items.BELT + 1)
+	if not processed and input.UserInputType == Enum.UserInputType.MouseWheel and not state.lobby and free() then
+		cycle(if input.Position.Z > 0 then -1 else 1)
 	end
 end)
 

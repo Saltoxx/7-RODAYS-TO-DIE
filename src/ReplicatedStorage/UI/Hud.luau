@@ -324,9 +324,37 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	end
 	placeTouch(nil)
 
+	-- What a keyboard has keys for and a phone does not
+	local vehicleKeys = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(cx - 133, cy + (if compact then 52 else 60)), Size = UDim2.fromOffset(266, 44), Visible = false }, field)
+	local function wordKey(parent: Instance, x: number, yy: number, words: string, run: () -> ()): TextButton
+		local key = Kit.button(parent, x, yy, 86, 44, run)
+		key.BackgroundTransparency = 0.25
+		Kit.edge(key, rgb(140, 146, 138), 1)
+		text(key, words, small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.WHITE })
+		return key
+	end
+	local gait: { [string]: UIStroke } = {}
+	local gaitX, gaitY = edge, top + barH * 3 + 8
+	if touch then
+		for i, verb in { "trunk", "refuel", "pack" } do
+			wordKey(vehicleKeys, (i - 1) * 90, 0, ({ "TRUNK", "REFUEL", "PACK UP" })[i], function() act.vehicle(verb) end)
+		end
+		gait.run = wordKey(field, gaitX, gaitY, "RUN", act.run):FindFirstChildOfClass("UIStroke") :: UIStroke
+		gait.sneak = wordKey(field, gaitX, gaitY + 48, "SNEAK", act.crouch):FindFirstChildOfClass("UIStroke") :: UIStroke
+		new("TextButton", { Name = "Lights", Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, vehBar).Activated:Connect(act.lights)
+	end
+
 	-- Map [M] and Dev [F2] shortcuts
 	local devH = if touch then 44 else 28
-	local mapBtn = Kit.button(field, rightEdge - 118, y + 6, 118, devH, function()
+	-- side by side on a phone, where a column would run into the fire buttons
+	local function corner(i: number): (number, number, number)
+		if touch then
+			return rightEdge - 78 * i + 4, y + 6, 74
+		end
+		return rightEdge - 118, y + 6 + (devH + 4) * (i - 1), 118
+	end
+	local bx, by, bw = corner(1)
+	local mapBtn = Kit.button(field, bx, by, bw, devH, function()
 		if act.toggleMap then
 			act.toggleMap()
 		end
@@ -335,16 +363,18 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	mapBtn:SetAttribute("Rest", rgb(36, 36, 34))
 	mapBtn.BackgroundTransparency = 0.25
 	Kit.edge(mapBtn, rgb(140, 146, 138), 1)
-	text(mapBtn, if touch then "WORLD MAP" else "MAP  [M]", small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.WHITE })
+	text(mapBtn, if touch then "MAP" else "MAP  [M]", small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.WHITE })
 
-	local menuBtn = Kit.button(field, rightEdge - 118, y + 6 + devH + 4, 118, devH, act.toMenu)
+	bx, by = corner(2)
+	local menuBtn = Kit.button(field, bx, by, bw, devH, act.toMenu)
 	menuBtn.BackgroundColor3 = rgb(36, 36, 34)
 	menuBtn:SetAttribute("Rest", rgb(36, 36, 34))
 	menuBtn.BackgroundTransparency = 0.25
 	Kit.edge(menuBtn, rgb(140, 146, 138), 1)
 	text(menuBtn, if touch then "MENU" else "MENU  [L]", small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.WHITE })
 
-	local devBtn = Kit.button(field, rightEdge - 118, y + 6 + (devH + 4) * 2, 118, devH, function()
+	bx, by = corner(3)
+	local devBtn = Kit.button(field, bx, by, bw, devH, function()
 		if act.toggleAdmin then
 			act.toggleAdmin()
 		end
@@ -353,7 +383,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	devBtn:SetAttribute("Rest", rgb(36, 34, 30))
 	devBtn.BackgroundTransparency = 0.25
 	Kit.edge(devBtn, Kit.AMBER, 1)
-	local devText = text(devBtn, if touch then "DEV PANEL" else "DEV  [F2]", small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.AMBER })
+	local devText = text(devBtn, if touch then "DEV" else "DEV  [F2]", small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.AMBER })
 	devBtn.Visible = state.isAdmin == true
 
 	local self = {}
@@ -422,7 +452,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		goals[2].Text = if horde then `Infected alive: {tint(tostring(state.zombieCount or 0), rgb(232, 68, 56))}` else if (state.zombieCount or 0) > 0 then `Nearby: {tint(tostring(state.zombieCount), Kit.DIM)}` else ""
 		goals[3].Text = if horde then `Base: {tint(tostring(state.baseBlocks or 0), Kit.AMBER)}  ·  Spikes: {tint(tostring(state.baseSpikes or 0), Kit.AMBER)}` elseif (state.baseBlocks or 0) > 0 then `Base: {tint(tostring(state.baseBlocks), Kit.DIM)} blocks` else ""
 		devBtn.Visible = state.isAdmin == true
-		devText.Text = if touch then "DEV PANEL" else "DEV  [F2]"
+		devText.Text = if touch then "DEV" else "DEV  [F2]"
 		local held = state.belt[state.held]
 		local heldId = if held then held.id else nil
 		if heldId ~= lastHeldId then
@@ -447,6 +477,11 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 			ItemModels.show(ammoView, kind)
 			ammoText.Text = `{held.clip or 0}{tint(" / " .. Data.count(state.bag, kind) + Data.count(state.belt, kind), rgb(190, 186, 176))}`
 		end
+		if touch then
+			state.sprinting = state.sprinting and state.stamina > 0 and state.brokenLeg <= 0 -- the server stops a run for these
+			gait.run.Color = if state.sprinting then Kit.AMBER else rgb(140, 146, 138)
+			gait.sneak.Color = if state.crouching then Kit.AMBER else rgb(140, 146, 138)
+		end
 		local drv = state.driving
 		vehBar.Visible = drv ~= nil
 		if drv then
@@ -459,7 +494,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 				vehFuelFill.Size = UDim2.fromScale(math.clamp((state.stamina or 100) / 100, 0, 1), 1)
 				vehFuelFill.BackgroundColor3 = rgb(168, 124, 34)
 			end
-			vehFuelLbl.Text = if drv.lights then "[F] Lights ON · Space" else "[F] Lights OFF · Space"
+			vehFuelLbl.Text = if touch then (if drv.lights then "Lights ON · Jump: exit" else "Lights OFF · Jump: exit") elseif drv.lights then "[F] Lights ON · Space" else "[F] Lights OFF · Space"
 		end
 	end
 
@@ -545,15 +580,17 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	end
 
 	-- What the player is looking at, and what pressing the key would do.
-	function self.look(words: string?, note: string?)
+	function self.look(words: string?, note: string?, vehicle: boolean?)
 		prompt.Visible = words ~= nil and blockLeft <= 0
 		promptText.Text = if not words then "" elseif touch then words else `{tint("[E]", Kit.AMBER)}  {words}`
-		promptNote.Text = note or ""
+		vehicleKeys.Visible = touch and vehicle == true and prompt.Visible
+		promptNote.Text = if vehicleKeys.Visible then "" else note or ""
 	end
 
 	-- Custom prompt without [E] prefix (for building placement & hammer upgrade prompts)
 	function self.lookRaw(words: string?, note: string?)
 		prompt.Visible = words ~= nil and blockLeft <= 0
+		vehicleKeys.Visible = false
 		promptText.Text = words or ""
 		promptNote.Text = note or ""
 	end

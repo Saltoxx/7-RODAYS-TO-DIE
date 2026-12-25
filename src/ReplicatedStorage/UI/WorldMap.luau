@@ -208,9 +208,9 @@ function WorldMap.new(root: Frame, view: any, state: any, act: any)
 	sy += 38
 
 	-- Selected location info card
-	local selTitle = text(side, "CLICK MAP TO PIN", 15, { Position = UDim2.fromOffset(8, sy), Size = UDim2.fromOffset(sw - 16, 20), TextColor3 = Kit.WHITE, TextTruncate = Enum.TextTruncate.AtEnd })
+	local selTitle = text(side, if view.touch then "TAP MAP TO PIN" else "CLICK MAP TO PIN", 15, { Position = UDim2.fromOffset(8, sy), Size = UDim2.fromOffset(sw - 16, 20), TextColor3 = Kit.WHITE, TextTruncate = Enum.TextTruncate.AtEnd })
 	sy += 20
-	local selSub = text(side, "Click any city for details, or click terrain to drop a compass waypoint.", 13, {
+	local selSub = text(side, if view.touch then "Tap any city for details, or tap the ground to drop a compass waypoint." else "Click any city for details, or click terrain to drop a compass waypoint.", 13, {
 		Body = true,
 		Position = UDim2.fromOffset(8, sy),
 		Size = UDim2.fromOffset(sw - 16, 46),
