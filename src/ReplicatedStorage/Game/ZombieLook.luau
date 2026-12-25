@@ -1,5 +1,5 @@
 --!strict
--- The blocky dead: the survivor's own body, gone grey, with no blood on it. Used when ServerStorage's BlockyZombies attribute is on.
+-- The blocky dead: the survivor's own body, gone grey, with no blood on it. Used unless ServerStorage's BlockyZombies attribute is false.
 local Survivor = require(script.Parent:WaitForChild("Survivor"))
 local ZData = require(script.Parent:WaitForChild("Zombies"))
 local ZombieLook = {}
@@ -26,7 +26,7 @@ end
 local function face(on: Survivor.On, skin: Color3, gape: number)
 	for _, s in { -1, 1 } do
 		on("Head", v(0.4, 0.34, 0.04), v(0.28 * s, 0.06, -0.6), dark(skin, 0.62), SKIN)
-		on("Head", v(0.2, if s == 1 then 0.18 else 0.12, 0.05), v(0.27 * s, 0.05, -0.615), rgb(226, 220, 176), SKIN)
+		on("Head", v(0.2, if s == 1 then 0.18 else 0.12, 0.05), v(0.27 * s, 0.05, -0.615), rgb(190, 180, 124), M.Neon) -- seen in the dark before the rest of them
 		on("Head", v(0.06, 0.08, 0.05), v(0.25 * s, 0.04, -0.63), rgb(120, 116, 92), SKIN)
 		on("Head", v(0.42, 0.11, 0.1), v(0.28 * s, 0.27, -0.61), dark(skin, 0.22), SKIN, tilt(0, 0, 12 * s))
 		on("Head", v(0.05, 0.3, 0.3), v(0.61 * s, -0.24, -0.38), dark(skin, 0.36), SKIN) -- hollow cheeks
@@ -226,6 +226,22 @@ function ZombieLook.build(spec: ZData.Spec): Model
 	on("LeftLowerArm", v(0.42, 0.3, 0.03), v(0.1, -0.3, -0.4), mould, SKIN, tilt(0, 0, 20))
 	model:ScaleTo(spec.scale)
 	return model
+end
+
+-- No two alike: everybody's clothes have faded or soaked up something different, and so has their skin.
+local STAINS = { rgb(150, 118, 78), rgb(92, 104, 78), rgb(104, 112, 124), rgb(136, 92, 74), rgb(168, 156, 128), rgb(62, 58, 56) }
+function ZombieLook.vary(model: Model, r: Random)
+	local stain, much = STAINS[r:NextInteger(1, #STAINS)], r:NextNumber(0.1, 0.45)
+	local pallor, sick = if r:NextNumber() < 0.5 then rgb(176, 166, 136) else rgb(96, 112, 88), r:NextNumber(0, 0.35)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			if d.Material == CLOTH then
+				d.Color = d.Color:Lerp(stain, much)
+			elseif d.Material == SKIN and d.Color.G > 0.3 and d.Color.G < 0.75 then -- not the eyes, the teeth or the dark of the mouth
+				d.Color = d.Color:Lerp(pallor, sick)
+			end
+		end
+	end
 end
 
 return ZombieLook

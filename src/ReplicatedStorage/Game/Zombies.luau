@@ -1,5 +1,5 @@
 --!strict
--- Shared zombie archetypes, stats, and fallback R15 appearance profiles (used until upload_zombies/*.glb are imported into ServerStorage.Zombies).
+-- Shared zombie archetypes, stats, and fallback R15 appearance profiles (used by the blocky zombies, and by any realistic one with no model in ServerStorage.Zombies).
 local Zombies = {}
 
 export type Profile = {

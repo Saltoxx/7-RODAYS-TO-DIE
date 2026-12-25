@@ -3,8 +3,11 @@
 Based on Roblox's guide as updated on 18 December 2026. Only the account owner can submit these, and they must be true of the
 version that is released. Check them again after any change to zombies, blood or items.
 
-**Likely result: Moderate.** That is Roblox's own wording for "moderate violence, light realistic blood, moderate fear-based
-content". Restricted (18+) is for "strong violence, heavy realistic blood".
+**Likely result: Moderate**, for frequent violence against human-looking zombies and frequent scary moments. Restricted (18+) is
+for "strong violence, heavy realistic blood", which this game does not have.
+
+These answers are for the blocky zombies, the default since 25 December 2026. If the realistic ones are ever switched on
+(attribute `BlockyZombies` = false on ServerStorage), answer Style, Blood and Fear again.
 
 | Question | Draft answer | Why |
 | --- | --- | --- |
@@ -12,15 +15,15 @@ content". Restricted (18+) is for "strong violence, heavy realistic blood".
 | Restricted (18+) content? | No | No gore, alcohol, strong language or gambling |
 | Violence against whom | Humans | Zombies look like people, and Roblox counts anything that looks human. Survivors can be hurt too |
 | Where | Realistic world | Ordinary towns and real-looking weapons |
-| Style | Animated (3D). Realistic if the realistic zombies stay | Depends on which zombies are chosen |
+| Style | Animated (3D) | Blocky survivors and blocky zombies |
 | How characters react | Realistic | They flinch, stagger and fall |
 | How often, how close | Often and close up | First person, most of play |
 | How it is shown | Direct | Hits, shots and explosions |
-| Blood | Yes if any zombie texture still has red stains, otherwise No | The blocky zombies have none. Look at every zombie before answering |
+| Blood | No | The blocky zombies are plain coloured blocks with no blood. Defeated ones fade out in a puff of dust |
 | Blood not from violence | Same check for the town's walls and props | Stained spikes, fences and weapons are shown plain while playing. The saved map file still holds the old pictures |
 | Gore | No | Bodies stay whole, no wounds or organs |
 | Fear, scary elements | Yes, very often | Zombies, dark nights, ominous music |
-| Fear, horrifying elements | Yes if the realistic zombies stay | Roblox lists sustained tension and disfigured faces here |
+| Fear, horrifying elements | No, but read Roblox's wording first | The blocky faces are cartoon-like, not disfigured. Horde nights do hold tension for several minutes, which Roblox also lists here |
 | Sexual content, dating | No | |
 | Gambling | No | Loot is found, never bought or wagered |
 | Language | None | |

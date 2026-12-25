@@ -255,8 +255,13 @@ local function buildPlainBody(spec: ZData.Spec): Model
 	return model
 end
 
+-- The blocky set is the game's own. Setting ServerStorage's BlockyZombies attribute to false brings back the imported models.
+local function isBlocky(): boolean
+	return ServerStorage:GetAttribute("BlockyZombies") ~= false
+end
+
 local function buildFallbackTemplate(spec: ZData.Spec): Model
-	local blocky = ServerStorage:GetAttribute("BlockyZombies") == true
+	local blocky = isBlocky()
 	local model = if blocky then ZombieLook.build(spec) else buildPlainBody(spec)
 	-- Special Infected visual signatures on fallback R15 rigs
 	local torso = model:FindFirstChild("UpperTorso") :: BasePart?
@@ -358,7 +363,7 @@ local function prepareRig(model: Model, spec: ZData.Spec)
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored = false
-			d.CanQuery = d ~= root
+			d.CanQuery = d ~= root and d.Name ~= "Wear" -- a hit on clothing is a hit on the limb under it
 			d.CollisionGroup = "Zombies"
 			if d == root then
 				d.CanCollide = true
@@ -375,7 +380,7 @@ local function getTemplate(id: string): Model
 		return cached
 	end
 	local spec = ZData.ALL[id] or ZData.ALL.drifter
-	local imported = if ServerStorage:GetAttribute("BlockyZombies") then nil else findImportedModel(spec.model)
+	local imported = if isBlocky() then nil else findImportedModel(spec.model)
 	local tpl: Model
 	if imported then
 		tpl = imported:Clone()
@@ -385,9 +390,9 @@ local function getTemplate(id: string): Model
 			end
 		end
 	else
-		if not warnedMissing and not ServerStorage:GetAttribute("BlockyZombies") then
+		if not warnedMissing and not isBlocky() then
 			warnedMissing = true
-			warn("ServerStorage.Zombies models not imported yet; using weathered R15 fallback rigs until upload_zombies/*.glb are placed in ServerStorage.Zombies")
+			warn("ServerStorage.Zombies models not imported yet; using weathered R15 fallback rigs until realistic models are placed in ServerStorage.Zombies")
 		end
 		tpl = buildFallbackTemplate(spec)
 	end
@@ -554,6 +559,11 @@ local function attachVariantFX(model: Model, variant: string)
 				eye.Color = eyeColor
 				eye.CanCollide, eye.CanQuery, eye.Massless = false, false, true
 				eye.CFrame = head.CFrame * CFrame.new(side, 0.12, -0.52)
+				if head:FindFirstChild("Wear") then -- square, over the clouded ones, which sit further out on a blocky face
+					local by = model:GetScale()
+					eye.Shape, eye.Size = Enum.PartType.Block, Vector3.new(0.22, 0.2, 0.06) * by
+					eye.CFrame = head.CFrame * CFrame.new(Vector3.new(0.27 * math.sign(side), 0.05, -0.64) * by)
+				end
 				eye.Parent = model
 				local wc = Instance.new("WeldConstraint")
 				wc.Part0, wc.Part1 = head, eye
@@ -634,6 +644,9 @@ function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, targ
 	local model = tpl:Clone()
 	model.Name = displayName
 	prepareRig(model, spec)
+	if isBlocky() then
+		ZombieLook.vary(model, r)
+	end
 
 	local root = model.PrimaryPart :: BasePart
 	local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
