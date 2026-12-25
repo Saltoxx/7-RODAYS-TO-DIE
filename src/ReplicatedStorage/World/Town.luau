@@ -548,8 +548,10 @@ local function shop(group: string, x: number, y: number, turn: number, spec: Sho
 			put("ShopBeam", m + 6, 6, 0, 90)
 		end
 		if i == open then
-			for k = -1, 1, if i == spec.door then 3 else 1 do -- the counter stands to one side of the door
-				put("StonePile", m + k * 3.4, -7.4 - math.abs(k), 0.3, 40 + k * 70)
+			for k = -1, 1 do
+				if i ~= spec.door or k == (if i == 1 then -1 else 1) then -- the counter stands on the other side of the door
+					put("StonePile", m + k * 3.4, -7.4 - math.abs(k), 0.3, 40 + k * 70)
+				end
 			end
 			if i ~= spec.door then
 				put("TrashPile", m, -3.4, 0.3, r:NextInteger(0, 359))
@@ -1356,7 +1358,7 @@ end
 
 -- TRADER OUTPOSTS ---------------------------------------------------------------------------------------------------------------------------
 -- One layout, dressed for each trader: a walled yard with its gate on the road, the store at the back, stations on the left, the trader's own trade on
--- the right. Pieces are { model, x, y, turn, z }. Everything but the stations is renamed "Display…", so the goods can't be looted or broken.
+-- the right. Pieces are { model, x, y, turn, z }. Everything but the stations is renamed "Display" .. name, so the goods can't be looted or broken.
 type Outpost = {
 	wall: string,
 	panel: string,
@@ -1402,7 +1404,7 @@ local OUTPOSTS: { [string]: Outpost } = {
 		left = { { "TyreStack", -3.4, 4, 0 }, { "TyreStack", -3.4, 0, 30 }, { "ToolChest", 3.8, 2, -90 }, { "CarBattery", 0.6, -3, 20 } },
 		right = { { "Generator", -2.8, 3, 90 }, { "OilDrum", 3.4, 4, 0 }, { "OilDrumPaint", 3.6, 1.4, 60 }, { "FuelCan", 0.4, -3, 15 }, { "FuelCan", 1.6, -2.6, 50 } },
 		yard = {
-			{ "FuelPump", 23, -8, 90 }, { "FuelPump", 23, -16, 90 }, { "WreckedPickup", 30, -10, 2 }, { "WreckedSedan", 28.5, 10, 176 }, { "TyreStack", 22.6, 4, 10 },
+			{ "FuelPump", 21.5, -8, 90 }, { "FuelPump", 21.5, -16, 90 }, { "WreckedPickup", 28, -10, 2 }, { "WreckedSedan", 28, 10, 176 }, { "TyreStack", 22.6, 4, 10 },
 			{ "ScrapMetalPile", 22.6, 0, 40 }, { "Dumpster", 27, 24.5, 180 },
 		},
 		shirt = 607785314, pants = 129458426, hat = 22960008, face = 330294871, skin = Color3.fromRGB(180, 128, 94), paint = Color3.fromRGB(240, 190, 96),
@@ -1422,7 +1424,7 @@ local OUTPOSTS: { [string]: Outpost } = {
 		left = { { "Safe", -3.4, 4, 90 }, { "Safe", -3.4, 0.6, 90 }, { "WeaponCrate", 3.2, 2, 90 }, { "AmmoBox", 0.4, -3, 30 } },
 		right = { { "StorageCrate", -3.2, 2, 90 }, { "Locker", 4, 3.6, -90 }, { "Locker", 4, 1, -90 }, { "ScrapMetalPile", 0.4, -3, 0 } },
 		yard = {
-			{ "WreckedSedanBurnt", 28, -10, 4 }, { "Generator", 24, 6, 90 }, { "OilDrumPaint", 30, 4, 0 }, { "OilDrum", 32, 5.4, 40 }, { "Dumpster", 29, 13, -90 },
+			{ "WreckedSedanBurnt", 27, -10, 4 }, { "Generator", 24, 6, 90 }, { "OilDrumPaint", 30, 4, 0 }, { "OilDrum", 32, 5.4, 40 }, { "Dumpster", 29, 13, -90 },
 			{ "ScrapMetalPile", 23, 0.6, 20 }, { "WeaponCrate", 23, 11, 90 },
 		},
 		shirt = 607785314, pants = 382537569, hat = 100425940, face = 74221074, skin = Color3.fromRGB(150, 106, 80), paint = Color3.fromRGB(214, 206, 180),
@@ -1873,7 +1875,7 @@ function Town.placeOutpost(t: any): { string }
 		text.Parent = face
 	end
 	board.Parent = root
-	dressTrader(root, t, look, here * CFrame.new(0, 0.41, -18.5) )
+	dressTrader(root, t, look, here * CFrame.new(0, 0.41, -18.5) * CFrame.Angles(0, math.pi, 0))
 	return missing
 end
 
