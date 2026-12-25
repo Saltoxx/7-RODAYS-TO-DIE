@@ -327,6 +327,19 @@ local function poseArm(arm: ArmRig, shoulder: Vector3, pole: Vector3, gripTarget
 	end
 end
 
+-- The poses are made for the first-person view, which can cheat. On a real body the item comes in until both hands get to it.
+local ARM = 1.95
+local function withinReach(at: CFrame, item: Items.Item): CFrame
+	for _, side in { 1, -1 } do
+		local hand = if side == 1 then item.hand or CFrame.identity else item.left
+		if hand then
+			local gap = Vector3.new(0.92 * side, 0.67, 0) - (at * hand).Position
+			at += gap.Unit * math.max(0, gap.Magnitude - ARM)
+		end
+	end
+	return at
+end
+
 -- state: the shared client state. act.send talks to the server, act.say writes on screen, act.changed redraws the HUD.
 function Hands.new(state: any, act: any)
 	local camera = workspace.CurrentCamera :: Camera
@@ -638,7 +651,7 @@ function Hands.new(state: any, act: any)
 			local rise = math.clamp((server - (held:GetAttribute("Since") :: number)) / 0.28, 0, 1)
 			if not mine then
 				local t = if item.effort then (server - (held:GetAttribute("Swing") or 0)) / (item.seconds :: number) else 2
-				weld.C0 = CFrame.new(0, 1.15, -0.2) * AWAY:Lerp(CFrame.identity, rise) * rest * (if t < 1 then along(moves, t) else CFrame.identity)
+				weld.C0 = withinReach(CFrame.new(0, 1.15, -0.2) * AWAY:Lerp(CFrame.identity, rise) * rest * (if t < 1 then along(moves, t) else CFrame.identity), item)
 				continue
 			end
 

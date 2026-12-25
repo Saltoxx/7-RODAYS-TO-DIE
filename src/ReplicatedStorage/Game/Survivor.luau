@@ -582,7 +582,7 @@ function Survivor.dress(model: Model, look: Look, armor: { [string]: Items.Stack
 	on("LeftUpperLeg", v(0.4, 0.04, 0.07), v(0.02, -0.52, -0.455), BONE, FABRIC)
 	if not worn.boots then -- and a pad strapped over the other
 		on("RightLowerLeg", v(0.66, 0.5, 0.16), v(0, 0.4, -0.47), HIDE, LEATHER)
-		on("RightLowerLeg", v(0.46, 0.26, 0.08), v(0, 0.42, -0.56), STEEL, METAL)
+		on("RightLowerLeg", v(0.46, 0.26, 0.08), v(0, 0.42, -0.56), pale(HIDE, 0.12), LEATHER)
 		on("RightLowerLeg", v(0.86, 0.1, 0.92), v(0, 0.3, 0), dark(HIDE, 0.25), LEATHER)
 	end
 	both(on, "UpperLeg", v(0.1, 0.48, 0.54), v(0.44, -0.12, 0), dark(outfit.legs, 0.1), FABRIC) -- pockets

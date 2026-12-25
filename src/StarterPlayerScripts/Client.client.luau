@@ -334,6 +334,18 @@ local function setLobby(on: boolean)
 	moving = false
 end
 
+-- The world does not stop for one survivor, so nothing is unloaded and CONTINUE walks straight back in.
+local function toMenu()
+	if state.driving then
+		return say("Get out of the vehicle first", "red")
+	end
+	setAdmin(false)
+	setMap(false)
+	setTrader(nil)
+	state.lobbyNote = "Your survivor is still out there. The dead do not wait"
+	setLobby(true)
+end
+
 local function setHorde(on: boolean)
 	if state.isAdmin then
 		send("admin", "horde", on)
@@ -686,16 +698,7 @@ function build()
 		toggleHorde = function() setHorde(not state.horde) end,
 		toggleAdmin = function() setAdmin(not state.adminOpen) end,
 		toggleMap = function() setMap(not state.mapOpen) end,
-		toMenu = function() -- the world does not stop for one survivor, so nothing is unloaded and CONTINUE walks straight back in
-			if state.driving then
-				return say("Get out of the vehicle first", "red")
-			end
-			setAdmin(false)
-			setMap(false)
-			setTrader(nil)
-			state.lobbyNote = "Your survivor is still out there. The dead do not wait"
-			setLobby(true)
-		end,
+		toMenu = toMenu,
 	})
 	menus = Menus.new(roots[2], view, state, {
 		close = function() setMenu(nil) end,
@@ -881,6 +884,7 @@ end)
 bind("WorldMap", { Enum.KeyCode.M }, function()
 	setMap(not state.mapOpen)
 end)
+bind("MainMenu", { Enum.KeyCode.L }, toMenu) -- the mouse is locked while looking around, so the button alone cannot be reached
 bind("Back", { Enum.KeyCode.ButtonB }, function()
 	if state.mapOpen then
 		setMap(false)
