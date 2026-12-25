@@ -258,8 +258,12 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	local eye = new("Camera", { FieldOfView = 26 }, window)
 	window.CurrentCamera = eye
 	local shownBody = still(window)
+	local myFace: Model? = nil -- the small one in the list of who is here
 	local function showLook()
 		Survivor.dress(shownBody, state.look)
+		if myFace then
+			Survivor.dress(myFace, state.look)
+		end
 	end
 	choices("survivor", Survivor.LIST, personIn, foot(person, personIn, "Everybody else sees you like this.", 0), state.look, function()
 		showLook()
@@ -308,6 +312,9 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 			face.CurrentCamera = new("Camera", { FieldOfView = 24, CFrame = CFrame.lookAt(Vector3.new(0, 5.4, -5.2), Vector3.new(0, 5.25, 0)) }, face)
 			local sent = person:GetAttribute("Look")
 			local bust = still(face)
+			if person == Players.LocalPlayer then
+				myFace = bust
+			end
 			Survivor.dress(bust, if person == Players.LocalPlayer then state.look else Survivor.clean(sent and HttpService:JSONDecode(sent)))
 			text(panel.body, person.DisplayName, 18, { Body = true, RichText = false, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(size + 18, (i - 1) * PERSON), Size = UDim2.new(1, -size - 28, 0, PERSON), TextColor3 = if person == Players.LocalPlayer then Kit.AMBER else Kit.WHITE }, true)
 		end
