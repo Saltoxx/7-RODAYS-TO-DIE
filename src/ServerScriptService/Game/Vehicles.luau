@@ -512,7 +512,8 @@ function Vehicles.packUp(model: Model): (string?, string?, number?)
 	if not e then
 		return nil, "Not a vehicle"
 	end
-	if e.seat.Occupant then
+	local pass = model:FindFirstChild("PassengerSeat") :: Seat?
+	if e.seat.Occupant or pass and pass.Occupant then
 		return nil, "Someone is riding this vehicle"
 	end
 	local trunk = World.inside(model)

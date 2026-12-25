@@ -498,6 +498,11 @@ function Survivor.dress(model: Model, look: Look, armor: { [string]: Items.Stack
 	both(on, "LowerLeg", v(0.9, 0.36, 0.96), v(0, -0.36, 0), dark(HIDE, 0.1), LEATHER) -- boot tops
 	both(on, "Foot", v(0.96, 0.14, 1.34), v(0, -0.14, -0.01), rgb(40, 34, 30), M.Rubber)
 	both(on, "Foot", v(0.44, 0.08, 0.5), v(0, 0.2, -0.16), rgb(146, 126, 96), FABRIC) -- laces
+	local palm = if worn.gloves then HIDE else skin
+	for i = 0, 3 do -- fingers closed round whatever is held, which runs front to back through the fist
+		both(on, "Hand", v(0.76, 0.24, 0.17), v(0.01, -0.14, -0.3 + i * 0.2), if i % 2 == 0 then palm else dark(palm, 0.07), if worn.gloves then LEATHER else SKIN)
+	end
+	both(on, "Hand", v(0.18, 0.26, 0.42), v(-0.33, 0.1, -0.22), dark(palm, 0.05), if worn.gloves then LEATHER else SKIN) -- thumb
 	belt(on)
 	outfit.wear(on, dye)
 	face(on, look, skin, hair)
