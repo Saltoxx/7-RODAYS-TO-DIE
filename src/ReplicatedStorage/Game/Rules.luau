@@ -16,14 +16,18 @@ Rules.LIST = {
 -- by difficulty: how much they can take, how hard they hit
 Rules.TOUGH = { { 0.75, 0.6 }, { 1, 1 }, { 1.4, 1.5 }, { 1.9, 2.2 } }
 
--- Every rule from `sent` that is one of the listed values, the usual choice for the rest.
-function Rules.clean(sent: any): Set
+-- Every choice from `sent` that is one of the listed values, the usual one for the rest.
+function Rules.pick(list: { Choice }, sent: any): { [string]: any }
 	local set: { [string]: any } = {}
-	for _, c in Rules.LIST do
+	for _, c in list do
 		local want = if type(sent) == "table" then sent[c.key] else nil
 		set[c.key] = if want ~= nil and table.find(c.values, want) then want else c.values[c.start]
 	end
-	return set :: any
+	return set
+end
+
+function Rules.clean(sent: any): Set
+	return Rules.pick(Rules.LIST, sent) :: any
 end
 
 function Rules.hoursToHorde(day: number, clock: number, every: number): number
