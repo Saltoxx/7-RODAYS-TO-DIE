@@ -34,6 +34,7 @@ drops.Parent = workspace
 local props = Instance.new("Folder")
 props.Name = "Props"
 local buildings = ServerStorage:WaitForChild("Buildings")
+require(script.Parent.Assemble)
 for id, item in Items.ALL do
 	local remade, scale = Remade(buildings, id)
 	local from = remade or buildings:FindFirstChild(item.model)
@@ -53,7 +54,9 @@ for id, item in Items.ALL do
 		if part:IsA("BasePart") then
 			part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery, part.Massless, part.CastShadow = true, false, false, true, true, false
 			-- Keep the Blender grip point for held tools/lights (with part's -Z forward, +Y up), or bottom-centre for loose items.
-			if item.uses or item.light then
+			if from:GetAttribute("Built") then -- made of several parts, and already stands on its own pivot
+				continue
+			elseif item.uses or item.light then
 				part.PivotOffset = CFrame.new(part.CFrame:PointToObjectSpace(savedPos))
 			else
 				part.PivotOffset = CFrame.new(0, -part.Size.Y / 2, 0)

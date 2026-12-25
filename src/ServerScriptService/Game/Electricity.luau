@@ -76,7 +76,7 @@ local function setPowered(model: Model, on: boolean)
 	end
 end
 
-local function getAttach(model: Model, yOff: number): Attachment?
+local function getAttach(model: Model): Attachment?
 	local part = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
 	if not part then
 		return nil
@@ -86,7 +86,7 @@ local function getAttach(model: Model, yOff: number): Attachment?
 	if not att then
 		att = Instance.new("Attachment")
 		att.Name = name
-		att.Position = Vector3.new(0, yOff, 0)
+		att.Position = Vector3.new(0, part.Size.Y / 2 - 0.15, 0) -- the top of the thing itself
 		att.Parent = part
 	end
 	return att
@@ -231,8 +231,8 @@ function Electricity.wire(fromModel: Model, toModel: Model): (boolean, string)
 			return false, "Already wired together"
 		end
 	end
-	local a0 = getAttach(fromModel, 2.2)
-	local a1 = getAttach(toModel, 2.2)
+	local a0 = getAttach(fromModel)
+	local a1 = getAttach(toModel)
 	if not a0 or not a1 then
 		return false, "Could not attach wire"
 	end
@@ -386,7 +386,7 @@ function Electricity.step(dt: number, liveZombies: { { model: Model, pos: Vector
 		if not piece or not piece.electric then
 			continue
 		end
-		local pos = model:GetPivot().Position + Vector3.new(0, 2.2, 0)
+		local pos = model:GetPivot().Position + Vector3.new(0, math.min(2.2, piece.size.Y / 2), 0)
 		local kind = piece.electric
 
 		if kind == "bladetrap" then

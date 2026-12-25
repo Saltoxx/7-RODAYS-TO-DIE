@@ -38,11 +38,30 @@ export type Piece = {
 	claimRadius: number?, -- safe ambient spawn deadzone radius in studs
 	station: string?, -- "campfire" | "forge" | "workbench" | "dew"
 	electric: string?, -- "generator" | "relay" | "fence" | "blade" | "turret" | "light"
+	-- WHERE IT GOES, read by Placement
+	size: Vector3, -- what it really fills, in studs: along its face, up, and front to back
+	mounts: { string }, -- "cell" | "edge" | "floor" | "wall"
+	fits: { string }?, -- the openings from FIT it goes into
+	frame: boolean?, -- a block with a window opening through it
+	slope: boolean?, -- nothing can stand flat on it
+	shutter: boolean?, -- opens as two leaves
 }
+
+-- Openings a piece can be fitted into, and the size it is stretched to there. Windows and doorways of the town, then our own frame.
+Building.FIT = {
+	window = { w = 4.5, h = 5.4 },
+	shop = { w = 3.2, h = 3.6 },
+	house = { w = 3.64, h = 7.88 },
+	store = { w = 3.5, h = 7.8 },
+	frame = { w = 2.8, h = 2.4 },
+} :: { [string]: { w: number, h: number } }
+Building.SILL = 0.9 -- how high the opening of a window frame starts
 
 Building.PIECES = {
 	-- CORE 5-TIER STRUCTURAL BLOCK CHAIN (Wood Frame -> Wood -> Cobblestone -> Concrete -> Steel)
 	frame = {
+		size = Vector3.new(4, 4, 4),
+		mounts = { "cell" },
 		id = "frame",
 		name = "Wood Frame",
 		model = "WoodFrame",
@@ -58,6 +77,8 @@ Building.PIECES = {
 		upgrade = { to = "plank", cost = { { "wood", 8 } } },
 	},
 	plank = {
+		size = Vector3.new(4, 4, 4),
+		mounts = { "cell" },
 		id = "plank",
 		name = "Wood Block",
 		model = "PlankBlock",
@@ -73,6 +94,8 @@ Building.PIECES = {
 		upgrade = { to = "cobble", cost = { { "stone", 10 } } },
 	},
 	cobble = {
+		size = Vector3.new(4, 4, 4),
+		mounts = { "cell" },
 		id = "cobble",
 		name = "Cobblestone Block",
 		model = "CobbleBlock",
@@ -88,6 +111,8 @@ Building.PIECES = {
 		upgrade = { to = "concrete", cost = { { "stone", 12 }, { "scrap", 4 } } },
 	},
 	concrete = {
+		size = Vector3.new(4, 4, 4),
+		mounts = { "cell" },
 		id = "concrete",
 		name = "Concrete Block",
 		model = "ConcreteBlock",
@@ -103,6 +128,8 @@ Building.PIECES = {
 		upgrade = { to = "steel", cost = { { "scrap", 12 } } },
 	},
 	steel = {
+		size = Vector3.new(4, 4, 4),
+		mounts = { "cell" },
 		id = "steel",
 		name = "Steel Block",
 		model = "SteelBlock",
@@ -119,6 +146,8 @@ Building.PIECES = {
 
 	-- PANELS & STAIRS
 	panel = {
+		size = Vector3.new(4, 4, 1),
+		mounts = { "edge" },
 		id = "panel",
 		name = "Wood Wall Panel",
 		model = "PlankPanel",
@@ -133,6 +162,8 @@ Building.PIECES = {
 		upgrade = { to = "cpanel", cost = { { "stone", 10 } } },
 	},
 	cpanel = {
+		size = Vector3.new(4, 4, 1),
+		mounts = { "edge" },
 		id = "cpanel",
 		name = "Concrete Wall Panel",
 		model = "ConcretePanel",
@@ -146,6 +177,9 @@ Building.PIECES = {
 		repairFull = 8,
 	},
 	stairs = {
+		size = Vector3.new(4, 4, 4),
+		mounts = { "cell" },
+		slope = true,
 		id = "stairs",
 		name = "Wood Stairs",
 		model = "PlankStairs",
@@ -160,6 +194,9 @@ Building.PIECES = {
 		upgrade = { to = "cstairs", cost = { { "stone", 10 } } },
 	},
 	cstairs = {
+		size = Vector3.new(4, 4, 4),
+		mounts = { "cell" },
+		slope = true,
 		id = "cstairs",
 		name = "Concrete Stairs",
 		model = "ConcreteStairs",
@@ -175,6 +212,9 @@ Building.PIECES = {
 
 	-- DOORS, BARS, BARRICADES & LADDERS
 	door = {
+		size = Vector3.new(4, 7.94, 0.8),
+		mounts = { "edge" },
+		fits = { "house", "store" },
 		id = "door",
 		name = "Wood Door",
 		model = "WoodDoor",
@@ -190,6 +230,9 @@ Building.PIECES = {
 		upgrade = { to = "sdoor", cost = { { "scrap", 14 } } },
 	},
 	sdoor = {
+		size = Vector3.new(4, 7.94, 0.9),
+		mounts = { "edge" },
+		fits = { "house", "store" },
 		id = "sdoor",
 		name = "Steel Door",
 		model = "SteelDoor",
@@ -204,6 +247,9 @@ Building.PIECES = {
 		door = true,
 	},
 	bars = {
+		size = Vector3.new(4, 4, 0.5),
+		mounts = { "edge" },
+		fits = { "frame", "window", "shop" },
 		id = "bars",
 		name = "Iron Bars",
 		model = "IronBars",
@@ -218,6 +264,9 @@ Building.PIECES = {
 		noClipBullets = true,
 	},
 	barricade = {
+		size = Vector3.new(4, 4, 0.5),
+		mounts = { "edge" },
+		fits = { "frame", "window", "shop" },
 		id = "barricade",
 		name = "Window Barricade",
 		model = "Barricade",
@@ -231,6 +280,8 @@ Building.PIECES = {
 		repairFull = 3,
 	},
 	ladder = {
+		size = Vector3.new(2.1, 4, 0.72),
+		mounts = { "edge" },
 		id = "ladder",
 		name = "Wood Ladder",
 		model = "Ladder",
@@ -245,8 +296,45 @@ Building.PIECES = {
 		climbable = true,
 	},
 
+	-- WINDOWS
+	window = {
+		size = Vector3.new(4, 4, 4),
+		mounts = { "cell" },
+		id = "window", name = "Wood Window Frame", model = "WindowFrame", made = "wood", health = 420, maxSpan = 6, height = 1, width = 1,
+		canSupport = true, frame = true, repairItem = "wood", repairFull = 4, upgrade = { to = "cwindow", cost = { { "stone", 10 }, { "scrap", 4 } } },
+	},
+	cwindow = {
+		size = Vector3.new(4, 4, 4),
+		mounts = { "cell" },
+		id = "cwindow", name = "Concrete Window Frame", model = "ConcreteWindowFrame", made = "stone", health = 4000, maxSpan = 10, height = 1, width = 1,
+		canSupport = true, frame = true, repairItem = "stone", repairFull = 8,
+	},
+	shutters = {
+		size = Vector3.new(4, 4, 0.3),
+		mounts = {},
+		fits = { "frame", "window", "shop" },
+		id = "shutters", name = "Window Shutters", model = "Shutters", made = "wood", health = 400, maxSpan = 4, height = 1, width = 1,
+		canSupport = false, repairItem = "wood", repairFull = 3, door = true, shutter = true,
+	},
+
+	-- LIGHTS THAT HANG
+	walltorch = {
+		size = Vector3.new(0.6, 1.9, 0.9),
+		mounts = { "wall" },
+		id = "walltorch", name = "Wall Torch", model = "WallTorch", made = "wood", health = 60, maxSpan = 2, height = 1, width = 1,
+		canSupport = false, pickupItem = "walltorch", repairItem = "wood", repairFull = 1, light = "torch",
+	},
+	lantern = {
+		size = Vector3.new(0.7, 1.35, 0.6),
+		mounts = { "floor", "wall" },
+		id = "lantern", name = "Oil Lantern", model = "PlacedLantern", made = "metal", health = 80, maxSpan = 2, height = 1, width = 1,
+		canSupport = false, pickupItem = "lantern", repairItem = "scrap", repairFull = 1, light = "lamp",
+	},
+
 	-- TRAPS & PERIMETER DEFENCES
 	spikes = {
+		size = Vector3.new(4, 3.18, 4),
+		mounts = { "floor" },
 		id = "spikes",
 		name = "Wood Spikes",
 		model = "SpikeTrap",
@@ -261,6 +349,8 @@ Building.PIECES = {
 		trap = "spikes",
 	},
 	wire = {
+		size = Vector3.new(8, 3, 3),
+		mounts = { "floor" },
 		id = "wire",
 		name = "Barbed Wire",
 		model = "BarbedWire",
@@ -275,6 +365,8 @@ Building.PIECES = {
 		trap = "wire",
 	},
 	sandbag = {
+		size = Vector3.new(8, 3.7, 2.6),
+		mounts = { "floor" },
 		id = "sandbag",
 		name = "Sandbag Wall",
 		model = "SandbagWall",
@@ -288,6 +380,8 @@ Building.PIECES = {
 		repairFull = 6,
 	},
 	palisade = {
+		size = Vector3.new(8, 7.7, 3.3),
+		mounts = { "floor" },
 		id = "palisade",
 		name = "Wood Palisade",
 		model = "Palisade",
@@ -303,6 +397,8 @@ Building.PIECES = {
 
 	-- BASE STATIONS & LIGHTS
 	crate = {
+		size = Vector3.new(4, 2.16, 2.78),
+		mounts = { "floor" },
 		id = "crate",
 		name = "Storage Crate",
 		model = "StorageCrate",
@@ -317,6 +413,8 @@ Building.PIECES = {
 		storage = true,
 	},
 	campfire = {
+		size = Vector3.new(4, 3.5, 4),
+		mounts = { "floor" },
 		id = "campfire",
 		name = "Campfire",
 		model = "Campfire",
@@ -332,6 +430,8 @@ Building.PIECES = {
 		station = "campfire",
 	},
 	forge = {
+		size = Vector3.new(8, 7.9, 5.1),
+		mounts = { "floor" },
 		id = "forge",
 		name = "Forge",
 		model = "Forge",
@@ -348,6 +448,8 @@ Building.PIECES = {
 		station = "forge",
 	},
 	workbench = {
+		size = Vector3.new(7.1, 5.67, 3.43),
+		mounts = { "floor" },
 		id = "workbench",
 		name = "Workbench",
 		model = "Workbench",
@@ -363,6 +465,8 @@ Building.PIECES = {
 		station = "workbench",
 	},
 	floodlight = {
+		size = Vector3.new(3.83, 7.22, 3.44),
+		mounts = { "floor" },
 		id = "floodlight",
 		name = "Floodlight",
 		model = "Floodlight",
@@ -378,6 +482,8 @@ Building.PIECES = {
 		electric = "floodlight",
 	},
 	bedroll = {
+		size = Vector3.new(3.4, 1.87, 1.72),
+		mounts = { "floor" },
 		id = "bedroll",
 		name = "Bedroll",
 		model = "Rug",
@@ -395,6 +501,8 @@ Building.PIECES = {
 		claimRadius = 72,
 	},
 	claimblock = {
+		size = Vector3.new(3.13, 3.9, 3.13),
+		mounts = { "floor" },
 		id = "claimblock",
 		name = "Base Marker",
 		model = "SteelBlock",
@@ -413,6 +521,8 @@ Building.PIECES = {
 	},
 	-- ELECTRICITY GRID & POWERED HORDE TRAPS
 	generator = {
+		size = Vector3.new(3.6, 2.67, 2.3),
+		mounts = { "floor" },
 		id = "generator",
 		name = "Generator",
 		model = "Generator",
@@ -428,6 +538,8 @@ Building.PIECES = {
 		electric = "generator",
 	},
 	efence = {
+		size = Vector3.new(1.28, 4.4, 1.23),
+		mounts = { "floor" },
 		id = "efence",
 		name = "Shock Fence Post",
 		model = "IronBars",
@@ -444,6 +556,8 @@ Building.PIECES = {
 		electric = "efence",
 	},
 	bladetrap = {
+		size = Vector3.new(3.8, 1.46, 3.8),
+		mounts = { "floor" },
 		id = "bladetrap",
 		name = "Floor Saw",
 		model = "SpikeTrap",
@@ -460,6 +574,8 @@ Building.PIECES = {
 		electric = "bladetrap",
 	},
 	darttrap = {
+		size = Vector3.new(3.8, 3.29, 3.51),
+		mounts = { "floor", "wall" },
 		id = "darttrap",
 		name = "Wall Darts",
 		model = "StorageCrate",
@@ -476,6 +592,8 @@ Building.PIECES = {
 		electric = "darttrap",
 	},
 	turret = {
+		size = Vector3.new(3.65, 4, 4),
+		mounts = { "floor" },
 		id = "turret",
 		name = "Sentry Gun",
 		model = "Floodlight",
@@ -493,16 +611,7 @@ Building.PIECES = {
 	},
 } :: { [string]: Piece }
 
--- Snaps a world hit point + surface normal onto integer 4-stud grid coordinates (gx, gy, gz).
--- Bottom of cell (gx, gy, gz) sits at y = gy * GRID, centered horizontally at (gx * GRID, gz * GRID).
-function Building.snap(hitPos: Vector3, normal: Vector3): (number, number, number)
-	local nudged = hitPos + normal * (Building.GRID * 0.42)
-	local gx = math.round(nudged.X / Building.GRID)
-	local gy = math.floor(nudged.Y / Building.GRID)
-	local gz = math.round(nudged.Z / Building.GRID)
-	return gx, gy, gz
-end
-
+-- The bottom of cell (gx, gy, gz) is at y = gy * GRID, and its middle at (gx * GRID, gz * GRID).
 function Building.gridToWorld(gx: number, gy: number, gz: number): Vector3
 	return Vector3.new(gx * Building.GRID, gy * Building.GRID, gz * Building.GRID)
 end

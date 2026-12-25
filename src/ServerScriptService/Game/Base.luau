@@ -1,5 +1,5 @@
 --!strict
--- Server-authoritative player base manager: 4-stud voxel grid placement, in-place upgrades & repairs,
+-- Server-authoritative player base manager: placement by Placement's rules, in-place upgrades & repairs,
 -- damaged mesh swapping, BFS structural integrity & real collapse, openable doors, ladders, lights,
 -- player storage crates, and live spike/barbed-wire traps.
 local Debris = game:GetService("Debris")
@@ -10,6 +10,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local GameFolder = ReplicatedStorage:WaitForChild("Game")
 local Building = require(GameFolder:WaitForChild("Building"))
 local Items = require(GameFolder:WaitForChild("Items"))
+local Placement = require(GameFolder:WaitForChild("Placement"))
 local Remade = require(GameFolder:WaitForChild("Remade"))
 local Sounds = require(GameFolder:WaitForChild("Sounds"))
 local World = require(script.Parent.World)
@@ -36,11 +37,13 @@ export type Block = {
 	open: boolean,
 	span: number,
 	owner: number,
-	cells: { string }, -- every grid cell occupied (1 for 4x4x4, 2 for 4x8 doors / 8-wide walls)
+	mount: string?, -- how it sits, see Placement
+	grounded: boolean?, -- held up by the world itself; nothing until it is next asked
+	skirt: number?, -- studs of footing under it, down to uneven ground
+	swing: number?, -- which way an open door stands: 1 to its back, -1 to its front
 }
 
 local byKey: { [string]: Block } = {} -- primary key -> Block
-local occupied: { [string]: Block } = {} -- any occupied cell key -> Block
 local byModel: { [Model]: Block } = {}
 local bedrolls: { [number]: Block } = {} -- userId -> active Bedroll block
 local claims: { [number]: Block } = {} -- userId -> active Base Marker
@@ -91,51 +94,38 @@ function Base.getBlock(inst: Instance?): Block?
 	return nil
 end
 
-function Base.occupiedCells(gx: number, gy: number, gz: number, rot: number, piece: Building.Piece): { { number } }
-	local cells = {}
-	local w = piece.width or 1
-	local h = piece.height or 1
-	local stepX, stepZ = 1, 0
-	if rot % 2 == 1 then
-		stepX, stepZ = 0, 1
+-- A door that stands open. Its hinge is the left corner on the side it swings to, so the open leaf stays inside the doorway.
+local function openLeaf(shut: CFrame, size: Vector3, swing: number?): CFrame
+	if not swing then -- saved before doors knew which way they swing
+		return shut * CFrame.new(-GRID / 2, 0, 0) * CFrame.Angles(0, -math.pi / 2, 0) * CFrame.new(GRID / 2, 0, 0)
 	end
-	for dy = 0, h - 1 do
-		if w == 1 then
-			table.insert(cells, { gx, gy + dy, gz })
-		else
-			-- 8-stud wide pieces span two adjacent grid cells centered on (gx, gz)
-			table.insert(cells, { gx, gy + dy, gz })
-			table.insert(cells, { gx + stepX, gy + dy, gz + stepZ })
-		end
-	end
-	return cells
+	local hinge = CFrame.new(-size.X / 2, 0, swing * size.Z / 2)
+	return shut * hinge * CFrame.Angles(0, -swing * math.pi / 2, 0) * hinge:Inverse()
 end
 
-local function isGroundedCell(gx: number, gy: number, gz: number): boolean
-	local pos = Building.gridToWorld(gx, gy, gz)
-	local params = RaycastParams.new()
-	local ignore: { Instance } = { folder }
-	local zf = workspace:FindFirstChild("Zombies")
-	if zf then
-		table.insert(ignore, zf)
+-- Puts a door or a pair of shutters the way it should stand.
+local function pose(model: Model, piece: Building.Piece, shut: CFrame, size: Vector3, open: boolean, swing: number?)
+	if piece.shutter then
+		for _, leaf in model:GetChildren() do
+			local side = if leaf.Name == "Left" then -1 elseif leaf.Name == "Right" then 1 else 0
+			if side ~= 0 and leaf:IsA("BasePart") then
+				local hinge = CFrame.new(side * size.X / 2, size.Y / 2, -size.Z / 2)
+				local at = hinge * (if open then CFrame.Angles(0, side * math.rad(100), 0) else CFrame.identity) * CFrame.new(-side * size.X / 4, 0, size.Z / 2)
+				leaf.CFrame = shut * at * (leaf:GetAttribute("Turn") :: CFrame? or CFrame.identity)
+			end
+		end
+	else
+		model:PivotTo(if open then openLeaf(shut, size, swing) else shut)
 	end
-	local df = workspace:FindFirstChild("Drops")
-	if df then
-		table.insert(ignore, df)
-	end
-	for _, p in Players:GetPlayers() do
-		if p.Character then
-			table.insert(ignore, p.Character)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanCollide = not open
 		end
 	end
-	params.FilterDescendantsInstances = ignore
-	-- Raycast down from slightly above the bottom face to detect terrain or world floor/building below
-	local hit = workspace:Raycast(pos + Vector3.new(0, 1.2, 0), Vector3.new(0, -2.8, 0), params)
-	return hit ~= nil
 end
 
 -- Decorate newly spawned model with collision, lights, climbable truss, door hinge, etc.
-local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: number, rot: number, useDamaged: boolean, isOpen: boolean): Model
+local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: number, rot: number, useDamaged: boolean, isOpen: boolean, mount: string?, skirt: number?, swing: number?): Model
 	local modelName = if useDamaged and piece.damagedModel then piece.damagedModel else piece.model
 	local remade = Remade(buildings, piece.id)
 	local src = remade or buildings:FindFirstChild(modelName) or buildings:FindFirstChild(piece.model)
@@ -143,34 +133,45 @@ local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: num
 	local model = src:Clone()
 	model.Name = piece.name
 
-	local baseCF = Building.cellCFrame(gx, gy, gz, rot)
-	if (piece.width or 1) == 2 then
-		-- Center 8-stud wide wall across its 2 occupied cells
-		baseCF *= CFrame.new(GRID * 0.5, 0, 0)
-	end
-	if piece.door and isOpen then
-		-- Swing open 90 degrees around the left hinge edge (-2 studs local X)
-		local hinge = baseCF * CFrame.new(-GRID * 0.5, 0, 0)
-		baseCF = hinge * CFrame.Angles(0, math.rad(-90), 0) * CFrame.new(GRID * 0.5, 0, 0)
+	local baseCF = Placement.pivot(piece, gx, gy, gz, rot, mount)
+	local size = Placement.size(piece, mount)
+	if not model.PrimaryPart then -- a primary part brings its own pivot, so give it the model's
+		local part = model:FindFirstChildWhichIsA("BasePart", true) :: BasePart
+		part.PivotOffset = part.CFrame:ToObjectSpace(model:GetPivot())
+		model.PrimaryPart = part
 	end
 	model:PivotTo(baseCF)
+	Placement.stretch(model, piece, mount, rot)
 
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored = true
 			d.CanQuery = true
-			if piece.trap or piece.isBedroll then -- solid spikes were a step up onto the wall behind them
+			if piece.trap or piece.isBedroll or piece.light == "torch" or piece.light == "lamp" then -- solid spikes were a step up onto the wall behind them
 				d.CanCollide = false
-			elseif piece.door then
-				d.CanCollide = not isOpen
 			else
 				d.CanCollide = true
 			end
-			if not model.PrimaryPart then
-				model.PrimaryPart = d
-			end
 		elseif d:IsA("SurfaceAppearance") and piece.tint and not remade then
 			d.Color = piece.tint
+		end
+	end
+
+	if piece.door then
+		pose(model, piece, baseCF, size, isOpen, swing)
+	end
+
+	-- A block over uneven ground stands on a footing of its own stuff that reaches down into it
+	if skirt then
+		local from = buildings:FindFirstChild(if piece.made == "wood" then "PlankBlock" elseif piece.made == "stone" then "ConcreteBlock" else "SteelBlock")
+		local part = from and from:FindFirstChildWhichIsA("BasePart", true)
+		if part then
+			local foot = part:Clone()
+			foot.Name = "Footing"
+			foot.Anchored, foot.CanCollide, foot.CanQuery = true, true, true
+			foot.Size = Vector3.new(size.X - 0.05, skirt, size.Z - 0.05)
+			foot.CFrame = baseCF * CFrame.new(0, -skirt / 2, 0)
+			foot.Parent = model
 		end
 	end
 
@@ -210,12 +211,34 @@ local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: num
 		truss.Anchored = true
 		truss.CanCollide = true
 		truss.CanQuery = false
-		truss.CFrame = baseCF * CFrame.new(0, GRID * 0.5, 0)
+		-- behind a ladder on a wall there is only wall, so the part that is climbed stands out in front
+		truss.CFrame = baseCF * CFrame.new(0, GRID * 0.5, if mount then size.Z / 2 - 1 else 0)
 		truss.Parent = model
 	end
 
 	-- Campfire flame & warm light
-	if piece.light == "fire" then
+	if piece.light == "torch" or piece.light == "lamp" then
+		local flame = piece.light == "torch"
+		local spot = Instance.new("Attachment")
+		spot.Name = "FlameSpot"
+		spot.Parent = model.PrimaryPart
+		spot.WorldPosition = (baseCF * CFrame.new(0, if flame then size.Y + 0.1 else size.Y * 0.45, if flame then -0.25 else 0)).Position
+		local lamp = Instance.new("PointLight")
+		lamp.Color = if flame then Color3.fromRGB(255, 170, 92) else Color3.fromRGB(255, 190, 110)
+		lamp.Brightness, lamp.Range, lamp.Shadows = if flame then 2 else 1.7, if flame then 26 else 30, true
+		lamp.Parent = spot
+		if flame then
+			local fire = Instance.new("ParticleEmitter")
+			fire.Texture = "rbxasset://textures/particles/fire_main.dds"
+			fire.Color = ColorSequence.new(Color3.fromRGB(255, 200, 110), Color3.fromRGB(230, 80, 20))
+			fire.LightEmission, fire.LightInfluence = 1, 0
+			fire.Size = NumberSequence.new(0.4, 0.05)
+			fire.Lifetime = NumberRange.new(0.25, 0.45)
+			fire.Rate = 22
+			fire.Speed = NumberRange.new(1, 2)
+			fire.Parent = spot
+		end
+	elseif piece.light == "fire" then
 		local spot = Instance.new("Attachment")
 		spot.Name = "FireSpot"
 		spot.Position = Vector3.new(0, 1.3, 0)
@@ -269,10 +292,12 @@ local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: num
 	model:SetAttribute("GY", gy)
 	model:SetAttribute("GZ", gz)
 	model:SetAttribute("Rot", rot)
+	model:SetAttribute("Mount", mount)
 	model:SetAttribute("MaxHealth", piece.health)
 	model:SetAttribute("Damaged", useDamaged)
 	model:SetAttribute("Open", isOpen)
 	model.Parent = folder
+	Placement.add(model)
 	return model
 end
 
@@ -288,6 +313,7 @@ local function writeAttrs(block: Block)
 end
 
 local function unregister(block: Block)
+	Placement.remove(block.model)
 	byKey[block.key] = nil
 	byModel[block.model] = nil
 	if bedrolls[block.owner] == block then
@@ -297,11 +323,6 @@ local function unregister(block: Block)
 	if claims[block.owner] == block then
 		claims[block.owner] = nil
 		syncPlayerMarker(block.owner, "ClaimPos", nil)
-	end
-	for _, ck in block.cells do
-		if occupied[ck] == block then
-			occupied[ck] = nil
-		end
 	end
 end
 
@@ -329,59 +350,48 @@ local function collapseBlock(block: Block)
 	end
 end
 
--- STRUCTURAL INTEGRITY SOLVER (BFS from grounded columns -> collapses unsupported overhangs) --------------
-function Base.recalcStability(): number
+-- STRUCTURAL INTEGRITY: how many blocks out from solid ground each piece hangs. What hangs on nothing falls. ---------------------------------
+local TOUCH = Vector3.new(0.3, 0.3, 0.3)
+local swapModel: (Block, Building.Piece, boolean) -> ()
+
+-- `near` is where the ground itself has just changed: only there is it felt for again.
+function Base.recalcStability(near: Vector3?): number
 	local spanOf: { [Block]: number } = {}
 	local queue: { Block } = {}
-	local qHead = 1
-
-	-- Pass 1: find directly grounded blocks (span = 0)
 	for _, block in byKey do
-		if isGroundedCell(block.gx, block.gy, block.gz) then
+		if block.grounded == nil or near and (Building.gridToWorld(block.gx, block.gy, block.gz) - near).Magnitude < 14 then
+			local held, gap = Placement.grounded(block.piece, block.gx, block.gy, block.gz, block.rot, block.mount)
+			block.grounded = held
+			if held and block.skirt and gap > block.skirt - 0.2 then -- the ground under its footing was dug away
+				block.skirt = gap + 0.4
+				swapModel(block, block.piece, block.damaged)
+			end
+		end
+		if block.grounded then
 			spanOf[block] = 0
 			table.insert(queue, block)
 		end
 	end
-
-	-- Pass 2: propagate vertical columns upward (unbroken column to ground stays span = 0)
-	while qHead <= #queue do
-		local cur = queue[qHead]
-		qHead += 1
-		if cur.piece.canSupport then
-			local topY = cur.gy + (cur.piece.height or 1)
-			local above = occupied[Building.key(cur.gx, topY, cur.gz)]
-			if above and spanOf[above] == nil then
-				spanOf[above] = 0
-				table.insert(queue, above)
-			end
-		end
-	end
-
-	-- Pass 3: BFS horizontally from grounded/column blocks up to material maxSpan
-	local bfs: { Block } = {}
-	for b in spanOf do
-		table.insert(bfs, b)
-	end
 	local head = 1
-	local DIRS = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, 1, 0 }, { 0, -1, 0 } }
-	while head <= #bfs do
-		local cur = bfs[head]
+	while head <= #queue do
+		local cur = queue[head]
 		head += 1
-		local curSpan = spanOf[cur]
-		if not cur.piece.canSupport then
+		local climb = cur.piece.climbable
+		if not cur.piece.canSupport and not climb or cur.mount and Building.FIT[cur.mount] then
 			continue
 		end
-		for _, dir in DIRS do
-			local nx, ny, nz = cur.gx + dir[1], cur.gy + dir[2], cur.gz + dir[3]
-			local nb = occupied[Building.key(nx, ny, nz)]
-			if nb and nb ~= cur then
-				local stepCost = if dir[2] ~= 0 then 0 else 1
-				local nextSpan = curSpan + stepCost
-				local limit = math.min(cur.piece.maxSpan, nb.piece.maxSpan)
-				-- Non-column upward extension still requires parent to be within span
-				if nextSpan <= limit and (spanOf[nb] == nil or nextSpan < spanOf[nb]) then
-					spanOf[nb] = nextSpan
-					table.insert(bfs, nb)
+		local rec = Placement.recOf(cur.model) :: Placement.Rec
+		for other in Placement.near(rec.clo - TOUCH, rec.chi + TOUCH) do
+			local nb = byModel[other.model]
+			if not nb or nb == cur or climb and not nb.piece.climbable then
+				continue
+			end
+			local how = Placement.touch(rec.clo, rec.chi, other.clo, other.chi)
+			if how then
+				local span = spanOf[cur] + (if how == "side" or how == "in" then 1 else 0)
+				if (how == "over" or span <= math.min(cur.piece.maxSpan, nb.piece.maxSpan)) and (spanOf[nb] == nil or span < spanOf[nb]) then
+					spanOf[nb] = span
+					table.insert(queue, nb)
 				end
 			end
 		end
@@ -411,54 +421,14 @@ function Base.recalcStability(): number
 	return fell
 end
 
--- Predicts stability of a hypothetical placement at (gx, gy, gz) WITHOUT mutating world state:
--- returns "ok" | "strain" | "collapse" | "blocked"
-function Base.previewSupport(gx: number, gy: number, gz: number, rot: number, piece: Building.Piece): (string, number)
-	local cells = Base.occupiedCells(gx, gy, gz, rot, piece)
-	for _, c in cells do
-		if occupied[Building.key(c[1], c[2], c[3])] then
-			return "blocked", 99
-		end
-	end
-	if isGroundedCell(gx, gy, gz) then
-		return "ok", 0
-	end
-	local bestSpan = 999
-	-- Check below first (column)
-	local below = occupied[Building.key(gx, gy - 1, gz)]
-	if below and below.piece.canSupport then
-		bestSpan = math.min(bestSpan, below.span)
-	end
-	-- Check 4 horizontal neighbors
-	for _, dir in { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 } } do
-		local nb = occupied[Building.key(gx + dir[1], gy + dir[2], gz + dir[3])]
-		if nb and nb.piece.canSupport then
-			local cand = nb.span + 1
-			if cand <= math.min(nb.piece.maxSpan, piece.maxSpan) then
-				bestSpan = math.min(bestSpan, cand)
-			end
-		end
-	end
-	if bestSpan > piece.maxSpan then
-		return "collapse", bestSpan
-	elseif bestSpan >= math.max(1, piece.maxSpan - 1) then
-		return "strain", bestSpan
-	end
-	return "ok", bestSpan
-end
-
-local function register(piece: Building.Piece, gx: number, gy: number, gz: number, rot: number, owner: number, hp: number, open: boolean, span: number): Block
-	local cellKeys = {}
-	for _, c in Base.occupiedCells(gx, gy, gz, rot, piece) do
-		table.insert(cellKeys, Building.key(c[1], c[2], c[3]))
-	end
+local function register(piece: Building.Piece, gx: number, gy: number, gz: number, rot: number, owner: number, hp: number, open: boolean, span: number, mount: string?, skirt: number?, swing: number?): Block
 	local damaged = piece.damagedModel ~= nil and hp / piece.health <= 0.55
-	local model = buildModel(piece, gx, gy, gz, rot, damaged, open)
+	local model = buildModel(piece, gx, gy, gz, rot, damaged, open, mount, skirt, swing)
 	if piece.storage then
 		World.makeContainer(model)
 	end
 	local block: Block = {
-		key = Building.key(gx, gy, gz),
+		key = Building.key(gx, gy, gz) .. (if mount then `,{rot}{mount}` else ""), -- four walls can share a cell
 		gx = gx,
 		gy = gy,
 		gz = gz,
@@ -470,13 +440,12 @@ local function register(piece: Building.Piece, gx: number, gy: number, gz: numbe
 		open = open,
 		span = span,
 		owner = owner,
-		cells = cellKeys,
+		mount = mount,
+		skirt = skirt,
+		swing = swing,
 	}
 	byKey[block.key] = block
 	byModel[model] = block
-	for _, ck in cellKeys do
-		occupied[ck] = block
-	end
 	if piece.isBedroll then
 		bedrolls[owner] = block
 		syncPlayerMarker(owner, "BedrollPos", block)
@@ -489,7 +458,7 @@ local function register(piece: Building.Piece, gx: number, gy: number, gz: numbe
 end
 
 -- PLACEMENT -----------------------------------------------------------------------------------------------
-function Base.place(player: Player, pieceId: string, gx: number, gy: number, gz: number, rot: number): (boolean, string?)
+function Base.place(player: Player, pieceId: string, gx: number, gy: number, gz: number, rot: number, mount: string?): (boolean, string?, Model?)
 	local piece = Building.PIECES[pieceId]
 	if not piece then
 		return false, "Unknown piece"
@@ -503,23 +472,14 @@ function Base.place(player: Player, pieceId: string, gx: number, gy: number, gz:
 	if (center - head.Position).Magnitude > Building.REACH + 6 then
 		return false, "Too far away"
 	end
-
-	local status, span = Base.previewSupport(gx, gy, gz, rot, piece)
-	if status == "blocked" then
-		return false, "Space is occupied"
+	local status, why, span = Placement.check(piece, gx, gy, gz, rot, mount)
+	if status == "blocked" or status == "collapse" then
+		return false, why
 	end
-	if status == "collapse" then
-		return false, "No support — build a pillar or wall underneath"
-	end
-
-	-- Prevent entombing a player inside a solid block
-	if not piece.trap and not piece.door and not piece.isBedroll then
-		for _, p in Players:GetPlayers() do
-			local r = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if r and (r.Position - center).Magnitude < 2.6 then
-				return false, "Too close to stand here"
-			end
-		end
+	local skirt = nil
+	if piece.canSupport and (mount == nil or mount == "edge") or mount == "floor" then
+		local held, gap = Placement.grounded(piece, gx, gy, gz, rot, mount)
+		skirt = if held and gap > 0.15 then gap + 0.4 else nil
 	end
 
 	-- One active Bedroll or Base Marker per player (placing a new one removes the old one cleanly)
@@ -537,22 +497,23 @@ function Base.place(player: Player, pieceId: string, gx: number, gy: number, gz:
 		end
 	end
 
-	register(piece, gx, gy, gz, rot % 4, player.UserId, piece.health, false, span)
+	local block = register(piece, gx, gy, gz, rot, player.UserId, piece.health, false, span, mount, skirt)
 	syncStats()
-	return true, piece.name
+	return true, piece.name, block.model
 end
 
-local function swapModel(block: Block, newPiece: Building.Piece, useDamaged: boolean)
+function swapModel(block: Block, newPiece: Building.Piece, useDamaged: boolean)
 	local oldModel = block.model
 	local oldStore = if block.piece.storage then World.inside(oldModel) else nil
 	byModel[oldModel] = nil
-	local newModel = buildModel(newPiece, block.gx, block.gy, block.gz, block.rot, useDamaged, block.open)
+	local newModel = buildModel(newPiece, block.gx, block.gy, block.gz, block.rot, useDamaged, block.open, block.mount, block.skirt, block.swing)
 	if oldStore then
 		local nextStore = World.makeContainer(newModel)
 		for k, v in oldStore do
 			nextStore[k] = v
 		end
 	end
+	Placement.remove(oldModel)
 	oldModel:Destroy()
 	block.piece = newPiece
 	block.damaged = useDamaged
@@ -654,23 +615,37 @@ function Base.work(
 	return "upgraded", `Upgraded to {nextPiece.name}`
 end
 
-function Base.toggleDoor(model: Instance): boolean
+-- Opens a door away from whoever stands at `from`, or toward them where something is in the way behind it.
+function Base.toggleDoor(model: Instance, from: Vector3?): boolean
 	local block = Base.getBlock(model)
 	if not block or not block.piece.door then
 		return false
 	end
+	local shut = Placement.pivot(block.piece, block.gx, block.gy, block.gz, block.rot, block.mount)
+	local size = Placement.size(block.piece, block.mount)
 	block.open = not block.open
-	local baseCF = Building.cellCFrame(block.gx, block.gy, block.gz, block.rot)
-	if block.open then
-		local hinge = baseCF * CFrame.new(-GRID * 0.5, 0, 0)
-		baseCF = hinge * CFrame.Angles(0, math.rad(-90), 0) * CFrame.new(GRID * 0.5, 0, 0)
-	end
-	block.model:PivotTo(baseCF)
-	for _, d in block.model:GetDescendants() do
-		if d:IsA("BasePart") then
-			d.CanCollide = not block.open
+	if block.open and from then
+		local away = if shut:PointToObjectSpace(from).Z > 0 then -1 else 1
+		block.swing = away
+		for _, swing in { away, -away } do
+			local leaf = openLeaf(shut, size, swing) * CFrame.new(0, size.Y / 2, 0)
+			local right, back = leaf.RightVector * size.X / 2, leaf.LookVector * size.Z / 2
+			local half = Vector3.new(math.abs(right.X) + math.abs(back.X), size.Y / 2, math.abs(right.Z) + math.abs(back.Z))
+			local lo, hi = leaf.Position - half, leaf.Position + half
+			local free = Placement.clash(lo, hi, false) == nil
+			for rec in Placement.near(lo, hi) do
+				local over = hi:Min(rec.hi) - lo:Max(rec.lo)
+				if rec.model ~= block.model and over.X > 0.2 and over.Y > 0.2 and over.Z > 0.2 then
+					free = false
+				end
+			end
+			if free then
+				block.swing = swing
+				break
+			end
 		end
 	end
+	pose(block.model, block.piece, shut, size, block.open, block.swing)
 	block.model:SetAttribute("Open", block.open)
 	return true
 end
@@ -713,6 +688,7 @@ function Base.snapshot(): { any }
 		table.insert(list, {
 			p = b.piece.id, x = b.gx, y = b.gy, z = b.gz, r = b.rot, h = b.hp, o = b.open, u = b.owner, n = b.span,
 			s = if inside then Items.pack(inside) else nil,
+			m = b.mount, f = b.skirt, w = b.swing, -- only pieces placed since mounts exist have these
 		})
 	end
 	return list
@@ -723,7 +699,7 @@ function Base.restore(list: { any })
 	for i, b in list do
 		local piece = Building.PIECES[b.p]
 		if piece then
-			local block = register(piece, b.x, b.y, b.z, b.r, b.u, b.h, b.o, b.n)
+			local block = register(piece, b.x, b.y, b.z, b.r, b.u, b.h, b.o, b.n, b.m, b.f, b.w)
 			if b.s then
 				local store = World.makeContainer(block.model)
 				for place, stack in Items.load(b.s, Items.LOOT) do

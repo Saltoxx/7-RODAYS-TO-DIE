@@ -615,10 +615,11 @@ local function readSurvivor(player: Player, data: Data): string
 	return status
 end
 
+-- build 2: pieces have mounts and may stand off the whole grid. Older bases load as they are: whole numbers and no mounts.
 local function packWorld(): any
 	return {
 		id = world.id, rules = world.rules, day = worldDay, clock = clockHour, horde = Zombies.isHorde(),
-		dug = Dig.snapshot(), base = Base.snapshot(), power = Electricity.snapshot(), vehicles = Vehicles.snapshot(), things = World.snapshot(),
+		build = 2, dug = Dig.snapshot(), base = Base.snapshot(), power = Electricity.snapshot(), vehicles = Vehicles.snapshot(), things = World.snapshot(),
 		people = world.people,
 	}
 end
@@ -1558,7 +1559,7 @@ function DO.reload(player, data)
 end
 
 -- BASE BUILDING ACTIONS (place, repair/upgrade, door/crate/frame interact) --------------------------------
-function DO.place(player, data, gx, gy, gz, rot)
+function DO.place(player, data, gx, gy, gz, rot, mount)
 	local stack = data.belt[data.held]
 	local item = stack and Items.ALL[stack.id]
 	if not stack or not item or not item.place then
@@ -1567,8 +1568,11 @@ function DO.place(player, data, gx, gy, gz, rot)
 	if not (finite(gx) and finite(gy) and finite(gz) and finite(rot)) then
 		return
 	end
-	gx, gy, gz, rot = math.round(gx), math.round(gy), math.round(gz), math.round(rot) % 4
-	local ok, msg = Base.place(player, item.place, gx, gy, gz, rot)
+	if mount ~= nil and type(mount) ~= "string" then
+		return
+	end
+	gx, gy, gz, rot = math.round(gx * 32) / 32, math.round(gy * 32) / 32, math.round(gz * 32) / 32, math.round(rot) % 4
+	local ok, msg, model = Base.place(player, item.place, gx, gy, gz, rot, mount)
 	if not ok then
 		if msg then
 			say(player, msg, "red")
@@ -1587,10 +1591,8 @@ function DO.place(player, data, gx, gy, gz, rot)
 		firstStep(player, data, item.place)
 	end
 	local piece = Building.PIECES[item.place]
-	local children = Base.folder():GetChildren()
-	local newest = children[#children]
-	if newest and newest:IsA("Model") and piece.electric then
-		Electricity.registerBlock(newest, piece)
+	if model and piece.electric then
+		Electricity.registerBlock(model, piece)
 	end
 	Tell:FireAllClients("built", Building.gridToWorld(gx, gy, gz) + Vector3.new(0, 2, 0), piece.made)
 end
@@ -1651,7 +1653,7 @@ function DO.interact(player, data, target)
 		return
 	end
 	if block.piece.door then
-		Base.toggleDoor(block.model)
+		Base.toggleDoor(block.model, head.Position)
 		Tell:FireAllClients("built", center, block.piece.made)
 	elseif block.piece.electric == "generator" then
 		local held = data.belt[data.held]
