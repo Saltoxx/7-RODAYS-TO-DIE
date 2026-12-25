@@ -116,6 +116,52 @@ local function join(model: Model, chassis: BasePart, template: BasePart, at: CFr
 	return part
 end
 
+-- Roblox sits every body the same height above a seat, so riders float. This rests them on the cushion, whatever their size,
+-- and leans them forward only as far as their arms need to reach the bars.
+local CUSHION = 0.42 -- the top of every seat model, above the middle of its Seat
+local function fitRider(seat: BasePart, character: Instance, grip: Vector3?)
+	local weld = seat:WaitForChild("SeatWeld", 2) :: Weld?
+	if not weld then
+		return
+	end
+	local function part(name: string): any
+		return character:FindFirstChild(name)
+	end
+	local function joint(limb: string, name: string): CFrame
+		return part(limb)[name .. "RigAttachment"].CFrame
+	end
+	local ok, err = pcall(function()
+		local hips = weld.C0 * weld.C1:Inverse() * joint("HumanoidRootPart", "Root") * joint("LowerTorso", "Root"):Inverse()
+		local bottom = hips.Y - part("LowerTorso").Size.Y / 2
+		local sit = CFrame.new(0, CUSHION, 0)
+		if grip then
+			local shoulder = (hips * joint("LowerTorso", "Waist") * joint("UpperTorso", "Waist"):Inverse() * joint("UpperTorso", "RightShoulder")).Position - Vector3.new(0, bottom, 0)
+			local reach = (joint("RightUpperArm", "RightElbow").Position - joint("RightUpperArm", "RightShoulder").Position).Magnitude
+				+ (joint("RightLowerArm", "RightWrist").Position - joint("RightLowerArm", "RightElbow").Position).Magnitude
+				+ (part("RightHand").RightGripAttachment.Position - joint("RightHand", "RightWrist").Position).Magnitude
+			for lean = 0, 30, 3 do
+				sit = CFrame.new(0, CUSHION, -0.4 * lean / 30) * CFrame.Angles(-math.rad(lean), 0, 0)
+				if (sit * shoulder - grip).Magnitude <= reach * 0.97 then
+					break
+				end
+			end
+		end
+		weld.C0 = sit * CFrame.new(0, -bottom, 0) * weld.C0
+	end)
+	if not ok then
+		warn(`[Vehicles] rider keeps the plain sitting height: {err}`) -- not an R15 body
+	end
+end
+
+local function fitRiders(seat: Seat | VehicleSeat, grip: Vector3?)
+	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+		local humanoid = seat.Occupant
+		if humanoid and humanoid.Parent then
+			fitRider(seat, humanoid.Parent, grip)
+		end
+	end)
+end
+
 -- On a bike the rider holds the bars and puts their feet on the pegs; the plain sitting pose sticks the legs straight out.
 local function poseRider(seat: VehicleSeat, chassis: BasePart, spec: VSpecs.Spec)
 	local rig = VSpecs.RIGS[spec.id]
@@ -269,6 +315,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	sw.Part0, sw.Part1 = chassis, seat
 	sw.Parent = seat
 	if models then
+		fitRiders(seat, rig.grip and rig.grip - rig.seats[1])
 		poseRider(seat, chassis, spec)
 	end
 
@@ -283,6 +330,9 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 		pass.CFrame = chassis.CFrame * if models then CFrame.new(rig.seats[2] + down) else CFrame.new(-1.4, -0.8, -0.6)
 		pass.Transparency = chassis.Transparency
 		pass.Parent = model
+		if models then
+			fitRiders(pass)
+		end
 		local pw = Instance.new("WeldConstraint")
 		pw.Part0, pw.Part1 = chassis, pass
 		pw.Parent = pass
