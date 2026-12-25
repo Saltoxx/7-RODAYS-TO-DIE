@@ -202,6 +202,13 @@ local function addXp(player: Player, amount: number)
 	syncProg(player)
 end
 
+local function firstStep(player: Player, data: Data, id: string)
+	if not data.prog.first[id] then
+		data.prog.first[id] = true
+		addXp(player, 25)
+	end
+end
+
 local function nearStation(player: Player, stationName: string): boolean
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root then
@@ -377,7 +384,7 @@ end
 local function give(player: Player, stack: Items.Stack): number
 	local data = all[player]
 	local item, n, left = Items.ALL[stack.id], stack.n, stack.n
-	if item.uses or Items.count(data.belt, stack.id) > 0 then
+	if item.uses or item.place or Items.count(data.belt, stack.id) > 0 then
 		left = Items.add(data.belt, stack, Items.BELT)
 	end
 	if left > 0 then
@@ -543,6 +550,9 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any)
 	local came, broken = World.hurt(thing, def, power)
 	if came > 0 then
 		addXp(player, math.clamp(math.floor(came * 0.35), 2, 16))
+		if (def.gives :: { any })[1] == "wood" then
+			firstStep(player, data, "wood")
+		end
 		local left = give(player, { id = (def.gives :: { any })[1], n = came })
 		if left > 0 then
 			World.drop({ id = (def.gives :: { any })[1], n = left }, World.ground(head.Position + head.CFrame.LookVector * 3, { player.Character :: Instance }))
@@ -635,6 +645,11 @@ local function unpackSurvivor(player: Player, data: Data, saved: any)
 			end
 		else
 			prog[key] = value
+		end
+	end
+	if not saved.prog.first then -- saved before there were first steps: they know the game already
+		for _, step in Progression.FIRST_STEPS do
+			prog.first[step[1]] = true
 		end
 	end
 	data.prog = prog
@@ -956,6 +971,7 @@ function DO.open(player, data, thing)
 		show(thing, stage)
 		if fresh then
 			addXp(player, 10)
+			firstStep(player, data, "search")
 		end
 	end
 end
@@ -1536,6 +1552,9 @@ function DO.place(player, data, gx, gy, gz, rot)
 		sync(player)
 		equip(player)
 	end
+	if item.place == "frame" or item.place == "bedroll" then
+		firstStep(player, data, item.place)
+	end
 	local piece = Building.PIECES[item.place]
 	local children = Base.folder():GetChildren()
 	local newest = children[#children]
@@ -1748,6 +1767,7 @@ function DO.trader(player, data, action, traderId, arg)
 	if action == "open" then
 		local payload = Traders.payload(player, traderId)
 		if payload then
+			firstStep(player, data, "trader")
 			Tell:FireClient(player, "trader", payload)
 		end
 	elseif action == "buy" and type(arg) == "number" then
@@ -2321,6 +2341,9 @@ while true do
 				say(player, "Your bag is full. It is on the ground")
 			end
 			addXp(player, 15)
+			if recipe.id == "stoneaxe" then
+				firstStep(player, data, "stoneaxe")
+			end
 			job.left -= 1
 			if job.left == 0 then
 				table.remove(data.queue, 1)

@@ -191,7 +191,7 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 		for i, c in list do
 			local row = new("Frame", { Position = UDim2.fromOffset(0, (i - 1) * LINE), Size = UDim2.new(1, 0, 0, LINE), BackgroundColor3 = Color3.new(), BackgroundTransparency = if i % 2 == 1 then 0.78 else 0.9 }, into)
 			text(row, c.name, if compact then 17 else 19, { Body = true, Position = UDim2.fromOffset(14, 0), Size = UDim2.new(0.5, -14, 1, 0) }, true)
-			local box = if compact then 184 else 236
+			local box = if compact or name == "survivor" then 184 else 236 -- the survivor page shares its width with the picture
 			local value = text(row, "", if compact then 17 else 19, { Position = UDim2.new(1, -box, 0, 0), Size = UDim2.fromOffset(box - 8, LINE), TextXAlignment = CENTER }, true)
 			local function show()
 				local at = table.find(c.values, set[c.key]) or c.start

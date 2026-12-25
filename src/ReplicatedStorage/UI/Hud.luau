@@ -3,6 +3,7 @@
 local Kit = require(script.Parent.Kit)
 local ItemModels = require(script.Parent.ItemModels)
 local Data = require(game:GetService("ReplicatedStorage"):WaitForChild("Game"):WaitForChild("Items"))
+local Progression = require(game:GetService("ReplicatedStorage"):WaitForChild("Game"):WaitForChild("Progression"))
 local new, text, rgb = Kit.new, Kit.text, Color3.fromRGB
 
 local RIGHT, CENTER = Enum.TextXAlignment.Right, Enum.TextXAlignment.Center
@@ -448,6 +449,9 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		countdown.Position = UDim2.fromOffset(middle - 200, (if compact then 55 else 60) + (if horde then (if compact then 24 else 29) else 0))
 		danger.Visible = horde
 		local qText = state.questText or ""
+		if qText == "" then -- a trader's job comes before the first steps
+			qText = Progression.nextStep(state.prog) or ""
+		end
 		goals[1].Text = if horde then "SURVIVE THE HORDE" elseif qText ~= "" then tint(qText, rgb(246, 206, 66)) elseif (state.kills or 0) > 0 then `Kills: {tint(tostring(state.kills), Kit.AMBER)}` else ""
 		goals[2].Text = if horde then `Infected alive: {tint(tostring(state.zombieCount or 0), rgb(232, 68, 56))}` else if (state.zombieCount or 0) > 0 then `Nearby: {tint(tostring(state.zombieCount), Kit.DIM)}` else ""
 		goals[3].Text = if horde then `Base: {tint(tostring(state.baseBlocks or 0), Kit.AMBER)}  ·  Spikes: {tint(tostring(state.baseSpikes or 0), Kit.AMBER)}` elseif (state.baseBlocks or 0) > 0 then `Base: {tint(tostring(state.baseBlocks), Kit.DIM)} blocks` else ""

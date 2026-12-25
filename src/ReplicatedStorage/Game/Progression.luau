@@ -24,6 +24,7 @@ export type State = {
 	dukes: number,
 	perks: { [string]: number },
 	mags: { [string]: number },
+	first: { [string]: boolean }, -- first steps already taken
 }
 
 local rgb = Color3.fromRGB
@@ -164,7 +165,27 @@ function Progression.defaultState(): State
 		dukes = 100, -- starter pocket tokens
 		perks = { miner = 0, looter = 0, brawler = 0, marksman = 0, engineer = 0 },
 		mags = { forge = 0, guns = 0, vehicles = 0, cooking = 0, medical = 0, traps = 0 },
+		first = {},
 	}
+end
+
+-- What a new survivor is shown to do, in this order. Doing one early counts.
+Progression.FIRST_STEPS = {
+	{ "wood", "Hit a tree or old furniture for wood" },
+	{ "search", "Search a car, crate or cupboard" },
+	{ "stoneaxe", "Make a Stone Axe from your bag" },
+	{ "frame", "Make a Wood Frame and place it" },
+	{ "bedroll", "Make a Bedroll and place it" },
+	{ "trader", "Find a trader on your map" },
+}
+
+function Progression.nextStep(prog: State): string?
+	for _, step in Progression.FIRST_STEPS do
+		if not prog.first[step[1]] then
+			return step[2]
+		end
+	end
+	return nil
 end
 
 function Progression.xpForNext(level: number): number
