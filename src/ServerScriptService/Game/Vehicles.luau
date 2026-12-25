@@ -116,6 +116,55 @@ local function join(model: Model, chassis: BasePart, template: BasePart, at: CFr
 	return part
 end
 
+-- On a bike the rider holds the bars and puts their feet on the pegs; the plain sitting pose sticks the legs straight out.
+local function poseRider(seat: VehicleSeat, chassis: BasePart, spec: VSpecs.Spec)
+	local rig = VSpecs.RIGS[spec.id]
+	if not rig.grip or not rig.feet then
+		return
+	end
+	local fork = (chassis:FindFirstChild("Joint1") :: Motor6D).Part1 :: BasePart
+	local ground = chassis.CFrame * CFrame.new(0, -spec.rideHeight, 0)
+	local function spot(part: BasePart, at: Vector3): Attachment
+		local a = Instance.new("Attachment")
+		a.Name = "RiderSpot"
+		a.CFrame = part.CFrame:ToObjectSpace(ground * CFrame.new(at))
+		a.Parent = part
+		return a
+	end
+	local limbs = {}
+	for i, side in { "Left", "Right" } do
+		local x = if i == 1 then -1 else 1
+		local seatAt = rig.seats[1]
+		table.insert(limbs, { side .. "UpperArm", side .. "Hand", side .. "GripAttachment", spot(fork, rig.grip * Vector3.new(x, 1, 1)), spot(chassis, seatAt + Vector3.new(3 * x, -1, 1)) })
+		table.insert(limbs, { side .. "UpperLeg", side .. "Foot", side .. "FootAttachment", spot(chassis, rig.feet[i]), spot(chassis, seatAt + Vector3.new(x, 0.5, -5)) })
+	end
+	local controls: { Instance } = {}
+	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+		for _, ik in controls do
+			ik:Destroy()
+		end
+		table.clear(controls)
+		local humanoid = seat.Occupant
+		local character = humanoid and humanoid.Parent
+		if not humanoid or not character then
+			return
+		end
+		for _, limb in limbs do
+			local upper, tip = character:FindFirstChild(limb[1]), character:FindFirstChild(limb[2])
+			if upper and tip then
+				local ik = Instance.new("IKControl")
+				ik.Name = "Ride" .. limb[2]
+				ik.Type = Enum.IKControlType.Position
+				ik.Priority = 2 -- over the arms that hold an item
+				ik.ChainRoot, ik.EndEffector = upper, tip:FindFirstChild(limb[3]) or tip
+				ik.Target, ik.Pole = limb[4], limb[5]
+				ik.Parent = humanoid
+				table.insert(controls, ik)
+			end
+		end
+	end)
+end
+
 local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePart, VehicleSeat, SpotLight)
 	local model = Instance.new("Model")
 	model.Name = spec.name
@@ -219,6 +268,9 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	local sw = Instance.new("WeldConstraint")
 	sw.Part0, sw.Part1 = chassis, seat
 	sw.Parent = seat
+	if models then
+		poseRider(seat, chassis, spec)
+	end
 
 	if spec.seats >= 2 then
 		local pass = Instance.new("Seat")

@@ -100,11 +100,12 @@ export type Joint = {
 	steers: number?, -- how far it turns at full lock, in radians
 	fork: number?, -- a wheel that turns with this joint's fork
 }
-export type Rig = { body: { string }, glass: string?, joints: { Joint }, radius: number, seats: { Vector3 }, lamps: { Lamp } }
+-- grip: the right handlebar grip. feet: the left and the right peg or pedal.
+export type Rig = { body: { string }, glass: string?, joints: { Joint }, radius: number, seats: { Vector3 }, lamps: { Lamp }, grip: Vector3?, feet: { Vector3 }? }
 type Lamp = { number } -- x, y, z, radius
 
 local v = Vector3.new
-local function twoWheeler(name: string, radius: number, front: number, back: number, head: Vector3, lean: number, seat: Vector3, lamp: Lamp): Rig
+local function twoWheeler(name: string, radius: number, front: number, back: number, head: Vector3, lean: number, seat: Vector3, lamp: Lamp, grip: Vector3, feet: { Vector3 }): Rig
 	return {
 		body = { name .. "Body" },
 		joints = {
@@ -115,6 +116,8 @@ local function twoWheeler(name: string, radius: number, front: number, back: num
 		radius = radius,
 		seats = { seat },
 		lamps = { lamp },
+		grip = grip,
+		feet = feet,
 	}
 end
 Vehicles.RIGS = {
@@ -132,9 +135,9 @@ Vehicles.RIGS = {
 		seats = { v(-1.45, 2.6, 0.5), v(1.45, 2.6, 0.5) },
 		lamps = { { -2.6, 2.88, -8.16, 0.42 }, { 2.6, 2.88, -8.16, 0.42 }, { -1.8, 8.18, -2.05, 0.24 }, { -0.6, 8.18, -2.05, 0.24 }, { 0.6, 8.18, -2.05, 0.24 }, { 1.8, 8.18, -2.05, 0.24 } },
 	},
-	motorcycle = twoWheeler("Motorcycle", 1.18, -2.85, 2.75, v(0, 3.2, -1.72), 24.4, v(0, 2.88, 0.9), { 0, 2.92, -2.68, 0.33 }),
-	minibike = twoWheeler("Minibike", 0.86, -2.15, 1.95, v(0, 2.62, -1.44), 22, v(0, 2.0, 0.5), { 0, 2.42, -1.93, 0.24 }),
-	bicycle = twoWheeler("Bicycle", 1.2, -2.05, 1.85, v(0, 2.78, -1.36), 21, v(0, 3.3, 0.8), { 0, 2.62, -2.06, 0.14 }),
+	motorcycle = twoWheeler("Motorcycle", 1.18, -2.85, 2.75, v(0, 3.2, -1.72), 24.4, v(0, 2.88, 0.9), { 0, 2.92, -2.68, 0.33 }, v(1.22, 4.19, -0.98), { v(-0.82, 1.06, 0.6), v(0.82, 1.06, 0.6) }),
+	minibike = twoWheeler("Minibike", 0.86, -2.15, 1.95, v(0, 2.62, -1.44), 22, v(0, 2.0, 0.5), { 0, 2.42, -1.93, 0.24 }, v(0.96, 3.68, -0.89), { v(-0.8, 0.71, 0.1), v(0.8, 0.71, 0.1) }),
+	bicycle = twoWheeler("Bicycle", 1.2, -2.05, 1.85, v(0, 2.78, -1.36), 21, v(0, 3.3, 0.8), { 0, 2.62, -2.06, 0.14 }, v(1, 3.68, -0.57), { v(-0.5, 1.34, -0.38), v(0.5, 0.98, 0.62) }),
 } :: { [string]: Rig }
 
 -- Where a joint's model stands, measured from the chassis. The models face the other way, hence the half turns.
