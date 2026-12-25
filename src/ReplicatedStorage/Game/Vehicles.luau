@@ -90,4 +90,70 @@ Vehicles.SPECS = {
 	},
 } :: { [string]: Spec }
 
+-- The models of each vehicle, made in blender/models/drive_*.py. Places are studs from the ground under the middle: X right, Y up, Z back.
+export type Joint = {
+	model: string,
+	at: Vector3,
+	tilt: number?, -- a steering wheel: how far its face leans back, in degrees
+	lean: number?, -- a fork: how far it leans back; `at` is a point on its axis
+	hub: boolean?, -- a wheel
+	steers: number?, -- how far it turns at full lock, in radians
+	fork: number?, -- a wheel that turns with this joint's fork
+}
+export type Rig = { body: { string }, glass: string?, joints: { Joint }, radius: number, seats: { Vector3 }, lamps: { Lamp } }
+type Lamp = { number } -- x, y, z, radius
+
+local v = Vector3.new
+local function twoWheeler(name: string, radius: number, front: number, back: number, head: Vector3, lean: number, seat: Vector3, lamp: Lamp): Rig
+	return {
+		body = { name .. "Body" },
+		joints = {
+			{ model = name .. "Fork", at = head, lean = lean, steers = 0.5 },
+			{ model = name .. "Wheel", at = v(0, radius, front), hub = true, fork = 1 },
+			{ model = name .. "Wheel", at = v(0, radius, back), hub = true },
+		},
+		radius = radius,
+		seats = { seat },
+		lamps = { lamp },
+	}
+end
+Vehicles.RIGS = {
+	truck = {
+		body = { "TruckBody", "TruckCab" },
+		glass = "TruckGlass",
+		joints = {
+			{ model = "TruckWheel", at = v(-2.72, 1.55, -5.2), hub = true, steers = 0.45 },
+			{ model = "TruckWheel", at = v(2.72, 1.55, -5.2), hub = true, steers = 0.45 },
+			{ model = "TruckWheel", at = v(-2.72, 1.55, 4.9), hub = true },
+			{ model = "TruckWheel", at = v(2.72, 1.55, 4.9), hub = true },
+			{ model = "TruckSteering", at = v(-1.45, 4.7, -0.84), tilt = 64, steers = 1.6 },
+		},
+		radius = 1.55,
+		seats = { v(-1.45, 2.6, 0.5), v(1.45, 2.6, 0.5) },
+		lamps = { { -2.6, 2.88, -8.16, 0.42 }, { 2.6, 2.88, -8.16, 0.42 }, { -1.8, 8.18, -2.05, 0.24 }, { -0.6, 8.18, -2.05, 0.24 }, { 0.6, 8.18, -2.05, 0.24 }, { 1.8, 8.18, -2.05, 0.24 } },
+	},
+	motorcycle = twoWheeler("Motorcycle", 1.18, -2.85, 2.75, v(0, 3.2, -1.72), 24.4, v(0, 2.88, 0.9), { 0, 2.92, -2.68, 0.33 }),
+	minibike = twoWheeler("Minibike", 0.86, -2.15, 1.95, v(0, 2.62, -1.44), 22, v(0, 2.0, 0.5), { 0, 2.42, -1.93, 0.24 }),
+	bicycle = twoWheeler("Bicycle", 1.2, -2.05, 1.85, v(0, 2.78, -1.36), 21, v(0, 3.3, 0.8), { 0, 2.62, -2.06, 0.14 }),
+} :: { [string]: Rig }
+
+-- Where a joint's model stands, measured from the chassis. The models face the other way, hence the half turns.
+function Vehicles.pose(spec: Spec, joint: Joint, steer: number, roll: number): CFrame
+	local down = CFrame.new(0, -spec.rideHeight, 0)
+	local turned = CFrame.Angles(0, math.pi, 0)
+	local lock = -steer * (joint.steers or 0)
+	if joint.lean then
+		local lean = math.rad(joint.lean)
+		return down * CFrame.new(joint.at) * CFrame.fromAxisAngle(v(0, math.cos(lean), math.sin(lean)), lock) * CFrame.new(-joint.at) * turned
+	elseif joint.tilt then
+		return down * CFrame.new(joint.at) * turned * CFrame.Angles(-math.rad(joint.tilt), lock, 0)
+	end
+	local hub = CFrame.new(joint.at) * CFrame.Angles(0, lock, 0) * CFrame.Angles(-roll, 0, 0)
+	if joint.fork then
+		local fork = Vehicles.RIGS[spec.id].joints[joint.fork]
+		return Vehicles.pose(spec, fork, steer, 0) * turned * hub * turned
+	end
+	return down * hub * if joint.at.X > 0 then CFrame.identity else turned
+end
+
 return Vehicles

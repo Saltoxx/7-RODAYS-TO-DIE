@@ -11,7 +11,6 @@ local ServerStorage = game:GetService("ServerStorage")
 local GameFolder = ReplicatedStorage:WaitForChild("Game")
 local VSpecs = require(GameFolder:WaitForChild("Vehicles"))
 local Items = require(GameFolder:WaitForChild("Items"))
-local Remade = require(GameFolder:WaitForChild("Remade"))
 local World = require(script.Parent.World)
 
 local Vehicles = {}
@@ -77,6 +76,46 @@ local function weldPart(parent: Model, root: BasePart, name: string, size: Vecto
 	return p
 end
 
+-- The vehicle's own models out of ServerStorage.Buildings, by name; nothing while one of them is still to be imported.
+local warned: { [string]: boolean } = {}
+local function rigModels(id: string): { [string]: BasePart }?
+	local store = ServerStorage:WaitForChild("Buildings")
+	local rig = VSpecs.RIGS[id]
+	local names = table.clone(rig.body)
+	table.insert(names, rig.glass)
+	for _, joint in rig.joints do
+		table.insert(names, joint.model)
+	end
+	local found = {}
+	for _, name in names do
+		local model = store:FindFirstChild(name)
+		local part = model and model:FindFirstChildWhichIsA("BasePart", true)
+		if not part then
+			if not warned[id] then
+				warned[id] = true
+				warn(`[Vehicles] {name} is not imported yet, so the {id} uses its stand-in`)
+			end
+			return nil
+		end
+		found[name] = part
+	end
+	return found
+end
+
+-- One of those models, joined to the chassis. `at` is where the model's own zero goes, measured from the chassis.
+local function join(model: Model, chassis: BasePart, template: BasePart, at: CFrame, jointName: string)
+	local part = template:Clone()
+	part.Anchored, part.CanCollide, part.Massless = false, false, true
+	part.CFrame = chassis.CFrame * at * template.CFrame
+	part.Parent = model
+	local motor = Instance.new("Motor6D")
+	motor.Name = jointName
+	motor.Part0, motor.Part1 = chassis, part
+	motor.C0, motor.C1 = at, template.CFrame:Inverse()
+	motor.Parent = chassis
+	return part
+end
+
 local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePart, VehicleSeat, SpotLight)
 	local model = Instance.new("Model")
 	model.Name = spec.name
@@ -96,10 +135,28 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	local chrome = Color3.fromRGB(168, 172, 178)
 	local dark = spec.accent
 
-	local made = Remade(ServerStorage:WaitForChild("Buildings"), spec.id) :: Model?
-	if made then
+	local rig, models = VSpecs.RIGS[spec.id], rigModels(spec.id)
+	local wreck = if models or spec.id ~= "truck" then nil else ServerStorage.Buildings:FindFirstChild("WreckedPickup")
+	if models then
 		chassis.Transparency = 1
-		local shell = made:Clone()
+		model:SetAttribute("Rigged", true)
+		local middle = CFrame.new(0, -spec.rideHeight, 0) * CFrame.Angles(0, math.pi, 0)
+		for _, name in rig.body do
+			join(model, chassis, models[name], middle, name)
+		end
+		if rig.glass then
+			local glass = join(model, chassis, models[rig.glass], middle, rig.glass)
+			glass.Material, glass.Transparency, glass.CastShadow = Enum.Material.Glass, 0.75, false
+		end
+		for i, joint in rig.joints do
+			join(model, chassis, models[joint.model], VSpecs.pose(spec, joint, 0, 0), "Joint" .. i)
+		end
+		for _, l in rig.lamps do
+			weldPart(model, chassis, "Lens", Vector3.new(0.06, l[4] * 2, l[4] * 2), CFrame.new(l[1], l[2] - spec.rideHeight, l[3]) * CFrame.Angles(0, math.pi / 2, 0), Color3.fromRGB(255, 244, 206), Enum.Material.Neon, Enum.PartType.Cylinder)
+		end
+	elseif wreck then
+		chassis.Transparency = 1
+		local shell = wreck:Clone() :: Model
 		shell:PivotTo(cf * CFrame.new(0, -spec.rideHeight, 0) * CFrame.Angles(0, math.pi, 0))
 		local body = shell:FindFirstChildWhichIsA("BasePart", true) :: BasePart
 		body.Name = "Body"
@@ -111,12 +168,14 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 		bw.Parent = body
 	end
 	if spec.id == "truck" then
-		-- The town's own pickup, patched up: one back wheel is missing, so it gets a new one
 		weldPart(model, chassis, "Bumper", Vector3.new(6.8, 2.4, 16.6), CFrame.new(0, 1, 0), dark, Enum.Material.Metal, nil, 1).CanCollide = true
+	end
+	if wreck then
+		-- Stand-in: the town's own pickup. One back wheel is missing, so it gets a new one
 		local hub = CFrame.new(2.5, 1.23 - spec.rideHeight, 4.22)
 		weldPart(model, chassis, "Wheel", Vector3.new(0.9, 2.46, 2.46), hub, rubber, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
 		weldPart(model, chassis, "Rim", Vector3.new(0.96, 1.4, 1.4), hub, dark, Enum.Material.CorrodedMetal, Enum.PartType.Cylinder)
-	elseif not made then
+	elseif not models then
 		-- Stand-in two-wheeler until its model is imported (Bicycle / Minibike / Motorcycle)
 		local wheelD = if spec.id == "bicycle" then 2.3 elseif spec.id == "minibike" then 1.9 else 2.4
 		local wheelW = if spec.id == "bicycle" then 0.35 elseif spec.id == "minibike" then 0.7 else 0.9
@@ -131,7 +190,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 
 	-- Headlight block + SpotLight
 	local lampZ = -spec.size.Z * 0.46
-	local lampPart = weldPart(model, chassis, "Headlamp", Vector3.new(if spec.id == "truck" then 4.8 else 0.7, 0.55, 0.35), CFrame.new(0, if spec.id == "truck" then 1.4 else 1.45, lampZ), Color3.fromRGB(255, 244, 206), Enum.Material.Neon, nil, if made then 1 else 0)
+	local lampPart = weldPart(model, chassis, "Headlamp", Vector3.new(if spec.id == "truck" then 4.8 else 0.7, 0.55, 0.35), CFrame.new(0, if spec.id == "truck" then 1.4 else 1.45, lampZ), Color3.fromRGB(255, 244, 206), Enum.Material.Neon, nil, if models or wreck then 1 else 0)
 	local spot = Instance.new("SpotLight")
 	spot.Name = "Headlight"
 	spot.Face = Enum.NormalId.Front
@@ -152,7 +211,9 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	seat.MaxSpeed = spec.maxSpeed
 	seat.CanCollide = false
 	seat.Massless = true
-	local seatOffset = if spec.id == "truck" then CFrame.new(1.4, -0.8, -0.6) else CFrame.new(0, 1.25, 0.5)
+	local down = Vector3.new(0, -spec.rideHeight, 0)
+	local seatOffset = if models then CFrame.new(rig.seats[1] + down) elseif spec.id == "truck" then CFrame.new(1.4, -0.8, -0.6) else CFrame.new(0, 1.25, 0.5)
+	seat.Transparency = chassis.Transparency
 	seat.CFrame = chassis.CFrame * seatOffset
 	seat.Parent = model
 	local sw = Instance.new("WeldConstraint")
@@ -167,7 +228,8 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 		pass.Material = Enum.Material.Leather
 		pass.CanCollide = false
 		pass.Massless = true
-		pass.CFrame = chassis.CFrame * CFrame.new(-1.4, -0.8, -0.6)
+		pass.CFrame = chassis.CFrame * if models then CFrame.new(rig.seats[2] + down) else CFrame.new(-1.4, -0.8, -0.6)
+		pass.Transparency = chassis.Transparency
 		pass.Parent = model
 		local pw = Instance.new("WeldConstraint")
 		pw.Part0, pw.Part1 = chassis, pass
@@ -338,6 +400,11 @@ function Vehicles.toggleLights(player: Player)
 	e.lightsOn = not e.lightsOn
 	e.headlight.Enabled = e.lightsOn
 	e.model:SetAttribute("Lights", e.lightsOn)
+	for _, part in e.model:GetChildren() do
+		if part.Name == "Lens" then
+			(part :: BasePart).Transparency = if e.lightsOn then 0 else 1
+		end
+	end
 end
 
 function Vehicles.packUp(model: Model): (string?, string?)

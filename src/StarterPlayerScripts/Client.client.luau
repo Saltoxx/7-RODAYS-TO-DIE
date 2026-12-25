@@ -19,6 +19,7 @@ local Building = require(Game:WaitForChild("Building"))
 local Progression = require(Game:WaitForChild("Progression"))
 local BuildPreview = require(Game:WaitForChild("BuildPreview"))
 local Hands = require(Game:WaitForChild("Hands"))
+local Rolling = require(Game:WaitForChild("Rolling"))
 local Sounds = require(Game:WaitForChild("Sounds"))
 local ZombieFX = require(Game:WaitForChild("ZombieFX"))
 local LobbyZombies = require(Game:WaitForChild("LobbyZombies"))
@@ -1163,6 +1164,12 @@ UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(rebuild)
 playerGui.DescendantAdded:Connect(function(added)
 	if added.Name == "JumpButton" then
 		rebuild()
+	end
+end)
+RunService.PreSimulation:Connect(function(dt)
+	local vehicles = workspace:FindFirstChild("Vehicles")
+	if vehicles then
+		Rolling(vehicles, camera.CFrame.Position, dt)
 	end
 end)
 local lookWait = 0
