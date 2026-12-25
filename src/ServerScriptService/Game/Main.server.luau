@@ -1949,7 +1949,7 @@ function DO.trader(player, data, action, traderId, arg)
 		say(player, msg, if ok then nil else "red")
 		Tell:FireClient(player, "trader", Traders.payload(player, traderId))
 	elseif action == "turnIn" then
-		local ok, msg, dukes, xp, rewards = Traders.turnIn(player)
+		local ok, msg, dukes, xp, rewards = Traders.turnIn(player, data.prog.mags)
 		if not ok then
 			return say(player, msg, "red")
 		end

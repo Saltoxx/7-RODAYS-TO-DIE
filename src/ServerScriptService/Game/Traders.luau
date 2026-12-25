@@ -524,7 +524,7 @@ function Traders.takeSatchel(player: Player, satchel: Instance): (boolean, strin
 	return true, "Courier Satchel secured! Return to Trader for reward"
 end
 
-function Traders.turnIn(player: Player): (boolean, string, number, number, { Items.Stack })
+function Traders.turnIn(player: Player, read: { [string]: number }): (boolean, string, number, number, { Items.Stack })
 	local pq = getPData(player)
 	local q = pq.active
 	if not q or not q.ready then
@@ -534,8 +534,14 @@ function Traders.turnIn(player: Player): (boolean, string, number, number, { Ite
 	local dukes = (if q.kind == "clear" then 180 else 160) * tier
 	local xp = (if q.kind == "clear" then 150 else 135) * tier
 	local rewards: { Items.Stack } = {}
-	local mags = { "mag_forge", "mag_guns", "mag_vehicles", "mag_cooking", "mag_medical", "mag_traps" }
-	table.insert(rewards, Items.new(mags[math.random(#mags)], 1))
+	-- the series they have read least, forge first: bad luck in boxes never keeps anyone from metal
+	local least = Progression.MAG_ORDER[1]
+	for _, series in Progression.MAG_ORDER do
+		if (read[series] or 0) < (read[least] or 0) then
+			least = series
+		end
+	end
+	table.insert(rewards, Items.new(Progression.MAGS[least].itemId, 1))
 
 	pq.completedInTier += 1
 	pq.totalCompleted += 1

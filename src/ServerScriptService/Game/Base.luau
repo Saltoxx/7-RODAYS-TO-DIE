@@ -158,7 +158,7 @@ local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: num
 		if d:IsA("BasePart") then
 			d.Anchored = true
 			d.CanQuery = true
-			if piece.trap == "wire" or piece.isBedroll then
+			if piece.trap or piece.isBedroll then -- solid spikes were a step up onto the wall behind them
 				d.CanCollide = false
 			elseif piece.door then
 				d.CanCollide = not isOpen
@@ -511,7 +511,7 @@ function Base.place(player: Player, pieceId: string, gx: number, gy: number, gz:
 	end
 
 	-- Prevent entombing a player inside a solid block
-	if piece.trap ~= "wire" and not piece.door and not piece.isBedroll then
+	if not piece.trap and not piece.door and not piece.isBedroll then
 		for _, p in Players:GetPlayers() do
 			local r = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if r and (r.Position - center).Magnitude < 2.6 then

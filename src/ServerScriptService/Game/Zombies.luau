@@ -102,6 +102,9 @@ type Agent = {
 	staggerUntil: number,
 	nextPath: number,
 	computingPath: boolean,
+	noWay: boolean?, -- no path reaches who they are after
+	gotTo: Vector3?, -- the last place it made headway from, and when
+	gotAt: number?,
 	waypoints: { PathWaypoint }?,
 	wpIndex: number,
 	lastPos: Vector3,
@@ -305,7 +308,7 @@ local function prepareRig(model: Model, spec: ZData.Spec)
 	hum.MaxHealth = spec.health
 	hum.Health = spec.health
 	hum.WalkSpeed = spec.walk
-	hum.JumpPower = 42
+	hum.JumpPower = 34
 	hum.BreakJointsOnDeath = false
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
@@ -605,12 +608,20 @@ local function rollVariant(at: Vector3, isHorde: boolean): string
 	return "normal"
 end
 
+-- How many hordes this world has been through, by the calendar.
+local function hordesBefore(): number
+	return math.floor((ReplicatedStorage:GetAttribute("Day") or 1) / (ReplicatedStorage:GetAttribute("HordeEvery") or 7)) - 1
+end
+
 function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, target: Player?, variant: string?, skulls: number? }?): Model?
 	if aliveCount() >= MAX_TOTAL then
 		return nil
 	end
 	local isHorde = opts ~= nil and opts.horde == true
 	local id = if kind and ZData.ALL[kind] then kind else ZData.pick(r, isHorde, opts and opts.skulls)
+	if isHorde and not kind and id == "demolisher" and hordesBefore() < 1 then
+		id = "farmer" -- nobody meets their first Breacher in their first horde
+	end
 	local spec = ZData.ALL[id]
 	local variant = if opts and opts.variant then opts.variant else rollVariant(at, isHorde)
 	local hpMult = if variant == "radiated" then 2.15 elseif variant == "feral" then 1.55 else 1.0
@@ -930,6 +941,8 @@ function Zombies.setRules(rules: Rules.Set)
 	perSurvivor, tough = rules.size, Rules.TOUGH[rules.difficulty]
 end
 
+-- The first horde has three waves, about what a first week's ammunition can stop, the second four and the rest five.
+-- From the fourth on each is a little bigger than the last, up to half as many again.
 local function waveSize(wave: number): number
 	local here = 0
 	for _, p in Players:GetPlayers() do
@@ -937,9 +950,7 @@ local function waveSize(wave: number): number
 			here += 1
 		end
 	end
-	-- every horde is a little bigger than the last, up to half as many again
-	local before = math.floor((ReplicatedStorage:GetAttribute("Day") or 1) / (ReplicatedStorage:GetAttribute("HordeEvery") or 7)) - 1
-	local grown = 1 + math.clamp(before, 0, 4) * 0.125
+	local grown = 1 + math.clamp(hordesBefore() - 2, 0, 4) * 0.125
 	return math.round((if wave == 1 then 8 else 6 + wave * 4) * grown * perSurvivor / 8) * math.max(1, here)
 end
 
@@ -949,7 +960,7 @@ function Zombies.setHorde(on: boolean)
 	end
 	hordeActive = on
 	if on then
-		hordeWave = 1
+		hordeWave, hordeWaves = 1, 3 + math.clamp(hordesBefore(), 0, 2)
 		hordeToSpawn = waveSize(1)
 		nextHordeSpawn = os.clock() + 1.5
 		if hooks then
@@ -1007,6 +1018,16 @@ local function hasClearPath(from: Vector3, to: Vector3, ignoreModel: Model, targ
 	return hit == nil
 end
 
+-- Over one block, never two: against a taller wall their feet catch the lip between blocks and they would hop all the way up.
+local function hop(agent: Agent)
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { folder }
+	local ahead = agent.root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	if ahead.Magnitude > 0.1 and not workspace:Spherecast(agent.root.Position + Vector3.new(0, 2.5, 0), 0.8, ahead.Unit * 5, params) then
+		agent.humanoid.Jump = true
+	end
+end
+
 local function requestPath(agent: Agent, dest: Vector3)
 	if agent.computingPath or pathBudget <= 0 then
 		return
@@ -1022,10 +1043,19 @@ local function requestPath(agent: Agent, dest: Vector3)
 			AgentCanJump = true,
 			WaypointSpacing = 7,
 		})
+		-- no way up to them last time: head for open ground beside them and break in from there
+		local goal = dest
+		if agent.noWay then
+			local a = r:NextNumber(0, math.pi * 2)
+			goal = World.open(dest.X + math.cos(a) * 9, dest.Z + math.sin(a) * 9) or dest
+		end
 		local ok = pcall(function()
-			path:ComputeAsync(startPos, dest)
+			path:ComputeAsync(startPos, goal)
 		end)
 		agent.computingPath = false
+		if goal == dest then
+			agent.noWay = not ok or path.Status ~= Enum.PathStatus.Success
+		end
 		if ok and path.Status == Enum.PathStatus.Success and agent.state ~= "dead" then
 			local wps = path:GetWaypoints()
 			if #wps >= 2 then
@@ -1387,6 +1417,7 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 			end
 			if blockTarget then
 				agent.state = "attack"
+				agent.gotAt = now
 				agent.attackTarget = nil
 				agent.attackBlock = blockTarget
 				agent.windupEnds = now + agent.spec.windup
@@ -1419,7 +1450,7 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 
 		-- Direct steering when LOS is clear; otherwise PathfindingService
 		if hasClearPath(pos, bestRoot.Position, agent.model, agent.target.Character) then
-			agent.waypoints = nil
+			agent.waypoints, agent.noWay = nil, nil
 			agent.humanoid:MoveTo(aimDest)
 		else
 			if now >= agent.nextPath or not agent.waypoints then
@@ -1434,7 +1465,7 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 				end
 				if wp then
 					if wp.Action == Enum.PathWaypointAction.Jump then
-						agent.humanoid.Jump = true
+						hop(agent)
 					end
 					agent.humanoid:MoveTo(wp.Position)
 				else
@@ -1445,12 +1476,23 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 			end
 		end
 
+		-- A wave only ends when all of it has fallen: one wedged somewhere goes back in line and comes in from another side.
+		if not agent.gotTo or (pos - agent.gotTo).Magnitude > 5 or bestDist < 14 then
+			agent.gotTo, agent.gotAt = pos, now
+		elseif agent.horde and hordeActive and now - (agent.gotAt :: number) > 10 then
+			agents[agent.model] = nil
+			agent.model:Destroy()
+			hordeToSpawn += 1
+			syncAttrs()
+			return
+		end
+
 		-- Anti-stuck nudge (only when genuinely blocked away from target, never when already in melee range)
 		if bestDist > agent.spec.attackRange + 2.5 and (pos - agent.lastPos).Magnitude < 0.35 then
 			agent.stuckTime += dt
 			if agent.stuckTime > 1.6 then
 				agent.stuckTime = 0
-				agent.humanoid.Jump = true
+				hop(agent)
 				agent.waypoints = nil
 				requestPath(agent, bestRoot.Position)
 			end
