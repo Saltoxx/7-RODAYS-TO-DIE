@@ -119,9 +119,54 @@ local function pose(model: Model, piece: Building.Piece, shut: CFrame, size: Vec
 	end
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
-			d.CanCollide = not open
+			d.CanCollide = not open or d.Name == "Jamb"
+			if d.Name == "Jamb" then -- the leaf turns, its posts do not
+				d.CFrame = shut * (d:GetAttribute("At") :: CFrame)
+			end
 		end
 	end
+end
+
+-- A part cut from the block of the same stuff.
+local function offcut(piece: Building.Piece, name: string, size: Vector3, at: CFrame, model: Model): BasePart?
+	local from = buildings:FindFirstChild(if piece.made == "wood" then "PlankBlock" elseif piece.made == "stone" then "ConcreteBlock" else "SteelBlock")
+	local source = from and from:FindFirstChildWhichIsA("BasePart", true)
+	if not source then
+		return nil
+	end
+	local part = source:Clone()
+	part.Name = name
+	part.Anchored, part.CanCollide, part.CanQuery = true, true, true
+	part.Size, part.CFrame = size, at
+	part.Parent = model
+	return part
+end
+
+-- The ground beside a dug hole is never quite flat, so doors, bars and boards get posts that reach into it.
+local function wedge(model: Model, piece: Building.Piece, shut: CFrame, size: Vector3, mount: string?)
+	for _, old in model:GetChildren() do
+		if old.Name == "Jamb" then
+			old:Destroy()
+		end
+	end
+	if mount ~= "edge" or piece.climbable then
+		return
+	end
+	local function post(at: Vector3, big: Vector3, earth: Vector3) -- earth: where there must be ground for it
+		if Placement.inGround((shut * CFrame.new(earth)).Position) then
+			local part = offcut(piece, "Jamb", big, shut * CFrame.new(at), model)
+			if part then
+				part:SetAttribute("At", CFrame.new(at))
+			end
+		end
+	end
+	for level = 0, piece.height - 1 do
+		for side = -1, 1, 2 do
+			local up = level * GRID + 2
+			post(Vector3.new(side * (size.X / 2 + 0.7), up, 0), Vector3.new(1.7, GRID + 0.04, size.Z - 0.1), Vector3.new(side * 3.9, up, 0))
+		end
+	end
+	post(Vector3.new(0, size.Y + 0.4, 0), Vector3.new(size.X + 3, 1.1, size.Z - 0.12), Vector3.new(0, size.Y + 1.5, 0))
 end
 
 -- Decorate newly spawned model with collision, lights, climbable truss, door hinge, etc.
@@ -163,17 +208,9 @@ local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: num
 
 	-- A block over uneven ground stands on a footing of its own stuff that reaches down into it
 	if skirt then
-		local from = buildings:FindFirstChild(if piece.made == "wood" then "PlankBlock" elseif piece.made == "stone" then "ConcreteBlock" else "SteelBlock")
-		local part = from and from:FindFirstChildWhichIsA("BasePart", true)
-		if part then
-			local foot = part:Clone()
-			foot.Name = "Footing"
-			foot.Anchored, foot.CanCollide, foot.CanQuery = true, true, true
-			foot.Size = Vector3.new(size.X - 0.05, skirt, size.Z - 0.05)
-			foot.CFrame = baseCF * CFrame.new(0, -skirt / 2, 0)
-			foot.Parent = model
-		end
+		offcut(piece, "Footing", Vector3.new(size.X - 0.05, skirt, size.Z - 0.05), baseCF * CFrame.new(0, -skirt / 2, 0), model)
 	end
+	wedge(model, piece, baseCF, size, mount)
 
 	-- The blade trap's blades are a model of their own, so only they turn
 	local blades = if remade and piece.id == "bladetrap" then buildings:FindFirstChild("BladeTrapRotor") else nil
@@ -674,6 +711,15 @@ function Base.clearAll(): number
 	end
 	syncStats()
 	return count
+end
+
+-- After digging or filling next to them.
+function Base.refit(at: Vector3)
+	for _, block in byKey do
+		if block.mount == "edge" and (block.model:GetPivot().Position - at).Magnitude < 12 then
+			wedge(block.model, block.piece, Placement.pivot(block.piece, block.gx, block.gy, block.gz, block.rot, block.mount), Placement.size(block.piece, block.mount), block.mount)
+		end
+	end
 end
 
 -- SAVING --------------------------------------------------------------------------------------------------

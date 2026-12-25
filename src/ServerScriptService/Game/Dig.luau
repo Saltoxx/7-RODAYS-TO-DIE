@@ -114,6 +114,7 @@ local function change(cell: Vector3, open: boolean)
 	end
 	if nearBase(cell) then
 		Base.recalcStability(Digging.middle(cell))
+		Base.refit(Digging.middle(cell))
 	end
 end
 

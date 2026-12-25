@@ -1548,7 +1548,7 @@ function Town.prepare(from: Instance): { string }
 		part.CanCollide = longest > 1.4 and part.Name ~= "Rug" and part.Name ~= "Curtains"
 		part.CanTouch = false
 		part.CastShadow = longest > 1.4
-		local shaped = part.Name:find("^House") or part.Name:find("^Shop") or part.Name == "Porch" or part.Name == "WaterTower"
+		local shaped = part.Name:find("^House") or part.Name:find("^Shop") or part.Name:find("WindowFrame$") or part.Name == "Porch" or part.Name == "WaterTower"
 		part.CollisionFidelity = if shaped then Enum.CollisionFidelity.PreciseConvexDecomposition else Enum.CollisionFidelity.Hull
 		part.CFrame = CFrame.Angles(0, math.pi, 0) * CFrame.new(-box[1].X, box[1].Y, -box[1].Z)
 		part.Parent = piece
