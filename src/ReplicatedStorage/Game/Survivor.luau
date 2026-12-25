@@ -14,7 +14,8 @@ export type Look = { skin: number, face: number, hair: number, tint: number, out
 
 local SKINS = { rgb(238, 200, 172), rgb(222, 176, 142), rgb(200, 150, 114), rgb(172, 122, 88), rgb(138, 94, 66), rgb(106, 72, 52), rgb(78, 54, 42) }
 local TINTS = { rgb(38, 32, 30), rgb(78, 54, 38), rgb(122, 82, 48), rgb(176, 138, 84), rgb(138, 78, 54), rgb(150, 146, 140) }
-local DYES = { rgb(116, 113, 90), rgb(134, 106, 86), rgb(102, 111, 120), rgb(138, 94, 84), rgb(118, 114, 110), rgb(160, 142, 108) }
+local DYES = { rgb(112, 114, 82), rgb(144, 106, 78), rgb(98, 110, 122), rgb(144, 90, 80), rgb(124, 121, 118), rgb(170, 148, 104) }
+local ACCENTS = { rgb(186, 148, 84), rgb(92, 126, 120), rgb(176, 108, 76), rgb(108, 122, 140), rgb(158, 84, 72), rgb(104, 122, 92) } -- the scarf and trim that go with each
 
 local function numbers(n: number): { any }
 	local list = {}
@@ -41,13 +42,18 @@ end
 -- BODY: every number is studs from the ground, standing at rest --------------------------------------------------------------------------
 Survivor.HIP = 2.55
 local ROOT = Survivor.HIP + 1 -- the middle of the root part
+-- Everything on these limbs is written at full block size and narrowed here, so the body and what it wears stay in step.
+local SLIM = { UpperArm = v(0.86, 1, 0.88), LowerArm = v(0.82, 1, 0.84), Hand = v(0.84, 1, 0.84), UpperLeg = v(0.9, 1, 0.94), LowerLeg = v(0.87, 1, 0.9), Foot = v(0.92, 1, 0.96) }
+local function slim(limb: string): Vector3
+	return SLIM[limb:gsub("^Right", ""):gsub("^Left", "")] or Vector3.one
+end
 local LIMBS: { { any } } = { -- name, size, middle
 	{ "LowerTorso", v(1.7, 0.5, 0.94), v(0, 2.74, 0) },
 	{ "UpperTorso", v(1.8, 1.6, 1), v(0, 3.75, 0) },
 	{ "Head", v(1.24, 1.24, 1.2), v(0, 5.17, 0) },
-	{ "RightUpperArm", v(0.8, 1.2, 0.84), v(1.31, 3.92, 0) },
-	{ "RightLowerArm", v(0.74, 1, 0.78), v(1.31, 3.02, 0) },
-	{ "RightHand", v(0.7, 0.46, 0.8), v(1.31, 2.32, 0) },
+	{ "RightUpperArm", v(0.8, 1.2, 0.84), v(1.25, 3.92, 0) },
+	{ "RightLowerArm", v(0.74, 1, 0.78), v(1.25, 3.02, 0) },
+	{ "RightHand", v(0.7, 0.46, 0.8), v(1.25, 2.32, 0) },
 	{ "RightUpperLeg", v(0.84, 1.24, 0.9), v(0.44, 1.98, 0) },
 	{ "RightLowerLeg", v(0.8, 1.1, 0.86), v(0.44, 0.88, 0) },
 	{ "RightFoot", v(0.88, 0.42, 1.24), v(0.44, 0.21, -0.14) },
@@ -57,8 +63,8 @@ local JOINTS: { { any } } = { -- name, from, to, where
 	{ "Waist", "LowerTorso", "UpperTorso", v(0, 2.95, 0) },
 	{ "Neck", "UpperTorso", "Head", v(0, 4.55, 0) },
 	{ "RightShoulder", "UpperTorso", "RightUpperArm", v(0.92, 4.22, 0) },
-	{ "RightElbow", "RightUpperArm", "RightLowerArm", v(1.31, 3.4, 0) },
-	{ "RightWrist", "RightLowerArm", "RightHand", v(1.31, 2.56, 0) },
+	{ "RightElbow", "RightUpperArm", "RightLowerArm", v(1.25, 3.4, 0) },
+	{ "RightWrist", "RightLowerArm", "RightHand", v(1.25, 2.56, 0) },
 	{ "RightHip", "LowerTorso", "RightUpperLeg", v(0.44, 2.55, 0) },
 	{ "RightKnee", "RightUpperLeg", "RightLowerLeg", v(0.44, 1.42, 0) },
 	{ "RightAnkle", "RightLowerLeg", "RightFoot", v(0.44, 0.34, 0) },
@@ -100,7 +106,7 @@ function Survivor.body(): Model
 	local root = part("HumanoidRootPart", v(2, 2, 1), v(0, ROOT, 0))
 	root.Transparency = 1
 	for _, limb in LIMBS do
-		part(limb[1], limb[2], limb[3])
+		part(limb[1], limb[2] * slim(limb[1]), limb[3])
 	end
 	for _, j in JOINTS do
 		local a, b = parts[j[2]], parts[j[3]]
@@ -140,14 +146,19 @@ end
 local function tilt(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
 end
-local HIDE, CANVAS, STEEL, DENIM, BONE = rgb(88, 71, 57), rgb(124, 113, 90), rgb(128, 124, 116), rgb(88, 94, 104), rgb(186, 174, 148)
+local HIDE, CANVAS, STEEL, DENIM, BONE = rgb(114, 93, 73), rgb(130, 118, 94), rgb(128, 124, 116), rgb(88, 94, 104), rgb(186, 174, 148)
 
 local function pack(on: On, c: Color3, bedroll: boolean?)
 	on("UpperTorso", v(1.24, 1.3, 0.5), v(0, 0.02, 0.8), c, FABRIC)
 	on("UpperTorso", v(1.3, 0.42, 0.58), v(0, 0.52, 0.81), dark(c, 0.2), FABRIC)
 	on("UpperTorso", v(0.8, 0.5, 0.2), v(0, -0.3, 1.13), dark(c, 0.1), FABRIC)
 	on("UpperTorso", v(0.14, 0.16, 0.04), v(0, -0.08, 1.24), STEEL, METAL)
+	on("UpperTorso", v(0.24, 0.26, 0.24), v(-0.5, -0.74, 0.92), STEEL, METAL) -- tin mug
+	on("UpperTorso", v(0.22, 0.56, 0.22), v(0.76, 0.02, 0.8), rgb(86, 116, 122), SKIN) -- water bottle
+	on("UpperTorso", v(0.14, 0.12, 0.14), v(0.76, 0.35, 0.8), BONE, SKIN)
 	for _, s in { -1, 1 } do
+		on("UpperTorso", v(0.26, 0.56, 0.38), v(0.72 * s, -0.36, 0.8), dark(c, 0.16), FABRIC)
+		on("UpperTorso", v(0.12, 1.34, 0.04), v(0.36 * s, 0.02, 1.08), HIDE, LEATHER)
 		on("UpperTorso", v(0.2, 1.64, 0.07), v(0.54 * s, 0, -0.55), HIDE, LEATHER)
 		on("UpperTorso", v(0.2, 0.07, 1.16), v(0.54 * s, 0.82, 0.02), HIDE, LEATHER)
 		on("UpperTorso", v(0.24, 0.14, 0.05), v(0.54 * s, 0.24, -0.59), STEEL, METAL)
@@ -169,7 +180,25 @@ local function both(on: On, limb: string, size: Vector3, at: Vector3, color: Col
 	on("Left" .. limb, size, at * v(-1, 1, 1), color, material)
 end
 
-type Outfit = { shirt: (Color3) -> Color3, sleeve: (Color3) -> Color3, fore: ((Color3) -> Color3)?, legs: Color3, wear: (on: On, c: Color3) -> () }
+type Outfit = { shirt: (Color3) -> Color3, sleeve: (Color3) -> Color3, fore: ((Color3) -> Color3)?, legs: Color3, wear: (on: On, c: Color3) -> (), trim: (on: On, accent: Color3) -> () }
+local function scarf(on: On, c: Color3)
+	on("UpperTorso", v(1.38, 0.24, 1.2), v(0, 0.79, 0), c, FABRIC)
+	on("UpperTorso", v(1.24, 0.16, 1.26), v(0, 0.7, 0), dark(c, 0.16), FABRIC, tilt(4, 0, 3))
+	on("UpperTorso", v(0.36, 0.28, 0.16), v(0.2, 0.66, -0.66), dark(c, 0.08), FABRIC, tilt(0, 0, 10))
+	on("UpperTorso", v(0.24, 0.62, 0.08), v(0.3, 0.32, -0.7), c, FABRIC, tilt(0, 0, 9))
+	on("UpperTorso", v(0.25, 0.08, 0.09), v(0.35, 0.06, -0.7), pale(c, 0.5), FABRIC, tilt(0, 0, 9))
+end
+local function shoulder(on: On) -- a pad cut from an old tyre
+	on("RightUpperArm", v(0.92, 0.34, 0.96), v(0.05, 0.46, 0), rgb(78, 74, 70), M.Rubber)
+	on("RightUpperArm", v(0.96, 0.12, 0.7), v(0.05, 0.36, 0), HIDE, LEATHER)
+	for _, z in { -0.3, 0, 0.3 } do
+		on("RightUpperArm", v(0.05, 0.1, 0.1), v(0.53, 0.5, z), STEEL, METAL)
+	end
+end
+local function sheath(on: On)
+	on("LowerTorso", v(0.16, 0.62, 0.3), v(0.94, -0.2, -0.16), dark(HIDE, 0.2), LEATHER, tilt(-8, 0, 0))
+	on("LowerTorso", v(0.12, 0.3, 0.14), v(0.96, 0.24, -0.2), rgb(150, 122, 74), M.Wood, tilt(-8, 0, 0))
+end
 local OUTFITS: { Outfit } = {
 	{ -- field jacket, open over a pale shirt
 		shirt = function() return BONE end, sleeve = function(c) return c end, fore = function(c) return c end, legs = rgb(92, 85, 74),
@@ -185,8 +214,14 @@ local OUTFITS: { Outfit } = {
 			on("UpperTorso", v(1.2, 0.26, 0.86), v(0, 0.82, 0.12), dark(c, 0.2), FABRIC)
 			on("LowerTorso", v(1.86, 0.34, 0.98), v(0, 0.08, 0.06), dark(c, 0.08), FABRIC)
 			both(on, "LowerArm", v(0.84, 0.24, 0.88), v(0, -0.36, 0), dark(c, 0.22), FABRIC)
-			on("RightUpperArm", v(0.05, 0.4, 0.44), v(0.41, 0.1, 0), BONE, FABRIC) -- a sewn-on patch
+			on("LeftUpperArm", v(0.05, 0.4, 0.44), v(-0.41, 0.1, 0), BONE, FABRIC) -- a sewn-on patch
+			on("LeftUpperArm", v(0.06, 0.2, 0.24), v(-0.42, 0.1, 0), dark(c, 0.3), FABRIC)
 			pack(on, CANVAS, true)
+		end,
+		trim = function(on, accent)
+			scarf(on, accent)
+			shoulder(on)
+			sheath(on)
 		end,
 	},
 	{ -- overalls over a striped work shirt
@@ -210,6 +245,13 @@ local OUTFITS: { Outfit } = {
 			on("LowerTorso", v(0.12, 0.66, 0.08), v(0.96, 0.08, 0.1), STEEL, METAL)
 			pack(on, dark(CANVAS, 0.25))
 		end,
+		trim = function(on, accent) -- a rag over one shoulder, another in the back pocket
+			on("UpperTorso", v(0.42, 0.09, 1.2), v(-0.62, 0.87, 0), accent, FABRIC)
+			on("UpperTorso", v(0.42, 0.7, 0.08), v(-0.62, 0.54, -0.61), accent, FABRIC)
+			on("UpperTorso", v(0.43, 0.08, 0.09), v(-0.62, 0.3, -0.615), pale(accent, 0.5), FABRIC)
+			on("UpperTorso", v(0.34, 0.12, 0.06), v(0, 0.02, -0.62), accent, FABRIC)
+			on("LeftUpperLeg", v(0.3, 0.5, 0.08), v(0, 0.2, 0.48), accent, FABRIC, tilt(0, 0, -6))
+		end,
 	},
 	{ -- padded vest over a dark jumper
 		shirt = function() return rgb(66, 62, 58) end, sleeve = function() return rgb(66, 62, 58) end, fore = function() return rgb(58, 54, 51) end, legs = rgb(86, 80, 66),
@@ -225,6 +267,14 @@ local OUTFITS: { Outfit } = {
 			on("UpperTorso", v(1.26, 0.34, 1.02), v(0, 0.86, 0.04), dark(c, 0.24), FABRIC)
 			both(on, "LowerArm", v(0.8, 0.16, 0.84), v(0, -0.42, 0), rgb(92, 86, 78), FABRIC)
 			pack(on, rgb(88, 78, 58), true)
+		end,
+		trim = function(on, accent)
+			on("UpperTorso", v(1.98, 0.12, 1.14), v(0, 0.24, -0.03), accent, FABRIC) -- a bright band, so the others can see you
+			both(on, "UpperArm", v(0.84, 0.14, 0.88), v(0, -0.1, 0), accent, FABRIC)
+			on("UpperTorso", v(0.24, 0.42, 0.18), v(-0.56, 0.6, -0.68), rgb(58, 58, 56), M.SmoothPlastic) -- radio
+			on("UpperTorso", v(0.05, 0.4, 0.05), v(-0.64, 0.92, -0.68), rgb(58, 58, 56), M.SmoothPlastic)
+			on("UpperTorso", v(0.14, 0.1, 0.03), v(-0.56, 0.66, -0.78), rgb(170, 190, 130), M.SmoothPlastic)
+			sheath(on)
 		end,
 	},
 	{ -- long coat with a shoulder cape and a satchel
@@ -255,6 +305,11 @@ local OUTFITS: { Outfit } = {
 			on("LowerTorso", v(0.34, 0.72, 0.96), v(-1.02, -0.12, 0.08), rgb(96, 70, 46), LEATHER)
 			on("LowerTorso", v(0.38, 0.36, 1), v(-1.02, 0.1, 0.08), rgb(78, 56, 38), LEATHER)
 		end,
+		trim = function(on, accent)
+			scarf(on, accent)
+			both(on, "UpperArm", v(0.86, 0.12, 0.9), v(0, 0.34, 0), accent, FABRIC)
+			sheath(on)
+		end,
 	},
 	{ -- hoodie with a sling of pouches
 		shirt = function(c) return c end, sleeve = function(c) return c end, fore = function(c) return c end, legs = rgb(70, 72, 70),
@@ -274,17 +329,32 @@ local OUTFITS: { Outfit } = {
 			end
 			pack(on, rgb(74, 70, 66))
 		end,
+		trim = function(on, accent)
+			both(on, "UpperArm", v(0.82, 0.3, 0.86), v(0, 0, 0), accent, FABRIC) -- a stripe round the sleeves
+			both(on, "UpperArm", v(0.83, 0.08, 0.87), v(0, 0, 0), BONE, FABRIC)
+			for _, s in { -1, 1 } do -- goggles pushed down round the neck
+				on("UpperTorso", v(0.44, 0.3, 0.16), v(0.25 * s, 0.7, -0.66), rgb(62, 56, 50), M.Rubber)
+				on("UpperTorso", v(0.32, 0.18, 0.05), v(0.25 * s, 0.7, -0.75), accent, M.Glass)
+			end
+			shoulder(on)
+		end,
 	},
 }
 
-local EYE, GLINT = rgb(34, 28, 26), rgb(204, 198, 186)
+local EYE, GLINT = rgb(34, 28, 26), rgb(208, 200, 188)
+local IRIS = { rgb(86, 62, 40), rgb(84, 104, 112), rgb(78, 92, 66), rgb(98, 70, 44), rgb(74, 96, 116), rgb(82, 104, 72) }
 local function face(on: On, look: Look, skin: Color3, hair: Color3)
 	local kind = look.face
 	local tired, hard = kind == 2, kind == 3
 	local lip = dark(skin, 0.45)
 	for _, s in { -1, 1 } do
-		on("Head", v(0.17, if tired then 0.13 else 0.22, 0.04), v(0.27 * s, 0.05, -0.605), EYE, SKIN)
-		on("Head", v(0.05, 0.05, 0.02), v(0.27 * s - 0.04, if tired then 0.075 else 0.11, -0.625), GLINT, SKIN)
+		local tall = if tired then 0.13 else 0.2
+		on("Head", v(0.27, tall, 0.03), v(0.27 * s, 0.05, -0.6), GLINT, SKIN)
+		on("Head", v(0.16, tall, 0.04), v(0.25 * s, 0.05, -0.605), IRIS[kind], SKIN)
+		on("Head", v(0.08, tall * 0.6, 0.04), v(0.25 * s, 0.05, -0.61), EYE, SKIN)
+		on("Head", v(0.04, 0.05, 0.02), v(0.25 * s - 0.045, if tired then 0.08 else 0.105, -0.63), rgb(236, 230, 218), SKIN)
+		on("Head", v(0.24, 0.1, 0.03), v(0.42 * s, -0.17, -0.595), skin:Lerp(rgb(186, 84, 64), 0.22), SKIN) -- weathered cheeks
+		on("Head", v(0.05, 0.16, 0.14), v(0.69 * s, 0, 0.04), dark(skin, 0.28), SKIN)
 		on("Head", v(0.27, 0.06, 0.07), v(0.27 * s, if tired then 0.13 else 0.175, -0.61), dark(skin, 0.2), SKIN) -- eyelid
 		on("Head", v(0.34, 0.09, 0.07), v(0.28 * s, if tired then 0.22 else 0.28, -0.61), dark(hair, 0.15), FABRIC, tilt(0, 0, if hard then 14 * s elseif tired then -8 * s else 4 * s))
 		on("Head", v(0.1, 0.3, 0.26), v(0.65 * s, 0, 0.04), dark(skin, 0.08), SKIN)
@@ -296,7 +366,13 @@ local function face(on: On, look: Look, skin: Color3, hair: Color3)
 			end
 		end
 	end
-	on("Head", v(0.17, 0.27, 0.15), v(0, -0.09, -0.64), dark(skin, 0.1), SKIN)
+	on("Head", v(0.14, 0.26, 0.1), v(0, 0, -0.62), dark(skin, 0.06), SKIN)
+	on("Head", v(0.23, 0.13, 0.19), v(0, -0.15, -0.65), dark(skin, 0.13), SKIN)
+	on("Head", v(1.26, 0.14, 1.22), v(0, -0.555, 0), dark(skin, 0.13), SKIN) -- under the jaw
+	if kind ~= 5 then
+		on("Head", v(0.26, 0.05, 0.03), v(0, -0.43, -0.6), skin:Lerp(rgb(170, 78, 66), 0.3), SKIN)
+		on("Head", v(0.2, 0.13, 0.02), v(-0.45, -0.31, -0.598), dark(skin, 0.24), SKIN, tilt(0, 0, 24)) -- dirt
+	end
 	if kind == 5 then
 		on("Head", v(1.3, 0.46, 0.34), v(0, -0.44, -0.5), hair, FABRIC)
 		on("Head", v(0.9, 0.22, 0.4), v(0, -0.7, -0.44), dark(hair, 0.12), FABRIC)
@@ -340,6 +416,11 @@ local function hairdo(on: On, kind: number, c: Color3, under: boolean)
 		return
 	end
 	on("Head", v(1.32, 0.26, 1.28), v(0, 0.66, 0.02), c, FABRIC)
+	on("Head", v(1.28, 0.14, 0.1), v(0, 0.52, -0.6), lock, FABRIC)
+	on("Head", v(0.36, 0.1, 1.1), v(0.3, 0.78, 0.04), pale(c, 0.14), FABRIC) -- where the sun has been at it
+	for _, s in { -1, 1 } do
+		on("Head", v(0.07, 0.36, 0.2), v(0.62 * s, 0, -0.28), lock, FABRIC) -- sideburns
+	end
 	if kind == 2 then
 		on("Head", v(1.02, 0.3, 0.42), v(-0.12, 0.74, -0.5), lock, FABRIC, tilt(-14, 0, 8))
 		on("Head", v(0.44, 0.34, 0.2), v(-0.42, 0.5, -0.6), c, FABRIC, tilt(0, 0, 18))
@@ -473,11 +554,12 @@ function Survivor.dress(model: Model, look: Look, armor: { [string]: Items.Stack
 			return
 		end
 		local p, weld = Instance.new("Part"), Instance.new("Weld")
-		p.Name, p.Size, p.Color, p.Material = "Wear", size, color, material or FABRIC
+		p.Name, p.Size, p.Color, p.Material = "Wear", size * slim(limbName), color, material or FABRIC
 		p.CanCollide, p.CanTouch, p.CanQuery, p.Massless = false, false, false, true
+		p.CastShadow = size.Magnitude > 1 -- a buckle's shadow costs as much as a coat's
 		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 		p.Anchored = limb.Anchored
-		weld.C0 = CFrame.new(at) * (turn or CFrame.identity)
+		weld.C0 = CFrame.new(at * slim(limbName)) * (turn or CFrame.identity)
 		p.CFrame = limb.CFrame * weld.C0
 		weld.Part0, weld.Part1 = limb, p
 		weld.Parent = p
@@ -490,13 +572,33 @@ function Survivor.dress(model: Model, look: Look, armor: { [string]: Items.Stack
 		paint(side .. "UpperArm", outfit.sleeve(dye), FABRIC)
 		paint(side .. "LowerArm", if outfit.fore then outfit.fore(dye) else skin, if outfit.fore then FABRIC else SKIN)
 		paint(side .. "Hand", if worn.gloves then HIDE else skin, if worn.gloves then LEATHER else SKIN)
-		paint(side .. "UpperLeg", outfit.legs, FABRIC)
-		paint(side .. "LowerLeg", dark(outfit.legs, 0.1), FABRIC)
+		paint(side .. "UpperLeg", pale(outfit.legs, 0.14), FABRIC)
+		paint(side .. "LowerLeg", outfit.legs:Lerp(rgb(98, 82, 62), 0.4), FABRIC) -- mud
 		paint(side .. "Foot", HIDE, LEATHER)
 	end
-	both(on, "UpperLeg", v(0.5, 0.42, 0.06), v(0.02, -0.4, -0.45), pale(outfit.legs, 0.16), FABRIC) -- worn knees
-	both(on, "LowerLeg", v(0.9, 0.36, 0.96), v(0, -0.36, 0), dark(HIDE, 0.1), LEATHER) -- boot tops
-	both(on, "Foot", v(0.96, 0.14, 1.34), v(0, -0.14, -0.01), rgb(40, 34, 30), M.Rubber)
+	local accent = ACCENTS[look.dye]
+	on("LeftUpperLeg", v(0.52, 0.44, 0.06), v(0.02, -0.36, -0.45), accent:Lerp(outfit.legs, 0.35), FABRIC) -- a patched knee
+	on("LeftUpperLeg", v(0.4, 0.04, 0.07), v(0.02, -0.2, -0.455), BONE, FABRIC)
+	on("LeftUpperLeg", v(0.4, 0.04, 0.07), v(0.02, -0.52, -0.455), BONE, FABRIC)
+	if not worn.boots then -- and a pad strapped over the other
+		on("RightLowerLeg", v(0.66, 0.5, 0.16), v(0, 0.4, -0.47), HIDE, LEATHER)
+		on("RightLowerLeg", v(0.46, 0.26, 0.08), v(0, 0.42, -0.56), STEEL, METAL)
+		on("RightLowerLeg", v(0.86, 0.1, 0.92), v(0, 0.3, 0), dark(HIDE, 0.25), LEATHER)
+	end
+	both(on, "UpperLeg", v(0.1, 0.48, 0.54), v(0.44, -0.12, 0), dark(outfit.legs, 0.1), FABRIC) -- pockets
+	both(on, "UpperLeg", v(0.13, 0.14, 0.58), v(0.44, 0.08, 0), dark(outfit.legs, 0.26), FABRIC)
+	both(on, "LowerLeg", v(0.9, 0.18, 0.96), v(0, -0.02, 0), dark(outfit.legs, 0.22), FABRIC) -- tucked in
+	both(on, "LowerLeg", v(0.87, 0.1, 0.93), v(0, -0.15, 0), BONE, FABRIC)
+	both(on, "Foot", v(0.93, 0.26, 0.4), v(0, 0.01, -0.45), dark(HIDE, 0.2), LEATHER) -- toe caps
+	both(on, "Foot", v(0.94, 0.12, 0.2), v(0, 0.12, 0.16), dark(HIDE, 0.3), LEATHER)
+	both(on, "Foot", v(0.08, 0.16, 0.16), v(0.46, 0.12, 0.16), rgb(150, 122, 74), METAL)
+	if not worn.gloves then -- a watch on one wrist, a wrap on the other
+		on("LeftHand", v(0.75, 0.11, 0.85), v(0, 0.17, 0), HIDE, LEATHER)
+		on("LeftHand", v(0.08, 0.22, 0.28), v(-0.38, 0.17, 0), STEEL, METAL)
+		on("RightHand", v(0.75, 0.16, 0.85), v(0, 0.15, 0), accent, FABRIC)
+	end
+	both(on, "LowerLeg", v(0.9, 0.36, 0.96), v(0, -0.36, 0), dark(HIDE, 0.06), LEATHER) -- boot tops
+	both(on, "Foot", v(0.96, 0.14, 1.34), v(0, -0.14, -0.01), rgb(58, 52, 46), M.Rubber)
 	both(on, "Foot", v(0.44, 0.08, 0.5), v(0, 0.2, -0.16), rgb(146, 126, 96), FABRIC) -- laces
 	local palm = if worn.gloves then HIDE else skin
 	for i = 0, 3 do -- fingers closed round whatever is held, which runs front to back through the fist
@@ -505,6 +607,7 @@ function Survivor.dress(model: Model, look: Look, armor: { [string]: Items.Stack
 	both(on, "Hand", v(0.18, 0.26, 0.42), v(-0.33, 0.1, -0.22), dark(palm, 0.05), if worn.gloves then LEATHER else SKIN) -- thumb
 	belt(on)
 	outfit.wear(on, dye)
+	outfit.trim(on, accent)
 	face(on, look, skin, hair)
 	hairdo(on, look.hair, hair, worn.head ~= nil or look.hat >= 2 and look.hat <= 4)
 	if not worn.head then

@@ -49,8 +49,8 @@ local AWAY = turn(0, -1.25, 0.28, -28, 0, 0)
 local PALM = CFrame.new(0.02, 0.14, 0.04) * CFrame.Angles(0, 0, -math.pi / 2) -- loose items sit in hand
 -- True-to-tool human first-person arm proportions (keeps blocky Roblox hands from swallowing realistic Blender tools
 -- while giving natural forearm length so elbows stay comfortably tucked instead of stretching forward).
-local ARM_SCALE = Vector3.new(0.5, 1.18, 0.5)
-local HAND_SCALE = Vector3.new(0.46, 0.62, 0.52)
+local ARM_SCALE = Vector3.new(0.58, 1.18, 0.58)
+local HAND_SCALE = Vector3.new(0.55, 0.62, 0.6)
 -- Seats the tool handle deeper inside the palm rather than on the outer rim of the grip attachment.
 local GRIP_SEAT = CFrame.new(0, 0, -0.08)
 
