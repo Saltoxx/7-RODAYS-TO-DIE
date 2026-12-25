@@ -487,7 +487,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 				gy += 42
 			end
 			if #mods == 0 then
-				text(gearScroll, "Select any Mod in your Inventory and click INSTALL to attach it here.", 13, { Body = true, Position = UDim2.fromOffset(10, gy), Size = UDim2.fromOffset(LEFT - 24, 34), TextWrapped = true, TextColor3 = DIM })
+				text(gearScroll, "Select any Mod in your Inventory and pick INSTALL to attach it here.", 13, { Body = true, Position = UDim2.fromOffset(10, gy), Size = UDim2.fromOffset(LEFT - 24, 34), TextWrapped = true, TextColor3 = DIM })
 				gy += 38
 			end
 		else
@@ -692,7 +692,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		itemKeys.Visible = stack ~= nil or compact
 		timeText.Text = ""
 		if blank then
-			for i, words in { if view.touch then "Tap an item to look at it." else "Click an item to look at it.", if view.touch then "Tap a stack on the left to take it." else "Click a stack on the left to take it.", "Pick an item, then a belt slot, to carry it in hand." } do
+			for i, words in { if view.touch then "Tap an item to look at it." else "Pick an item to look at it.", if view.touch then "Tap a stack on the left to take it." else "Pick a stack on the left to take it.", "Pick an item, then a belt slot, to carry it in hand." } do
 				text(needs, words, BODY, { Body = true, Position = UDim2.fromOffset(18, (i - 1) * 28 + 4), Size = UDim2.new(1, -30, 0, 26), TextColor3 = Kit.WHITE })
 			end
 			needs.Position = UDim2.fromOffset(0, 12)

@@ -11,7 +11,7 @@ local RIGHT, CENTER = Enum.TextXAlignment.Right, Enum.TextXAlignment.Center
 local Hud = {}
 
 -- The controller buttons for what prompts call by keyboard and mouse
-local PAD = { E = "[X]", LMB = "[RT]", RMB = "[LT]", R = "[LB]", T = "[D-pad down]", P = "[Hold D-pad down]", F = "[D-pad down]" }
+local PAD = { E = "[X]", LMB = "[RT]", RMB = "[LT]", R = "[LB]", T = "[D-pad down]", P = "[Hold D-pad down]", F = "[D-pad down]", M = "[D-pad up]", L = "[Hold B]", F2 = "" }
 export type View = { w: number, h: number, compact: boolean, touch: boolean, pad: boolean, topLeft: number, topRight: number }
 
 local function timeLeft(hours: number): string
@@ -27,7 +27,7 @@ end
 local FROM: { [string]: string } = { wood = "hit trees", stone = "hit boulders", cloth = "hit sofas, beds and rugs" }
 local function howTo(view: View, state: any, id: string): string
 	if id == "trader" then
-		return if view.touch or view.pad then "Open MAP" else "Map: M"
+		return if view.touch then "Open MAP" elseif view.pad then "Map: D-pad up" else "Map: M"
 	end
 	for _, recipe in Data.RECIPES do
 		if recipe.id == id then
@@ -408,7 +408,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	mapBtn:SetAttribute("Rest", rgb(36, 36, 34))
 	mapBtn.BackgroundTransparency = 0.25
 	Kit.edge(mapBtn, rgb(140, 146, 138), 1)
-	text(mapBtn, if touch then "MAP" else "MAP  [M]", small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.WHITE })
+	text(mapBtn, named("MAP  [M]"), small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.WHITE })
 
 	bx, by = corner(2)
 	local menuBtn = Kit.button(field, bx, by, bw, devH, act.toMenu)
@@ -416,7 +416,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	menuBtn:SetAttribute("Rest", rgb(36, 36, 34))
 	menuBtn.BackgroundTransparency = 0.25
 	Kit.edge(menuBtn, rgb(140, 146, 138), 1)
-	text(menuBtn, if touch then "MENU" else "MENU  [L]", small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.WHITE })
+	text(menuBtn, named("MENU  [L]"), small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.WHITE })
 
 	bx, by = corner(3)
 	local devBtn = Kit.button(field, bx, by, bw, devH, function()
@@ -428,8 +428,10 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	devBtn:SetAttribute("Rest", rgb(36, 34, 30))
 	devBtn.BackgroundTransparency = 0.25
 	Kit.edge(devBtn, Kit.AMBER, 1)
-	local devText = text(devBtn, if touch then "DEV" else "DEV  [F2]", small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.AMBER })
+	local devText = text(devBtn, named("DEV  [F2]"), small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.AMBER })
 	devBtn.Visible = state.isAdmin == true
+	-- a controller moving around an open page must not wander onto these behind it
+	mapBtn.Selectable, menuBtn.Selectable, devBtn.Selectable = false, false, false
 
 	local self = {}
 
@@ -502,7 +504,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		goals[2].Text = if horde then `Infected alive: {tint(tostring(state.zombieCount or 0), rgb(232, 68, 56))}` elseif how ~= "" then how elseif (state.zombieCount or 0) > 0 then `Nearby: {tint(tostring(state.zombieCount), Kit.DIM)}` else ""
 		goals[3].Text = if horde then `Base: {tint(tostring(state.baseBlocks or 0), Kit.AMBER)}  ·  Spikes: {tint(tostring(state.baseSpikes or 0), Kit.AMBER)}` elseif (state.baseBlocks or 0) > 0 then `Base: {tint(tostring(state.baseBlocks), Kit.DIM)} blocks` else ""
 		devBtn.Visible = state.isAdmin == true
-		devText.Text = if touch then "DEV" else "DEV  [F2]"
+		devText.Text = named("DEV  [F2]")
 		local held = state.belt[state.held]
 		local heldId = if held then held.id else nil
 		if heldId ~= lastHeldId then

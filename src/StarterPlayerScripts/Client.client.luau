@@ -42,7 +42,7 @@ local state = {
 	belt = {}, bag = {}, armor = {}, loot = {}, lootName = nil, queue = {}, -- the server's, copied here
 	held = 1, horde = false, hordeWave = 0, hordeWaves = 5, hordeLeft = 0,
 	zombieCount = 0, kills = 0, baseBlocks = 0, baseSpikes = 0,
-	menuOpen = false, adminOpen = false, mapOpen = false, traderOpen = false, waypoint = nil :: Vector3?,
+	menuOpen = false, adminOpen = false, mapOpen = false, traderOpen = false, trader = nil :: any, waypoint = nil :: Vector3?,
 	prog = Progression.defaultState(), station = nil :: string?, driving = nil :: any, questText = "",
 	isAdmin = false, godMode = false, infAmmo = false, speedMult = 1,
 	autoSpawn = true, freezeAI = false, pauseClock = false,
@@ -79,9 +79,9 @@ local sky = Lighting:WaitForChild("Atmosphere") :: Atmosphere
 local grade = Lighting:WaitForChild("Grade") :: ColorCorrectionEffect
 local rgb = Color3.fromRGB
 local SCENES: { [string]: { [Instance]: { [string]: any } } } = {
-	day = {},
+	day = { [Lighting] = { Ambient = rgb(186, 180, 168) } }, -- indoors only: OutdoorAmbient lights the streets
 	night = {
-		[Lighting] = { Brightness = 1.15, Ambient = rgb(28, 32, 42), OutdoorAmbient = rgb(52, 58, 74) },
+		[Lighting] = { Brightness = 1.5, Ambient = rgb(36, 41, 54), OutdoorAmbient = rgb(84, 96, 124) },
 		[sky] = { Density = 0.44, Color = rgb(58, 66, 86), Decay = rgb(24, 28, 40) },
 	},
 	horde = {
@@ -233,7 +233,7 @@ local function setTrader(payload: any?)
 		state.menuOpen = false
 		if menus and menus.page() then menus.close() end
 	end
-	state.traderOpen = payload ~= nil
+	state.traderOpen, state.trader = payload ~= nil, payload
 	if payload and hands then
 		hands.press(false)
 		hands.aim(false)
@@ -857,6 +857,9 @@ function build()
 	if state.mapOpen then
 		worldMap.setOpen(true)
 	end
+	if state.traderOpen then
+		traderUI.open(state.trader)
+	end
 	task.defer(function()
 		hud.placeTouch(jumpRect(roots[1], scale))
 	end)
@@ -943,8 +946,18 @@ bind("WorldMap", { Enum.KeyCode.M }, function()
 	setMap(not state.mapOpen)
 end)
 bind("MainMenu", { Enum.KeyCode.L }, toMenu) -- the mouse is locked while looking around, so the button alone cannot be reached
+local backDown = 0 -- when B went down with nothing open; holding it goes to the main menu
 bind("Back", { Enum.KeyCode.ButtonB }, function()
-	if state.mapOpen then
+	if free() then
+		local mine = os.clock()
+		backDown = mine
+		task.delay(0.8, function()
+			if backDown == mine and free() then
+				backDown = 0
+				toMenu()
+			end
+		end)
+	elseif state.mapOpen then
 		setMap(false)
 	elseif state.adminOpen then
 		setAdmin(false)
@@ -953,6 +966,8 @@ bind("Back", { Enum.KeyCode.ButtonB }, function()
 	else
 		setMenu(nil)
 	end
+end, function()
+	backDown = 0
 end)
 for place, code in { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six, Enum.KeyCode.Seven, Enum.KeyCode.Eight, Enum.KeyCode.Nine, Enum.KeyCode.Zero } do
 	bind(`Hold{place}`, { code }, function() hold(place) end)
