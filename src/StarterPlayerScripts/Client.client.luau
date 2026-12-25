@@ -448,6 +448,12 @@ local function findBaseBlock(inst: Instance?): Model?
 	return nil
 end
 
+-- What E opens or starts, but can also be picked up, by whoever placed it.
+local function packable(model: Model?): boolean
+	local pid = model and model:GetAttribute("Piece") :: string?
+	local piece = if pid then Building.PIECES[pid] else nil
+	return piece ~= nil and piece.pickupItem ~= nil and (piece.station ~= nil or piece.electric == "generator") and (model :: Model):GetAttribute("Owner") == player.UserId
+end
 local function upgradeHint(model: Model): string?
 	local stack = state.belt[state.held]
 	local item = stack and Items.ALL[stack.id]
@@ -582,10 +588,10 @@ local function lookAround()
 			local on = focusBase:GetAttribute("GenOn") == true
 			local fuel = (focusBase:GetAttribute("GenFuel") or 0) :: number
 			local loadW = (focusBase:GetAttribute("GenLoad") or 0) :: number
-			hud.look(`{if on then "Stop" else "Start"} Generator (Fuel {fuel}/200 · {loadW}W/300W)`, "Hold a Gas Can to refuel · Use a Wire Tool to connect traps")
+			hud.look(`{if on then "Stop" else "Start"} Generator (Fuel {fuel}/200 · {loadW}W/300W)`, if packable(focusBase) then "Hold [E] to pick up · Gas Can refuels · Wire Tool connects traps" else "Hold a Gas Can to refuel · Use a Wire Tool to connect traps")
 			return
 		elseif piece and piece.station then
-			hud.look(`Use {piece.name}`, upNote or "Crafting Station")
+			hud.look(`Use {piece.name}`, upNote or if packable(focusBase) then "Hold [E] to pick up" else "Crafting Station")
 			return
 		elseif piece and piece.storage then
 			hud.look(`Open {piece.name}`, upNote)
@@ -649,6 +655,30 @@ local function use()
 		opened = focus
 		send("open", focus)
 		Sounds.play("open", camera)
+	end
+end
+-- What E opens or starts is picked up by holding E, so there a short press only counts once it is let go.
+local useHeld: Model? = nil
+local function usePress(on: boolean)
+	local mine = useHeld
+	useHeld = nil
+	if not on then
+		if mine and mine == focusBase then
+			use()
+		end
+	elseif state.menuOpen or state.adminOpen or state.mapOpen or state.traderOpen or focusTrader or focusSatchel or focusVehicle or not packable(focusBase) then
+		use()
+	else
+		local model = focusBase
+		useHeld = model
+		task.delay(0.7, function()
+			if useHeld == model then
+				useHeld = nil
+				if focusBase == model then
+					send("pack", model)
+				end
+			end
+		end)
 	end
 end
 -- Shows how much of a tree, car or wall is left once the server has counted the hit.
@@ -786,7 +816,7 @@ function build()
 	freeMouse = Kit.new("TextButton", { Name = "FreeMouse", Text = "", Modal = true, Selectable = false, BackgroundTransparency = 1, Size = UDim2.fromOffset(1, 1), Visible = false }, roots[2])
 
 	hud = Hud.new(roots[1], view, state, {
-		use = function() use() end,
+		use = usePress,
 		hit = function(on: boolean)
 			if on then
 				primary()
@@ -906,7 +936,7 @@ local function toggle(page: string)
 end
 bind("Craft", { Enum.KeyCode.Tab, Enum.KeyCode.ButtonY }, function() toggle("craft") end)
 bind("Skills", { Enum.KeyCode.K }, function() toggle("skills") end)
-bind("Use", { Enum.KeyCode.E, Enum.KeyCode.ButtonX }, use)
+bind("Use", { Enum.KeyCode.E, Enum.KeyCode.ButtonX }, function() usePress(true) end, function() usePress(false) end)
 bind("Reload", { Enum.KeyCode.R, Enum.KeyCode.ButtonL1 }, function()
 	if free() then
 		if focusVehicle then

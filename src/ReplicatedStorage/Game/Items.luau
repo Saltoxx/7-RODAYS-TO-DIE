@@ -146,7 +146,7 @@ Items.ALL = {
 	claimblock = { name = "Base Marker", text = "Claims your base (110-stud safe zone from ambient spawns & PvP protection).", model = "SteelBlock", scale = 0.2, tint = Color3.fromRGB(122, 198, 134), stack = 1, place = "claimblock" },
 	-- electricity grid & powered traps
 	wiretool = { name = "Wire Tool", text = "Hit a Generator with it, then a trap or post, to connect a power wire.", model = "Wrench", scale = 1.15, tint = Color3.fromRGB(246, 206, 66), stack = 1, value = 65 },
-	generator = { name = "Generator", text = "Burns Gas Cans to output 300W to wired traps & lights. Use it to refuel or switch it on.", model = "Generator", scale = 0.14, stack = 2, place = "generator", value = 340 },
+	generator = { name = "Generator", text = "Burns Gas Cans to output 300W to wired traps & lights. Use it to refuel or switch it on.", model = "Generator", scale = 0.14, stack = 1, place = "generator", value = 340 },
 	efence = { name = "Shock Fence Post", text = "Wire two powered posts together to create a shocking stun-arc fence!", model = "IronBars", scale = 0.2, tint = Color3.fromRGB(96, 178, 236), stack = 10, place = "efence", value = 160 },
 	bladetrap = { name = "Floor Saw", text = "Powered rotary steel blades that shred zombies stepping over it.", model = "SpikeTrap", scale = 0.2, tint = Color3.fromRGB(174, 182, 194), stack = 10, place = "bladetrap", value = 280 },
 	darttrap = { name = "Wall Darts", text = "Powered corridor trap firing high-damage darts down its facing lane.", model = "StorageCrate", scale = 0.2, tint = Color3.fromRGB(132, 140, 152), stack = 10, place = "darttrap", value = 260 },

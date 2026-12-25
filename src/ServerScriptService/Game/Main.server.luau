@@ -1617,7 +1617,7 @@ function DO.place(player, data, gx, gy, gz, rot, mount)
 	end
 	local piece = Building.PIECES[item.place]
 	if model and piece.electric then
-		Electricity.registerBlock(model, piece)
+		Electricity.registerBlock(model, piece, stack.fuel)
 	end
 	Tell:FireAllClients("built", Building.gridToWorld(gx, gy, gz) + Vector3.new(0, 2, 0), piece.made)
 end
@@ -1689,17 +1689,42 @@ function DO.upgrade(player, data, target)
 	end
 end
 
-function DO.interact(player, data, target)
-	if typeof(target) ~= "Instance" then
-		return
-	end
-	local block = Base.getBlock(target)
+-- The block, if this player can reach and see it.
+local function usable(player: Player, target: any): (any, Vector3, BasePart)
+	local block = if typeof(target) == "Instance" then Base.getBlock(target) else nil
 	local head = player.Character and player.Character:FindFirstChild("Head") :: BasePart?
 	if not block or not head then
-		return
+		return nil :: any, nil :: any, nil :: any
 	end
 	local center = block.model:GetPivot().Position + Vector3.new(0, 2, 0)
 	if (center - head.Position).Magnitude > REACH + 4 or not World.sees(player.Character :: Model, block.model) then
+		return nil :: any, nil :: any, nil :: any
+	end
+	return block, center, head
+end
+
+local function pickUp(player: Player, block: any)
+	if block.owner ~= player.UserId and (block.piece.isBedroll or block.piece.isClaim or Base.isClaimedByOther(block.model, player)) then
+		return say(player, "That belongs to another survivor", "red")
+	end
+	local fuel = Electricity.fuelIn(block.model)
+	local itemId = Base.pickup(block.model)
+	if itemId then
+		local stack = Items.new(itemId, 1)
+		stack.fuel = fuel -- a generator keeps what is in its tank
+		if fuel then
+			Electricity.recalcPower()
+		end
+		if give(player, stack) > 0 then
+			local head = (player.Character :: Model):FindFirstChild("Head") :: BasePart
+			World.drop(stack, World.ground(head.Position + head.CFrame.LookVector * 3, { player.Character :: Instance }))
+		end
+	end
+end
+
+function DO.interact(player, data, target)
+	local block, center, head = usable(player, target)
+	if not block then
 		return
 	end
 	if block.piece.door then
@@ -1729,17 +1754,19 @@ function DO.interact(player, data, target)
 		local store = World.makeContainer(block.model)
 		Tell:FireClient(player, "loot", block.piece.name, Items.pack(store))
 	elseif block.piece.pickupItem then
-		if block.owner ~= player.UserId and (block.piece.isBedroll or block.piece.isClaim or Base.isClaimedByOther(block.model, player)) then
-			return say(player, "That belongs to another survivor", "red")
-		end
-		local itemId = Base.pickup(block.model)
-		if itemId then
-			local left = give(player, Items.new(itemId, 1))
-			if left > 0 then
-				World.drop(Items.new(itemId, left), World.ground(head.Position + head.CFrame.LookVector * 3, { player.Character :: Instance }))
-			end
-		end
+		pickUp(player, block)
 	end
+end
+
+-- E held down: for what a press of E opens or starts.
+function DO.pack(player, _, target)
+	local block = usable(player, target)
+	if not block or not block.piece.pickupItem or not (block.piece.station or block.piece.electric == "generator") then
+		return
+	elseif block.owner ~= player.UserId then
+		return say(player, "That belongs to another survivor", "red")
+	end
+	pickUp(player, block)
 end
 
 function DO.wire(player, data, fromModel, toModel)
@@ -2225,6 +2252,11 @@ local function join(player: Player)
 		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 		character:WaitForChild("RightHand")
 		character:WaitForChild("LeftHand")
+		for _, part in character:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.CollisionGroup = "Players" -- zombies that land on their head slip past, see Zombies.slipOff
+			end
+		end
 		player:SetAttribute("Food", math.max(player:GetAttribute("Food") or 80, 40))
 		player:SetAttribute("Water", math.max(player:GetAttribute("Water") or 80, 40))
 		player:SetAttribute("Stamina", 100)

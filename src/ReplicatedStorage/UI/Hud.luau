@@ -334,7 +334,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	-- Touch buttons ----------------------------------------------------------------
 	local keys: { [string]: TextButton } = {}
 	if touch then
-		for name, spec in { hit = { 60, "fist", function() end }, reload = { 52, "reload", act.reload }, use = { 52, "look", act.use }, aim = { 52, "weapon", act.aim } } :: { [string]: { any } } do
+		for name, spec in { hit = { 60, "fist", function() end }, reload = { 52, "reload", act.reload }, use = { 52, "look", function() end }, aim = { 52, "weapon", act.aim } } :: { [string]: { any } } do
 			local size = spec[1]
 			local key = Kit.button(field, 0, 0, size, size, spec[3])
 			key.BackgroundTransparency = 0.35
@@ -343,18 +343,20 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 			keys[name] = key
 		end
 		Kit.glyph(keys.aim, "hammer", 11, 11, 30, nil, rgb(38, 37, 35)).Name = "Repair"
-		keys.hit.InputBegan:Connect(function(input) -- held down like a mouse button, so automatic guns and tools keep going
-			if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-				act.hit(true)
-				local lifted: RBXScriptConnection
-				lifted = input:GetPropertyChangedSignal("UserInputState"):Connect(function()
-					if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
-						lifted:Disconnect()
-						act.hit(false)
-					end
-				end)
-			end
-		end)
+		for key, run in { [keys.hit] = act.hit, [keys.use] = act.use } do
+			key.InputBegan:Connect(function(input) -- held down like a mouse button, so automatic guns and tools keep going
+				if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+					run(true)
+					local lifted: RBXScriptConnection
+					lifted = input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+						if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
+							lifted:Disconnect()
+							run(false)
+						end
+					end)
+				end
+			end)
+		end
 	end
 	local function placeTouch(jump: Rect?)
 		if not touch then

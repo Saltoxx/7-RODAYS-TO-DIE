@@ -92,21 +92,26 @@ local function getAttach(model: Model): Attachment?
 	return att
 end
 
-local function ensureGen(model: Model): GenState
+local function ensureGen(model: Model, fuel: number?): GenState
 	local g = generators[model]
 	if not g then
-		g = { model = model, fuel = 80, on = false }
+		g = { model = model, fuel = fuel or 80, on = false }
 		generators[model] = g
 		model:SetAttribute("GenOn", false)
-		model:SetAttribute("GenFuel", 80)
+		model:SetAttribute("GenFuel", math.round(g.fuel))
 		model:SetAttribute("GenLoad", 0)
 	end
 	return g
 end
 
-function Electricity.registerBlock(model: Model, piece: Building.Piece)
+function Electricity.fuelIn(model: Model): number?
+	local g = generators[model]
+	return if g then g.fuel else nil
+end
+
+function Electricity.registerBlock(model: Model, piece: Building.Piece, fuel: number?)
 	if piece.electric == "generator" then
-		ensureGen(model)
+		ensureGen(model, fuel)
 	elseif piece.electric then
 		setPowered(model, false)
 	end
