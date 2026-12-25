@@ -337,7 +337,14 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	Kit.edge(mapBtn, rgb(140, 146, 138), 1)
 	text(mapBtn, if touch then "WORLD MAP" else "MAP  [M]", small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.WHITE })
 
-	local devBtn = Kit.button(field, rightEdge - 118, y + 6 + devH + 4, 118, devH, function()
+	local menuBtn = Kit.button(field, rightEdge - 118, y + 6 + devH + 4, 118, devH, act.toMenu)
+	menuBtn.BackgroundColor3 = rgb(36, 36, 34)
+	menuBtn:SetAttribute("Rest", rgb(36, 36, 34))
+	menuBtn.BackgroundTransparency = 0.25
+	Kit.edge(menuBtn, rgb(140, 146, 138), 1)
+	text(menuBtn, "MENU", small, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextColor3 = Kit.WHITE })
+
+	local devBtn = Kit.button(field, rightEdge - 118, y + 6 + (devH + 4) * 2, 118, devH, function()
 		if act.toggleAdmin then
 			act.toggleAdmin()
 		end

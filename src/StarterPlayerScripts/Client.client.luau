@@ -686,6 +686,16 @@ function build()
 		toggleHorde = function() setHorde(not state.horde) end,
 		toggleAdmin = function() setAdmin(not state.adminOpen) end,
 		toggleMap = function() setMap(not state.mapOpen) end,
+		toMenu = function() -- the world does not stop for one survivor, so nothing is unloaded and CONTINUE walks straight back in
+			if state.driving then
+				return say("Get out of the vehicle first", "red")
+			end
+			setAdmin(false)
+			setMap(false)
+			setTrader(nil)
+			state.lobbyNote = "Your survivor is still out there. The dead do not wait"
+			setLobby(true)
+		end,
 	})
 	menus = Menus.new(roots[2], view, state, {
 		close = function() setMenu(nil) end,

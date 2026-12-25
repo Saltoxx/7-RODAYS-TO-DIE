@@ -3,6 +3,7 @@
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
 local UserInputService = game:GetService("UserInputService")
 
 local Kit = require(script.Parent.Kit)
@@ -28,6 +29,18 @@ local NOTES = {
 
 function Lobby.defaults(kind: string): { [string]: any }
 	return Rules.pick(if kind == "rules" then RULES elseif kind == "look" then Survivor.LIST else SETTINGS, nil)
+end
+
+-- A survivor to look at in a viewport. Nothing moves in there, so the clothes are placed, not joined.
+local function still(window: Instance): Model
+	local body = Survivor.body()
+	for _, d in body:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+		end
+	end
+	body.Parent = window
+	return body
 end
 
 -- Paint that has been out in the weather: uneven, thin in places
@@ -244,13 +257,7 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	local window = new("ViewportFrame", { Size = UDim2.new(0, SHOW, 1, -FOOT), BackgroundColor3 = rgb(46, 42, 37), BackgroundTransparency = 0.25, Ambient = rgb(150, 140, 128), LightColor = rgb(255, 226, 190), LightDirection = Vector3.new(0.6, -0.7, 1) }, person.body)
 	local eye = new("Camera", { FieldOfView = 26 }, window)
 	window.CurrentCamera = eye
-	local shownBody = Survivor.body()
-	for _, d in shownBody:GetDescendants() do
-		if d:IsA("BasePart") then
-			d.Anchored = true -- nothing moves in a viewport, so the clothes are placed, not joined
-		end
-	end
-	shownBody.Parent = window
+	local shownBody = still(window)
 	local function showLook()
 		Survivor.dress(shownBody, state.look)
 	end
@@ -296,8 +303,12 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 		for i = 1, rows do
 			local person = here[i]
 			local size = PERSON - 8
-			local face = new("ImageLabel", { Position = UDim2.fromOffset(6, (i - 1) * PERSON + 4), Size = UDim2.fromOffset(size, size), BackgroundColor3 = rgb(30, 30, 29), ImageColor3 = rgb(214, 206, 194), Image = `rbxthumb://type=AvatarHeadShot&id={person.UserId}&w=48&h=48` }, panel.body)
+			local face = new("ViewportFrame", { Position = UDim2.fromOffset(6, (i - 1) * PERSON + 4), Size = UDim2.fromOffset(size, size), BackgroundColor3 = rgb(30, 30, 29), Ambient = rgb(170, 160, 148) }, panel.body)
 			Kit.edge(face)
+			face.CurrentCamera = new("Camera", { FieldOfView = 24, CFrame = CFrame.lookAt(Vector3.new(0, 5.4, -5.2), Vector3.new(0, 5.25, 0)) }, face)
+			local sent = person:GetAttribute("Look")
+			local bust = still(face)
+			Survivor.dress(bust, if person == Players.LocalPlayer then state.look else Survivor.clean(sent and HttpService:JSONDecode(sent)))
 			text(panel.body, person.DisplayName, 18, { Body = true, RichText = false, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(size + 18, (i - 1) * PERSON), Size = UDim2.new(1, -size - 28, 0, PERSON), TextColor3 = if person == Players.LocalPlayer then Kit.AMBER else Kit.WHITE }, true)
 		end
 	end

@@ -813,7 +813,9 @@ local function wake(player: Player, data: Data)
 end
 
 function DO.play(player, data, sent, erase)
-	if data.playing or data.entering then
+	if data.playing then -- back from a look at the menu
+		return Tell:FireClient(player, "playing")
+	elseif data.entering then
 		return
 	end
 	data.entering = true
