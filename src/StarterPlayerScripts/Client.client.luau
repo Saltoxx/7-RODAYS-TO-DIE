@@ -26,6 +26,7 @@ local Act = ReplicatedStorage:WaitForChild("Act") :: RemoteEvent
 local Tell = ReplicatedStorage:WaitForChild("Tell") :: RemoteEvent
 local Hud = require(UI:WaitForChild("Hud"))
 local Lobby = require(UI:WaitForChild("Lobby"))
+local Rules = require(Game:WaitForChild("Rules"))
 local Menus = require(UI:WaitForChild("Menus"))
 local Admin = require(UI:WaitForChild("Admin"))
 local WorldMap = require(UI:WaitForChild("WorldMap"))
@@ -47,6 +48,7 @@ local state = {
 	crouching = false, bleed = 0, infection = 0, brokenLeg = 0, buffCoffee = 0, buffVitamins = 0, buffSteroids = 0,
 	day = 1, clockHour = 9.0, time = "09:00", hoursToHorde = 158, every = 7,
 	place = "Harlow", skulls = 2, tempC = 9,
+	running = false, saveState = "new", savedDay = nil :: number?, savedHours = nil :: number?, entering = false, lobbyNote = nil :: string?,
 	lobby = true, rules = Lobby.defaults("rules"), settings = Lobby.defaults("settings"),
 }
 
@@ -301,7 +303,7 @@ end
 
 local build: () -> ()
 local moving = false
-local function setLobby(on: boolean, rules: any?)
+local function setLobby(on: boolean)
 	if moving or state.lobby == on then
 		return
 	end
@@ -310,9 +312,6 @@ local function setLobby(on: boolean, rules: any?)
 	state.lobby = on
 	LobbyZombies.setActive(on)
 	playMusic(2.5)
-	if rules then -- a new world opens on the first morning
-		state.day, state.time, state.every, state.hoursToHorde = 1, "07:00", rules.every, rules.every * 24 - 9
-	end
 	settle()
 	setScene()
 	setMenu(nil)
@@ -682,9 +681,12 @@ function build()
 		send = send,
 	})
 	lobby = Lobby.new(roots[3], view, state, {
-		play = function(rules: any?)
-			send("play")
-			setLobby(false, rules)
+		play = function(rules: any?, erase: boolean?)
+			if not state.entering then -- the server answers "playing" or "refused"
+				state.entering, state.lobbyNote = true, "Opening the world..."
+				lobby.refresh()
+				send("play", rules, erase)
+			end
 		end,
 		settings = applySettings,
 	})
@@ -941,6 +943,14 @@ local HEAR: { [string]: (...any) -> () } = {
 		end)
 		Sounds.play("grab", camera)
 	end,
+	playing = function()
+		state.entering, state.lobbyNote = false, nil
+		setLobby(false)
+	end,
+	refused = function(why: string)
+		state.entering, state.lobbyNote = false, why
+		lobby.refresh()
+	end,
 	say = say,
 	used = function(id) Sounds.play(if Items.ALL[id].food or Items.ALL[id].water == 35 then "drink" else "cloth", camera) end,
 	reload = function(seconds) hands.reloading(seconds) end,
@@ -1094,7 +1104,18 @@ for _, attr in { "IsAdmin", "GodMode", "InfAmmo", "SpeedMult", "Kills", "Crouchi
 end
 readPlayerAdminAttrs()
 
+local function readSaveAttrs()
+	state.saveState = player:GetAttribute("SaveState") or "new"
+	state.savedDay, state.savedHours = player:GetAttribute("SavedDay"), player:GetAttribute("SavedHours")
+	lobby.refresh()
+end
+for _, attr in { "SaveState", "SavedDay", "SavedHours" } do
+	player:GetAttributeChangedSignal(attr):Connect(readSaveAttrs)
+end
+readSaveAttrs()
+
 local function readWorldAttrs()
+	state.running = ReplicatedStorage:GetAttribute("WorldRunning") == true
 	state.day = (ReplicatedStorage:GetAttribute("Day") or 1) :: number
 	state.clockHour = (ReplicatedStorage:GetAttribute("ClockHour") or 9.0) :: number
 	state.every = (ReplicatedStorage:GetAttribute("HordeEvery") or 7) :: number
@@ -1115,14 +1136,10 @@ local function readWorldAttrs()
 	if state.horde then
 		state.hoursToHorde = 0
 	else
-		local daysUntil = (state.every - (state.day % state.every)) % state.every
-		local hLeft = daysUntil * 24 + (22 - state.clockHour)
-		if hLeft < 0 then
-			hLeft += state.every * 24
-		end
-		state.hoursToHorde = math.max(0, math.floor(hLeft))
+		state.hoursToHorde = Rules.hoursToHorde(state.day, state.clockHour, state.every)
 	end
 	setScene()
+	lobby.refresh()
 	if hud then
 		hud.refresh()
 	end
@@ -1133,7 +1150,7 @@ local function readWorldAttrs()
 		admin.refresh()
 	end
 end
-for _, attr in { "Day", "ClockHour", "HordeEvery", "Horde", "HordeWave", "HordeWaves", "HordeLeft", "ZombieCount", "BaseBlocks", "BaseSpikes", "AutoSpawn", "FreezeAI", "PauseClock" } do
+for _, attr in { "Day", "ClockHour", "HordeEvery", "Horde", "HordeWave", "HordeWaves", "HordeLeft", "ZombieCount", "BaseBlocks", "BaseSpikes", "AutoSpawn", "FreezeAI", "PauseClock", "WorldRunning" } do
 	ReplicatedStorage:GetAttributeChangedSignal(attr):Connect(readWorldAttrs)
 end
 readWorldAttrs()

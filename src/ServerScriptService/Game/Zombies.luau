@@ -20,6 +20,7 @@ local Town = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Town"
 local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
 local Items = require(GameFolder:WaitForChild("Items"))
 local ZData = require(GameFolder:WaitForChild("Zombies"))
+local Rules = require(GameFolder:WaitForChild("Rules"))
 local World = require(script.Parent.World)
 local Base = require(script.Parent.Base)
 local Electricity = require(script.Parent.Electricity)
@@ -39,8 +40,9 @@ local AMBIENT_SPAWN_DAY = { 16, 26 } -- seconds between ambient spawns in daytim
 local AMBIENT_SPAWN_NIGHT = { 10, 17 } -- seconds between ambient spawns at night
 local KILL_BREATHER_SEC = 10 -- pause before replacing a freshly killed ambient zombie
 local AMBIENT_MIN_R, AMBIENT_MAX_R = 110, 210
-local MAX_HORDE_ALIVE = 22
-local MAX_TOTAL = 32
+-- shortcut: 32 of a horde alive at once however many survivors, the rest wait their turn; raise it once measured on a full server
+local MAX_HORDE_ALIVE = 32
+local MAX_TOTAL = 44
 local DESPAWN_DIST = 320
 local PATH_BUDGET_PER_TICK = 2
 
@@ -118,6 +120,8 @@ local hordeActive = false
 local hordeWave = 0
 local hordeWaves = 5
 local hordeToSpawn = 0
+local perSurvivor = 8 -- horde size rule
+local tough = Rules.TOUGH[2]
 local nextAmbientSpawn = os.clock() + 10
 local nextHordeSpawn = 0
 local pathBudget = 0
@@ -577,8 +581,8 @@ function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, targ
 	local variant = if opts and opts.variant then opts.variant else rollVariant(at, isHorde)
 	local hpMult = if variant == "radiated" then 2.15 elseif variant == "feral" then 1.55 else 1.0
 	local dmgMult = if variant == "radiated" then 1.35 elseif variant == "feral" then 1.25 else 1.0
-	local maxHp = math.round(spec.health * hpMult)
-	local dmg = math.round(spec.damage * dmgMult)
+	local maxHp = math.round(spec.health * hpMult * tough[1])
+	local dmg = math.round(spec.damage * dmgMult * tough[2])
 	local displayName = if variant == "radiated" then `Radiated {spec.name}` elseif variant == "feral" then `Feral {spec.name}` else spec.name
 
 	local tpl = getTemplate(id)
@@ -888,6 +892,20 @@ function Zombies.setFrozen(on: boolean)
 	syncAttrs()
 end
 
+function Zombies.setRules(rules: Rules.Set)
+	perSurvivor, tough = rules.size, Rules.TOUGH[rules.difficulty]
+end
+
+local function waveSize(wave: number): number
+	local here = 0
+	for _, p in Players:GetPlayers() do
+		if hooks and hooks.isPlaying(p) then
+			here += 1
+		end
+	end
+	return math.round((if wave == 1 then 8 else 6 + wave * 4) * perSurvivor / 8) * math.max(1, here)
+end
+
 function Zombies.setHorde(on: boolean)
 	if hordeActive == on then
 		return
@@ -895,7 +913,7 @@ function Zombies.setHorde(on: boolean)
 	hordeActive = on
 	if on then
 		hordeWave = 1
-		hordeToSpawn = 8
+		hordeToSpawn = waveSize(1)
 		nextHordeSpawn = os.clock() + 1.5
 		if hooks then
 			hooks.onSayAll("HORDE NIGHT — WAVE 1 INCOMING", "red")
@@ -1502,7 +1520,7 @@ function Zombies.start(config: Hooks)
 
 		-- Horde wave director
 		if hordeActive and #playersList > 0 then
-			if hordeToSpawn > 0 and hordeAlive < MAX_HORDE_ALIVE and now >= nextHordeSpawn then
+			if hordeToSpawn > 0 and hordeAlive < math.min(MAX_HORDE_ALIVE, perSurvivor * #playersList) and now >= nextHordeSpawn then
 				nextHordeSpawn = now + r:NextNumber(0.55, 1.15)
 				if spawnRingAround(playersList, 62, 108, true) then
 					hordeToSpawn -= 1
@@ -1511,7 +1529,7 @@ function Zombies.start(config: Hooks)
 			elseif hordeToSpawn == 0 and hordeAlive == 0 then
 				if hordeWave < hordeWaves then
 					hordeWave += 1
-					hordeToSpawn = 6 + hordeWave * 4
+					hordeToSpawn = waveSize(hordeWave)
 					nextHordeSpawn = now + 4.0
 					if hooks then
 						hooks.onSayAll(`WAVE {hordeWave}/{hordeWaves} — THEY ARE COMING`, "red")

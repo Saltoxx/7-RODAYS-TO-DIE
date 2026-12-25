@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 
 local GameFolder = ReplicatedStorage:WaitForChild("Game")
 local VSpecs = require(GameFolder:WaitForChild("Vehicles"))
+local Items = require(GameFolder:WaitForChild("Items"))
 local World = require(script.Parent.World)
 
 local Vehicles = {}
@@ -195,13 +196,14 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	return model, chassis, seat, spot
 end
 
-function Vehicles.spawn(player: Player, kind: string, atPos: Vector3, yawRad: number): (Model?, string?)
+-- With no player it is one out of a save: it goes back exactly where it stood.
+function Vehicles.spawn(player: Player?, kind: string, atPos: Vector3, yawRad: number, ownerId: number): (Model?, string?)
 	local spec = VSpecs.SPECS[kind]
 	if not spec then
 		return nil, "Unknown vehicle"
 	end
-	local ground = World.ground(atPos + Vector3.new(0, 10, 0), { folder, player.Character :: Instance })
-	local cf = CFrame.new(ground + Vector3.new(0, spec.rideHeight, 0)) * CFrame.Angles(0, yawRad, 0)
+	local at = if player then World.ground(atPos + Vector3.new(0, 10, 0), { folder, player.Character :: Instance }) + Vector3.new(0, spec.rideHeight, 0) else atPos
+	local cf = CFrame.new(at) * CFrame.Angles(0, yawRad, 0)
 	local model, chassis, seat, spot = buildVehicleModel(spec, cf)
 	local id = nextId
 	nextId += 1
@@ -214,7 +216,7 @@ function Vehicles.spawn(player: Player, kind: string, atPos: Vector3, yawRad: nu
 	model:SetAttribute("FuelMax", spec.fuelMax)
 	model:SetAttribute("Lights", true)
 	model:SetAttribute("Speed", 0)
-	model:SetAttribute("OwnerId", player.UserId)
+	model:SetAttribute("OwnerId", ownerId)
 	model.Parent = folder
 	pcall(function()
 		chassis:SetNetworkOwner(nil)
@@ -229,7 +231,7 @@ function Vehicles.spawn(player: Player, kind: string, atPos: Vector3, yawRad: nu
 		id = id,
 		kind = kind,
 		spec = spec,
-		ownerId = player.UserId,
+		ownerId = ownerId,
 		model = model,
 		chassis = chassis,
 		seat = seat,
@@ -244,6 +246,29 @@ function Vehicles.spawn(player: Player, kind: string, atPos: Vector3, yawRad: nu
 	}
 	publishMap()
 	return model, nil
+end
+
+function Vehicles.snapshot(): { any }
+	local list = {}
+	for model, e in active do
+		local p = e.chassis.Position
+		table.insert(list, { kind = e.kind, x = p.X, y = p.Y, z = p.Z, yaw = e.yaw, fuel = e.fuel, owner = e.ownerId, trunk = Items.pack(World.makeContainer(model)) })
+	end
+	return list
+end
+
+function Vehicles.restore(list: { any })
+	for _, v in list do
+		local model = Vehicles.spawn(nil, v.kind, Vector3.new(v.x, v.y + 0.5, v.z), v.yaw, v.owner)
+		if model then
+			active[model].fuel = v.fuel
+			model:SetAttribute("Fuel", math.round(v.fuel))
+			local trunk = World.makeContainer(model)
+			for place, stack in Items.load(v.trunk, Items.LOOT) do
+				trunk[place] = stack
+			end
+		end
+	end
 end
 
 function Vehicles.getEntry(inst: Instance?): Entry?

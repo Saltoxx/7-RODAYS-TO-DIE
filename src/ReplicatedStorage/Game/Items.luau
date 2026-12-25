@@ -433,6 +433,18 @@ function Items.unpack(sent: { [string]: Stack }, into: Store)
 	end
 end
 
+-- A saved store, without anything the game no longer has.
+function Items.load(sent: any, places: number): Store
+	local store = {}
+	for place, stack in if type(sent) == "table" then sent else {} do
+		local at = tonumber(place)
+		if at and at <= places and type(stack) == "table" and Items.ALL[stack.id] then
+			store[at] = stack
+		end
+	end
+	return store
+end
+
 -- A new item as it is found or made. Tools get a Q1-Q6 quality grade and wear condition.
 function Items.new(id: string, n: number, wear: number?, grade: number?): Stack
 	local item = Items.ALL[id]

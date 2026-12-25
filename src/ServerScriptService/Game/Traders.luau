@@ -515,6 +515,17 @@ function Traders.turnIn(player: Player): (boolean, string, number, number, { Ite
 	return true, msg, dukes, xp, rewards
 end
 
+-- How far a survivor has come with the traders. The job they are on is not kept.
+function Traders.progress(player: Player): any
+	local pq = getPData(player)
+	return { tier = pq.tier, inTier = pq.completedInTier, total = pq.totalCompleted }
+end
+
+function Traders.setProgress(player: Player, saved: any)
+	local pq = getPData(player)
+	pq.tier, pq.completedInTier, pq.totalCompleted = saved.tier, saved.inTier, saved.total
+end
+
 function Traders.cleanupPlayer(player: Player)
 	local pq = playerQuests[player]
 	if pq and pq.active and pq.active.satchel and pq.active.satchel.Parent then

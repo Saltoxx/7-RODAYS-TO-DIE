@@ -5,22 +5,15 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
 local Kit = require(script.Parent.Kit)
+local Rules = require(script.Parent.Parent:WaitForChild("Game"):WaitForChild("Rules"))
 local new, text = Kit.new, Kit.text
 local rgb = Color3.fromRGB
 local RIGHT, CENTER = Enum.TextXAlignment.Right, Enum.TextXAlignment.Center
 
 local Lobby = {}
 
-type Choice = { key: string, name: string, values: { any }, words: { string }, start: number, help: string }
-
--- What a new world can be set to. `start` is the usual choice.
-local RULES: { Choice } = {
-	{ key = "difficulty", name = "Difficulty", values = { 1, 2, 3, 4 }, words = { "Drifter", "Survivor", "Hardened", "Last one left" }, start = 2, help = "How hard they hit, and how much it takes to drop one." },
-	{ key = "every", name = "Horde comes every", values = { 3, 5, 7, 10, 14 }, words = { "3 days", "5 days", "7 days", "10 days", "14 days" }, start = 3, help = "Fewer days means less time to loot and build." },
-	{ key = "size", name = "Horde size", values = { 8, 16, 24, 32 }, words = { "8 each", "16 each", "24 each", "32 each" }, start = 1, help = "How many come at once for every survivor." },
-	{ key = "length", name = "Length of a day", values = { 30, 60, 90 }, words = { "30 minutes", "60 minutes", "90 minutes" }, start = 2, help = "Real minutes from one morning to the next." },
-	{ key = "loot", name = "Loot comes back", values = { 0, 7, 14, 30 }, words = { "Never", "After 7 days", "After 14 days", "After 30 days" }, start = 3, help = "Searched buildings fill up again after this long." },
-}
+type Choice = Rules.Choice
+local RULES = Rules.LIST
 local SETTINGS: { Choice } = {
 	{ key = "fov", name = "Field of view", values = { 60, 70, 80, 90, 100 }, words = { "60", "70", "80", "90", "100" }, start = 2, help = "Wider shows more to each side. You will see it once you are in the world." },
 	{ key = "grass", name = "Undergrowth", values = { 0, 60, 100, 150, 200 }, words = { "Off", "Near", "Medium", "Far", "Very far" }, start = 4, help = "Tall grass, ferns and weeds around you. Bring this down first if the game runs slowly." },
@@ -83,6 +76,8 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	local pages: { [string]: Frame } = {}
 	local keys: { [string]: TextButton } = {}
 	local first: { [string]: TextButton } = {}
+	local under: TextLabel, start: TextLabel
+	local sure = false -- START was pressed once over a world that would be lost
 
 	-- darkens the side the menu sits on, past the edge of the safe area
 	local shade = new("Frame", { Position = UDim2.fromOffset(-300, -100), Size = UDim2.new(0, 300 + W * 2.3, 1, 200), BackgroundColor3 = rgb(6, 5, 4) }, root)
@@ -96,8 +91,20 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	end
 	tally(root, X + TITLE * 1.84, top + TITLE * 0.72, TITLE * 0.55)
 
+	function lobby.refresh()
+		local day = if state.running then state.day else state.savedDay
+		local hours = if state.running then state.hoursToHorde else state.savedHours
+		local looking = state.saveState == "new" or state.saveState == "loading"
+		under.Text = if not day then (if looking then (if compact then "Loading" else "Looking for your world...") elseif compact then "New" else "Start your first world")
+			elseif compact then `Day {day}`
+			else `Day {day}. Horde in {hours} hours`
+		start.Text = if state.running then "JOIN" elseif sure and compact then "ERASE?" elseif sure then `ERASE DAY {state.savedDay}?` else "START"
+		lobby.note.Text = state.lobbyNote or ""
+	end
+
 	local function open(to: string?)
-		page = to
+		page, sure = to, false
+		lobby.refresh()
 		for name, frame in pages do
 			frame.Visible = name == to
 		end
@@ -116,32 +123,32 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 
 	-- the main list
 	local y = top + TITLE * 1.27 + (if compact then 12 else 28)
-	local function entry(name: string, glyph: string, words: string, under: string?, press: () -> ())
-		local h = if under and not compact then ROW + 14 else ROW
+	local function entry(name: string, glyph: string, words: string, main: boolean, press: () -> ())
+		local h = if main and not compact then ROW + 14 else ROW
 		local button = Kit.button(root, X, y, W, h, press)
-		button:SetAttribute("Rest", if under then Kit.ACTION else rgb(38, 38, 37))
+		button:SetAttribute("Rest", if main then Kit.ACTION else rgb(38, 38, 37))
 		button.BackgroundColor3 = button:GetAttribute("Rest") :: Color3
 		Kit.edge(button)
-		Kit.grime(button, if under then Enum.Material.CorrodedMetal else Enum.Material.Rock, rgb(120, 112, 100), if under then 0.72 else 0.84)
+		Kit.grime(button, if main then Enum.Material.CorrodedMetal else Enum.Material.Rock, rgb(120, 112, 100), if main then 0.72 else 0.84)
 		new("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Kit.WHITE, BackgroundTransparency = 0.78 }, button)
 		local size = if compact then 20 else 24
 		Kit.glyph(button, glyph, if compact then 11 else 15, (h - size) / 2, size, nil, button.BackgroundColor3)
 		local inset = if compact then 42 else 54
-		text(button, words, if compact then 20 else 24, { Position = UDim2.fromOffset(inset, if under and not compact then 5 else 0), Size = UDim2.new(1, -inset, 0, if under and not compact then 32 else h - 1) }, under ~= nil)
-		if under then
+		text(button, words, if compact then 20 else 24, { Position = UDim2.fromOffset(inset, if main and not compact then 5 else 0), Size = UDim2.new(1, -inset, 0, if main and not compact then 32 else h - 1) }, main)
+		if main then
 			if compact then
-				text(button, under, 15, { Body = true, Size = UDim2.new(1, -10, 1, 0), TextXAlignment = RIGHT }, true)
+				under = text(button, "", 15, { Body = true, Size = UDim2.new(1, -10, 1, 0), TextXAlignment = RIGHT }, true)
 			else
-				text(button, under, 17, { Body = true, Position = UDim2.fromOffset(inset, 35), Size = UDim2.new(1, -inset, 0, 20) }, true)
+				under = text(button, "", 17, { Body = true, Position = UDim2.fromOffset(inset, 35), Size = UDim2.new(1, -inset, 0, 20) }, true)
 			end
 		end
 		first.front = first.front or button
-		if not under then
+		if not main then
 			keys[name] = button
 		end
 		y += h + 2
 	end
-	entry("continue", "house", "CONTINUE", if compact then `Day {state.day}` else `Day {state.day}, Harlow. Horde in {state.hoursToHorde} hours`, function()
+	entry("continue", "house", "CONTINUE", true, function()
 		act.play(nil)
 	end)
 	local function flip(to: string): () -> ()
@@ -149,9 +156,10 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 			open(if page == to then nil else to)
 		end
 	end
-	entry("rules", "hammer", "NEW WORLD", nil, flip("rules"))
-	entry("notes", "look", "FIELD NOTES", nil, flip("notes"))
-	entry("settings", "sort", "SETTINGS", nil, flip("settings"))
+	entry("rules", "hammer", "NEW WORLD", false, flip("rules"))
+	entry("notes", "look", "FIELD NOTES", false, flip("notes"))
+	entry("settings", "sort", "SETTINGS", false, flip("settings"))
+	lobby.note = text(root, "", if compact then 15 else 18, { Body = true, TextColor3 = Kit.AMBER, Position = UDim2.fromOffset(X, y + (if compact then 2 else 10)), Size = UDim2.fromOffset(view.w - X * 2, 20) }, true)
 
 	-- pages open beside the list
 	local PX = X + W + (if compact then 10 else 26)
@@ -214,14 +222,18 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	local begin = if compact then 104 else 150
 	choices("rules", RULES, rulesIn, foot(rules, rulesIn, "The usual rules. Anything you change turns amber.", begin), state.rules, function() end)
 	local go = Kit.button(rules.body, 0, 0, begin, FOOT - 8, function()
-		act.play(state.rules)
+		if state.savedDay and not state.running and not sure then
+			sure = true
+			return lobby.refresh()
+		end
+		act.play(state.rules, sure)
 	end)
 	go.AnchorPoint, go.Position = Vector2.new(1, 1), UDim2.new(1, -5, 1, -4)
 	go:SetAttribute("Rest", Kit.ACTION)
 	go.BackgroundColor3 = Kit.ACTION
 	Kit.edge(go)
 	Kit.grime(go, Enum.Material.CorrodedMetal, rgb(120, 110, 96), 0.72)
-	text(go, "START", if compact then 20 else 24, { Size = UDim2.new(1, 0, 1, -1), TextXAlignment = CENTER }, true)
+	start = text(go, "START", if compact then 20 else 24, { Size = UDim2.new(1, 0, 1, -1), TextXAlignment = CENTER }, true)
 
 	local shown = {}
 	for _, c in SETTINGS do

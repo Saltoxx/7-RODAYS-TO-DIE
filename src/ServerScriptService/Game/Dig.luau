@@ -47,6 +47,29 @@ local function sampleMaterial(pos: Vector3): Enum.Material
 	return Enum.Material.Ground
 end
 
+local carved: { [string]: Vector3 } = {}
+local function carve(center: Vector3)
+	carved[`{center}`] = center
+	workspace.Terrain:FillBall(center, 2.85, Enum.Material.Air)
+end
+
+function Dig.snapshot(): { any }
+	local list = {}
+	for _, c in carved do
+		table.insert(list, { c.X, c.Y, c.Z })
+	end
+	return list
+end
+
+function Dig.restore(list: { any })
+	for i, c in list do
+		carve(Vector3.new(c[1], c[2], c[3]))
+		if i % 200 == 0 then
+			task.wait()
+		end
+	end
+end
+
 export type Result = {
 	ok: boolean,
 	carved: boolean,
@@ -98,7 +121,7 @@ function Dig.strike(at: Vector3, dir: Vector3, power: number): Result
 	-- Carve the 4-stud voxel cell cleanly and re-check any base supports resting on it!
 	cellHp[key] = nil
 	cellMax[key] = nil
-	workspace.Terrain:FillBall(center, 2.85, Enum.Material.Air)
+	carve(center)
 	Base.recalcStability()
 
 	return {

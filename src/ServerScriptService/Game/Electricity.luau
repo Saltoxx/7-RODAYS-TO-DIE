@@ -215,6 +215,41 @@ function Electricity.wire(fromModel: Model, toModel: Model): (boolean, string)
 	return true, if isFenceArc then "Connected Electric Fence Arc!" else `Wired {b1.piece.name} -> {b2.piece.name}`
 end
 
+function Electricity.snapshot(): any
+	local gens, wires = {}, {}
+	for model, g in generators do
+		local block = Base.getBlock(model)
+		if block then
+			table.insert(gens, { at = block.key, fuel = g.fuel, on = g.on })
+		end
+	end
+	for _, lk in links do
+		local a, b = Base.getBlock(lk.from), Base.getBlock(lk.to)
+		if a and b then
+			table.insert(wires, { a.key, b.key })
+		end
+	end
+	return { gens = gens, wires = wires }
+end
+
+-- Call once the base is back.
+function Electricity.restore(saved: any)
+	for _, gen in saved.gens do
+		local block = Base.at(gen.at)
+		if block then
+			local g = ensureGen(block.model)
+			g.fuel, g.on = gen.fuel, gen.on
+		end
+	end
+	for _, wire in saved.wires do
+		local a, b = Base.at(wire[1]), Base.at(wire[2])
+		if a and b then
+			Electricity.wire(a.model, b.model)
+		end
+	end
+	Electricity.recalcPower()
+end
+
 local function distToSegment(p: Vector3, a: Vector3, b: Vector3): number
 	local ab = b - a
 	local lenSq = ab:Dot(ab)

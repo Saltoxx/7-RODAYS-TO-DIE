@@ -428,6 +428,47 @@ function Base.previewSupport(gx: number, gy: number, gz: number, rot: number, pi
 	return "ok", bestSpan
 end
 
+local function register(piece: Building.Piece, gx: number, gy: number, gz: number, rot: number, owner: number, hp: number, open: boolean, span: number): Block
+	local cellKeys = {}
+	for _, c in Base.occupiedCells(gx, gy, gz, rot, piece) do
+		table.insert(cellKeys, Building.key(c[1], c[2], c[3]))
+	end
+	local damaged = piece.damagedModel ~= nil and hp / piece.health <= 0.55
+	local model = buildModel(piece, gx, gy, gz, rot, damaged, open)
+	if piece.storage then
+		World.makeContainer(model)
+	end
+	local block: Block = {
+		key = Building.key(gx, gy, gz),
+		gx = gx,
+		gy = gy,
+		gz = gz,
+		rot = rot,
+		piece = piece,
+		model = model,
+		hp = hp,
+		damaged = damaged,
+		open = open,
+		span = span,
+		owner = owner,
+		cells = cellKeys,
+	}
+	byKey[block.key] = block
+	byModel[model] = block
+	for _, ck in cellKeys do
+		occupied[ck] = block
+	end
+	if piece.isBedroll then
+		bedrolls[owner] = block
+		syncPlayerMarker(owner, "BedrollPos", block)
+	elseif piece.isClaim then
+		claims[owner] = block
+		syncPlayerMarker(owner, "ClaimPos", block)
+	end
+	writeAttrs(block)
+	return block
+end
+
 -- PLACEMENT -----------------------------------------------------------------------------------------------
 function Base.place(player: Player, pieceId: string, gx: number, gy: number, gz: number, rot: number): (boolean, string?)
 	local piece = Building.PIECES[pieceId]
@@ -477,46 +518,7 @@ function Base.place(player: Player, pieceId: string, gx: number, gy: number, gz:
 		end
 	end
 
-	local cells = Base.occupiedCells(gx, gy, gz, rot, piece)
-	local cellKeys = {}
-	for _, c in cells do
-		table.insert(cellKeys, Building.key(c[1], c[2], c[3]))
-	end
-
-	local model = buildModel(piece, gx, gy, gz, rot % 4, false, false)
-	if piece.storage then
-		World.makeContainer(model)
-	end
-
-	local primaryKey = Building.key(gx, gy, gz)
-	local block: Block = {
-		key = primaryKey,
-		gx = gx,
-		gy = gy,
-		gz = gz,
-		rot = rot % 4,
-		piece = piece,
-		model = model,
-		hp = piece.health,
-		damaged = false,
-		open = false,
-		span = span,
-		owner = player.UserId,
-		cells = cellKeys,
-	}
-	byKey[primaryKey] = block
-	byModel[model] = block
-	for _, ck in cellKeys do
-		occupied[ck] = block
-	end
-	if piece.isBedroll then
-		bedrolls[player.UserId] = block
-		syncPlayerMarker(player.UserId, "BedrollPos", block)
-	elseif piece.isClaim then
-		claims[player.UserId] = block
-		syncPlayerMarker(player.UserId, "ClaimPos", block)
-	end
-	writeAttrs(block)
+	register(piece, gx, gy, gz, rot % 4, player.UserId, piece.health, false, span)
 	syncStats()
 	return true, piece.name
 end
@@ -678,6 +680,49 @@ function Base.clearAll(): number
 	end
 	syncStats()
 	return count
+end
+
+-- SAVING --------------------------------------------------------------------------------------------------
+function Base.at(key: string): Block?
+	return byKey[key]
+end
+
+function Base.snapshot(): { any }
+	local list = {}
+	for _, b in byKey do
+		local inside = if b.piece.storage then World.inside(b.model) else nil
+		table.insert(list, {
+			p = b.piece.id, x = b.gx, y = b.gy, z = b.gz, r = b.rot, h = b.hp, o = b.open, u = b.owner, n = b.span,
+			s = if inside then Items.pack(inside) else nil,
+		})
+	end
+	return list
+end
+
+-- Puts a saved base back as it stood. Nothing is tested for support, so loading never knocks anything down.
+function Base.restore(list: { any })
+	for i, b in list do
+		local piece = Building.PIECES[b.p]
+		if piece then
+			local block = register(piece, b.x, b.y, b.z, b.r, b.u, b.h, b.o, b.n)
+			if b.s then
+				local store = World.makeContainer(block.model)
+				for place, stack in Items.load(b.s, Items.LOOT) do
+					store[place] = stack
+				end
+			end
+		end
+		if i % 40 == 0 then
+			task.wait()
+		end
+	end
+	syncStats()
+end
+
+-- Shows somebody who has just come in where their own bedroll and claim are.
+function Base.syncMarkers(player: Player)
+	syncPlayerMarker(player.UserId, "BedrollPos", bedrolls[player.UserId])
+	syncPlayerMarker(player.UserId, "ClaimPos", claims[player.UserId])
 end
 
 -- Returns player's active Bedroll world position (if placed), for custom respawn.

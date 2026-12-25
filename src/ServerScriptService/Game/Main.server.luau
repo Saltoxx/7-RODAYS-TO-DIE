@@ -1,6 +1,7 @@
 --!strict
 -- The server's side of the game: it owns every inventory and decides what each request really does.
 -- Clients ask through Remotes.Act and are told through Remotes.Tell.
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,11 +9,13 @@ local RunService = game:GetService("RunService")
 local Items = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Items"))
 local Building = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Building"))
 local Progression = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Progression"))
+local Rules = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Rules"))
 local Town = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Town"))
 local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
 local World = require(script.Parent.World)
 local Base = require(script.Parent.Base)
 local Dig = require(script.Parent.Dig)
+local Save = require(script.Parent.Save)
 local Zombies = require(script.Parent.Zombies)
 local Airdrops = require(script.Parent.Airdrops)
 local Vehicles = require(script.Parent.Vehicles)
@@ -38,6 +41,10 @@ type Data = {
 	playing: boolean, sprint: boolean, aim: boolean, crouch: boolean, tired: number, ready: number, swing: Items.Stack?, reloading: number, tokens: number, dirty: boolean,
 	bleed: number, infection: number, brokenLeg: number, buffVitamins: number, buffSteroids: number, buffCoffee: number, lastFallVy: number,
 	god: boolean, infAmmo: boolean, speedMult: number, diedOnce: boolean,
+	save: string, -- new, loading, or what Save.load answered
+	entering: boolean, unsaved: boolean, -- unsaved: told their saves cannot be reached, and may play anyway
+	home: { day: number, clock: number, every: number }?, -- their own world as they last left it, for the menu
+	was: any, spot: Vector3?, health: number?,
 }
 local all: { [Player]: Data } = {}
 
@@ -50,9 +57,12 @@ local worldDay = 1
 local clockHour = 9.0 -- 0..24
 local hordeEvery = 7
 local pauseClock = false
-local HOURS_PER_SEC = 24 / (16 * 60) -- 16 real minutes per full 24h game day
+local hoursPerSec = 24 / (60 * 60)
+-- none until the first survivor goes in; it is theirs, and it is saved under their key while this server holds it.
+local world = { state = "none", key = nil :: string?, id = "", rules = Rules.clean(nil), lost = false }
 
 local function syncClock()
+	World.setDay(worldDay)
 	ReplicatedStorage:SetAttribute("Day", worldDay)
 	ReplicatedStorage:SetAttribute("ClockHour", math.floor(clockHour * 60 + 0.5) / 60)
 	ReplicatedStorage:SetAttribute("HordeEvery", hordeEvery)
@@ -546,13 +556,294 @@ function DO.sync(player)
 	equip(player)
 end
 
-function DO.play(player, data)
-	data.playing = true
-	sync(player)
-	syncProg(player)
-	syncArmor(player)
-	equip(player)
+-- SAVING -----------------------------------------------------------------------------------------------------------------------------------
+-- Not kept: loose things on the ground, zombies, airdrops, felled trees and the job a trader gave out.
+local function starter(data: Data)
+	data.belt = { Items.new("woodclub", 1), Items.new("torch", 1), Items.new("bandage", 2), Items.new("can", 1), Items.new("water", 2) }
+	data.bag, data.armor, data.held, data.queue = { Items.new("cloth", 4) }, {}, 1, {}
+	data.prog, data.was = Progression.defaultState(), nil
 end
+
+local function packSurvivor(player: Player, data: Data): any
+	local queue = {}
+	for _, job in data.queue do
+		table.insert(queue, { recipe = job.recipe, id = Items.RECIPES[job.recipe].id, left = job.left })
+	end
+	if world.key == `World_{player.UserId}` then
+		data.home = { day = worldDay, clock = clockHour, every = hordeEvery }
+	end
+	local at = data.spot
+	return {
+		belt = Items.pack(data.belt), bag = Items.pack(data.bag), armor = data.armor, held = data.held, queue = queue, prog = data.prog,
+		kills = player:GetAttribute("Kills"), trader = Traders.progress(player), home = data.home,
+		-- none of these for someone who left while dead: they start again like any other respawn
+		health = data.health, food = player:GetAttribute("Food"), water = player:GetAttribute("Water"),
+		bleed = data.bleed, infection = data.infection, brokenLeg = data.brokenLeg,
+		vitamins = data.buffVitamins, steroids = data.buffSteroids, coffee = data.buffCoffee,
+		at = if at then { x = at.X, y = at.Y, z = at.Z, world = world.id } else nil,
+	}
+end
+
+local function unpackSurvivor(player: Player, data: Data, saved: any)
+	data.belt, data.bag = Items.load(saved.belt, Items.BELT), Items.load(saved.bag, Items.BAG)
+	data.held, data.home, data.was = saved.held, saved.home, saved
+	data.armor, data.queue = {}, {}
+	for slot, stack in saved.armor do
+		if Items.ALL[stack.id] then
+			data.armor[slot] = stack
+		end
+	end
+	for _, job in saved.queue do
+		local at: number? = job.recipe
+		if not Items.RECIPES[job.recipe] or Items.RECIPES[job.recipe].id ~= job.id then -- the list has changed since
+			at = nil
+			for i, recipe in Items.RECIPES do
+				at = at or if recipe.id == job.id then i else nil
+			end
+		end
+		if at then
+			table.insert(data.queue, { recipe = at, left = job.left, ends = workspace:GetServerTimeNow() + Items.RECIPES[at].seconds })
+		end
+	end
+	local prog: any = Progression.defaultState()
+	for key, value in saved.prog do
+		if type(value) == "table" then
+			for name, rank in value do
+				prog[key][name] = rank
+			end
+		else
+			prog[key] = value
+		end
+	end
+	data.prog = prog
+	player:SetAttribute("Kills", saved.kills)
+	Traders.setProgress(player, saved.trader)
+end
+
+local function showHome(player: Player, data: Data)
+	local home = data.home
+	player:SetAttribute("SaveState", data.save)
+	player:SetAttribute("SavedDay", home and home.day)
+	player:SetAttribute("SavedHours", home and Rules.hoursToHorde(home.day, home.clock, home.every))
+end
+
+-- Runs when somebody joins, and again when they press play if it did not work the first time.
+local function readSurvivor(player: Player, data: Data): string
+	while data.save == "loading" do
+		task.wait(0.1)
+	end
+	if data.save == "ready" then
+		return "ready"
+	end
+	data.save = "loading"
+	showHome(player, data)
+	local key = `User_{player.UserId}`
+	local status, saved = Save.load(key)
+	if all[player] ~= data then
+		Save.write(key, nil, true) -- they left while it loaded
+		return "failed"
+	end
+	if saved then
+		local ok, err = pcall(unpackSurvivor, player, data, saved)
+		if not ok then -- leave the save alone rather than write over what could not be read
+			warn(`Could not read {key}: {err}`)
+			Save.write(key, nil, true)
+			starter(data)
+			status = "failed"
+		end
+	end
+	data.save = status
+	showHome(player, data)
+	DO.sync(player, data)
+	Tell:FireClient(player, "held", data.held)
+	return status
+end
+
+local function packWorld(): any
+	return {
+		id = world.id, rules = world.rules, day = worldDay, clock = clockHour, horde = Zombies.isHorde(),
+		dug = Dig.snapshot(), base = Base.snapshot(), power = Electricity.snapshot(), vehicles = Vehicles.snapshot(), things = World.snapshot(),
+	}
+end
+
+local NO_SAVES = "Your saves could not be reached. Press again to play without saving"
+
+-- Opens the world of the first survivor in. Answers why not, if it cannot.
+local function openWorld(player: Player, data: Data, sent: any, erase: any): string?
+	local key = `World_{player.UserId}`
+	local status, saved = "failed", nil :: any
+	if data.save == "ready" then
+		status, saved = Save.load(key)
+	end
+	if status == "locked" then
+		return "Your world is still open on another server. Try again in a minute"
+	elseif status == "failed" and not data.unsaved then
+		data.unsaved = true
+		return NO_SAVES
+	end
+	if saved and sent ~= nil and erase ~= true then
+		Save.write(key, nil, true)
+		data.home = { day = saved.day, clock = saved.clock, every = saved.rules.every }
+		showHome(player, data)
+		return `You already have a world, on day {saved.day}. Press START again to erase it`
+	end
+	world.key = if status == "ready" then key else nil
+	if saved and sent == nil then
+		local ok, err = pcall(function()
+			world.id, world.rules, worldDay, clockHour = saved.id, Rules.clean(saved.rules), saved.day, saved.clock
+			Dig.restore(saved.dug)
+			Base.restore(saved.base)
+			Electricity.restore(saved.power)
+			Vehicles.restore(saved.vehicles)
+			World.restore(saved.things)
+		end)
+		if not ok then
+			warn(`Could not open {key}: {err}`)
+			Save.write(key, nil, true)
+			world.key, world.state = nil, "broken"
+			return nil
+		end
+	else
+		world.id, world.rules, worldDay, clockHour = HttpService:GenerateGUID(false), Rules.clean(sent), 1, 7
+		if saved then
+			starter(data)
+			player:SetAttribute("Kills", 0)
+			Traders.setProgress(player, { tier = 1, inTier = 0, total = 0 })
+		end
+	end
+	hordeEvery, hoursPerSec = world.rules.every, 24 / (world.rules.length * 60)
+	Zombies.setRules(world.rules)
+	World.setRefill(world.rules.loot)
+	syncClock()
+	if saved and sent == nil and saved.horde then
+		Zombies.setHorde(true) -- from its first wave
+	end
+	return nil
+end
+
+local function enter(player: Player, data: Data, sent: any, erase: any): string?
+	local status = readSurvivor(player, data)
+	if status == "locked" then
+		return "Your survivor is still being saved on another server. Try again in a moment"
+	elseif status == "failed" and not data.unsaved then
+		data.unsaved = true
+		return NO_SAVES
+	end
+	while world.state == "loading" do
+		task.wait(0.1)
+	end
+	if all[player] ~= data then
+		return "Gone"
+	end
+	local joined = world.state == "running"
+	if world.state == "none" then
+		world.state = "loading"
+		local why = openWorld(player, data, sent, erase)
+		if world.state == "loading" then
+			world.state = if why then "none" else "running"
+		end
+		if why then
+			return why
+		end
+		ReplicatedStorage:SetAttribute("WorldRunning", world.state == "running")
+	end
+	if world.state == "broken" then
+		return "This world could not be opened. It was left as it was. Rejoin to try again"
+	elseif all[player] ~= data then
+		return "Gone"
+	end
+	if joined and sent ~= nil then
+		say(player, "This world was already running, so its own rules stay")
+	end
+	if data.save ~= "ready" or not world.key then
+		say(player, "This world is not being saved", "red")
+	end
+	return nil
+end
+
+-- Puts a loaded survivor back how and where they were.
+local function wake(player: Player, data: Data)
+	local was, character = data.was, player.Character
+	data.was = nil
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not was or not was.health or not character or not humanoid then
+		return
+	end
+	player:SetAttribute("Food", was.food)
+	player:SetAttribute("Water", was.water)
+	humanoid.Health = was.health
+	data.bleed, data.infection, data.brokenLeg = was.bleed, was.infection, was.brokenLeg
+	data.buffVitamins, data.buffSteroids, data.buffCoffee = was.vitamins, was.steroids, was.coffee
+	syncStatus(player, data)
+	if was.at and was.at.world == world.id then
+		local dest = Vector3.new(was.at.x, was.at.y + 0.5, was.at.z)
+		pcall(function()
+			player:RequestStreamAroundAsync(dest, 6)
+		end)
+		if character.Parent then
+			character:PivotTo(CFrame.new(dest))
+		end
+	end
+end
+
+function DO.play(player, data, sent, erase)
+	if data.playing or data.entering then
+		return
+	end
+	data.entering = true
+	local why = enter(player, data, sent, erase)
+	if not why then
+		wake(player, data)
+		Base.syncMarkers(player)
+		data.playing = true
+		DO.sync(player, data)
+	end
+	data.entering = false
+	if player.Parent then
+		Tell:FireClient(player, if why then "refused" else "playing", why)
+	end
+end
+
+local function saveWorld(release: boolean?)
+	local key = world.key
+	if not key then
+		return
+	end
+	if not Save.owns(key) then
+		if not world.lost then
+			world.lost = true
+			Tell:FireAllClients("say", "This world was opened on another server. It is no longer saved here", "red")
+		end
+		return
+	end
+	Save.write(key, if world.state == "running" then packWorld() else nil, release)
+end
+
+-- Somebody still on the menu has nothing new to save; writing nothing keeps their key theirs.
+local function saveSurvivor(player: Player, data: Data, release: boolean?)
+	Save.write(`User_{player.UserId}`, if data.playing then packSurvivor(player, data) else nil, release)
+end
+
+task.spawn(function()
+	while true do
+		task.wait(Save.EVERY)
+		task.spawn(saveWorld)
+		for player, data in all do
+			task.spawn(saveSurvivor, player, data)
+		end
+	end
+end)
+
+game:BindToClose(function()
+	local started = os.clock()
+	task.spawn(saveWorld, true)
+	for player, data in all do
+		task.spawn(saveSurvivor, player, data, true)
+	end
+	while Save.busy() and os.clock() - started < 25 do
+		task.wait(0.1)
+	end
+end)
 
 function DO.hold(player, data, place)
 	if whole(place, Items.BELT) then
@@ -1318,7 +1609,7 @@ function DO.deployVehicle(player, data)
 	fwd = if fwd.Magnitude > 0.05 then fwd.Unit else Vector3.new(0, 0, -1)
 	local spawnPos = root.Position + fwd * 12
 	local yaw = math.atan2(-fwd.X, -fwd.Z) + math.pi * 0.5
-	local m, err = Vehicles.spawn(player, item.vehicle, spawnPos, yaw)
+	local m, err = Vehicles.spawn(player, item.vehicle, spawnPos, yaw, player.UserId)
 	if not m then
 		return say(player, err or "Could not deploy vehicle", "red")
 	end
@@ -1725,26 +2016,29 @@ Act.OnServerEvent:Connect(function(player, what, ...)
 	end
 	data.tokens -= 1
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if what == "play" or what == "sync" or what == "admin" or (humanoid and humanoid.Health > 0) then
+	if what == "play" or what == "sync" or data.playing and (what == "admin" or (humanoid and humanoid.Health > 0)) then
 		run(player, data, ...)
 	end
 end)
 
 -- PLAYERS ---------------------------------------------------------------------------------------------------------------------------------
 local function join(player: Player)
-	all[player] = {
-		belt = { Items.new("woodclub", 1), Items.new("torch", 1), Items.new("bandage", 2), Items.new("can", 1), Items.new("water", 2) },
-		bag = { Items.new("cloth", 4) }, armor = {}, held = 1, queue = {}, open = nil,
+	local fresh: Data = {
+		belt = {}, bag = {}, armor = {}, held = 1, queue = {}, open = nil,
 		prog = Progression.defaultState(),
 		playing = false, sprint = false, aim = false, crouch = false, tired = 0, ready = 0, swing = nil, reloading = 0, tokens = 40, dirty = false,
 		bleed = 0, infection = 0, brokenLeg = 0, buffVitamins = 0, buffSteroids = 0, buffCoffee = 0, lastFallVy = 0,
 		god = false, infAmmo = false, speedMult = 1, diedOnce = false,
+		save = "new", entering = false, unsaved = false, home = nil, was = nil, spot = nil, health = nil,
 	}
+	starter(fresh)
+	all[player] = fresh
 	player:SetAttribute("IsAdmin", isAdmin(player))
 	player:SetAttribute("GodMode", false)
 	player:SetAttribute("InfAmmo", false)
 	player:SetAttribute("SpeedMult", 1)
 	player:SetAttribute("Kills", 0)
+	task.spawn(readSurvivor, player, fresh)
 	local function spawned(character: Model)
 		local data = all[player]
 		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
@@ -1776,6 +2070,7 @@ local function join(player: Player)
 		end
 		humanoid.Died:Once(function()
 			data.diedOnce = true
+			data.spot, data.health = nil, nil
 			local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 			data.open, data.swing, data.reloading, data.aim = nil, nil, 0, false
 			if root and next(data.bag) then -- the belt stays with you, the bag stays where you fell
@@ -1795,8 +2090,12 @@ for _, player in Players:GetPlayers() do
 	task.spawn(join, player)
 end
 Players.PlayerRemoving:Connect(function(player)
-	Traders.cleanupPlayer(player)
+	local data = all[player]
 	all[player] = nil
+	if data then
+		task.spawn(saveSurvivor, player, data, true) -- packs before it waits, so before the traders forget them
+	end
+	Traders.cleanupPlayer(player)
 end)
 
 task.spawn(function()
@@ -1921,7 +2220,7 @@ while true do
 	end
 	if anyPlaying and not pauseClock then
 		local prev = clockHour
-		clockHour += HOURS_PER_SEC * dt
+		clockHour += hoursPerSec * dt
 		if clockHour >= 24 then
 			clockHour -= 24
 			worldDay += 1
@@ -1974,6 +2273,7 @@ while true do
 		if not data.playing or not humanoid or not root or humanoid.Health <= 0 then
 			continue
 		end
+		data.spot, data.health = root.Position, humanoid.Health
 		if data.open and not near(player, data.open) then
 			data.open = nil
 			Tell:FireClient(player, "shut")

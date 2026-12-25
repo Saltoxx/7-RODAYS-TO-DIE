@@ -1,0 +1,34 @@
+--!strict
+-- What a new world can be set to. The menu draws this list and the server checks against it. `start` is the usual choice.
+local Rules = {}
+
+export type Choice = { key: string, name: string, values: { any }, words: { string }, start: number, help: string }
+export type Set = { difficulty: number, every: number, size: number, length: number, loot: number }
+
+Rules.LIST = {
+	{ key = "difficulty", name = "Difficulty", values = { 1, 2, 3, 4 }, words = { "Drifter", "Survivor", "Hardened", "Last one left" }, start = 2, help = "How hard they hit, and how much it takes to drop one." },
+	{ key = "every", name = "Horde comes every", values = { 3, 5, 7, 10, 14 }, words = { "3 days", "5 days", "7 days", "10 days", "14 days" }, start = 3, help = "Fewer days means less time to loot and build." },
+	{ key = "size", name = "Horde size", values = { 8, 16, 24, 32 }, words = { "8 each", "16 each", "24 each", "32 each" }, start = 1, help = "How many come at once for every survivor." },
+	{ key = "length", name = "Length of a day", values = { 30, 60, 90 }, words = { "30 minutes", "60 minutes", "90 minutes" }, start = 2, help = "Real minutes from one morning to the next." },
+	{ key = "loot", name = "Loot comes back", values = { 0, 7, 14, 30 }, words = { "Never", "After 7 days", "After 14 days", "After 30 days" }, start = 3, help = "Searched buildings fill up again after this long." },
+} :: { Choice }
+
+-- by difficulty: how much they can take, how hard they hit
+Rules.TOUGH = { { 0.75, 0.6 }, { 1, 1 }, { 1.4, 1.5 }, { 1.9, 2.2 } }
+
+-- Every rule from `sent` that is one of the listed values, the usual choice for the rest.
+function Rules.clean(sent: any): Set
+	local set: { [string]: any } = {}
+	for _, c in Rules.LIST do
+		local want = if type(sent) == "table" then sent[c.key] else nil
+		set[c.key] = if want ~= nil and table.find(c.values, want) then want else c.values[c.start]
+	end
+	return set :: any
+end
+
+function Rules.hoursToHorde(day: number, clock: number, every: number): number
+	local left = (every - day % every) % every * 24 + 22 - clock
+	return math.max(0, math.floor(if left < 0 then left + every * 24 else left))
+end
+
+return Rules

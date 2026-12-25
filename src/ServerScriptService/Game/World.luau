@@ -9,6 +9,9 @@ local World = {}
 
 local r = Random.new()
 local contents: { [Instance]: Items.Store } = setmetatable({}, { __mode = "k" }) :: any
+-- The town's own boxes stand still, so where one stands is its name in a save. `day` is when it was first searched.
+local searched: { [string]: { day: number, store: Items.Store, thing: Instance? } } = {}
+local today, refill = 1, 0
 local lying: { [Instance]: Items.Stack } = setmetatable({}, { __mode = "k" }) :: any
 
 local drops = Instance.new("Folder")
@@ -94,13 +97,55 @@ function World.taken(thing: Instance): Items.Stack?
 	return lying[thing]
 end
 
+-- Nothing for crates, trunks, airdrops and dropped bags: those are saved with what they belong to, or not at all.
+local function placeOf(thing: Instance): string?
+	if thing:GetAttribute("Dropped") or thing:GetAttribute("BaseBlock") ~= nil or thing:GetAttribute("Vehicle") then
+		return nil
+	end
+	local p = (thing :: Model):GetPivot().Position
+	return `{thing.Name} {math.round(p.X)} {math.round(p.Y)} {math.round(p.Z)}`
+end
+
 function World.inside(thing: Instance, lootStage: number?): Items.Store?
 	local _, def = Items.thing(thing)
 	if not contents[thing] and def and def.loot then
-		local stage = if thing.Name == "AirdropCrate" then math.max(lootStage or 50, 60) else lootStage
-		contents[thing] = Loot.fill(def.loot, def.rolls :: { number }, r, stage)
+		local place = placeOf(thing)
+		local was = place and searched[place]
+		if was then
+			contents[thing], was.thing = was.store, thing
+			World.mark(thing)
+		else
+			local stage = if thing.Name == "AirdropCrate" then math.max(lootStage or 50, 60) else lootStage
+			local store = Loot.fill(def.loot, def.rolls :: { number }, r, stage)
+			contents[thing] = store
+			if place then
+				searched[place] = { day = today, store = store, thing = thing }
+			end
+		end
 	end
 	return contents[thing]
+end
+
+-- `days` after a box was searched it fills up again; 0 is never.
+function World.setRefill(days: number)
+	refill = days
+end
+
+function World.setDay(day: number)
+	if day == today then
+		return
+	end
+	today = day
+	for place, was in table.clone(searched) do
+		if refill > 0 and day - was.day >= refill then
+			searched[place] = nil
+			if was.thing then
+				contents[was.thing] = nil
+				was.thing:SetAttribute("Searched", nil)
+				was.thing:SetAttribute("Empty", nil)
+			end
+		end
+	end
 end
 
 -- Registers an empty persistent storage store for a player-placed crate.
@@ -170,6 +215,10 @@ function World.hurt(thing: Instance, def: Items.Thing, amount: number): (number,
 	World.inside(thing) -- fills it if nobody has looked in it yet
 	local spilled, from = World.unload(thing)
 	World.pour(spilled, from, { thing })
+	local was = if spilled then searched[placeOf(thing) or ""] else nil
+	if was then
+		was.store = {}
+	end
 	for _, part in thing:GetDescendants() do
 		if part:IsA("BasePart") then
 			part.CanCollide, part.CanQuery = false, false
@@ -177,6 +226,29 @@ function World.hurt(thing: Instance, def: Items.Thing, amount: number): (number,
 	end
 	task.delay(if def.falls then 3.2 else 0, thing.Destroy, thing)
 	return came, true
+end
+
+function World.snapshot(): any
+	local boxes, bags = {}, {}
+	for place, was in searched do
+		table.insert(boxes, { at = place, day = was.day, store = Items.pack(was.store) })
+	end
+	for thing, store in contents do
+		if thing.Name == "Backpack" and thing.Parent == drops then
+			local p = (thing :: Model):GetBoundingBox().Position
+			table.insert(bags, { x = p.X, y = p.Y, z = p.Z, store = Items.pack(store) })
+		end
+	end
+	return { boxes = boxes, bags = bags }
+end
+
+function World.restore(saved: any)
+	for _, box in saved.boxes do
+		searched[box.at] = { day = box.day, store = Items.load(box.store, Items.LOOT) }
+	end
+	for _, bag in saved.bags do
+		World.bag(Items.load(bag.store, Items.BAG), World.ground(Vector3.new(bag.x, bag.y, bag.z), {}))
+	end
 end
 
 -- Leaves tools and weapons on some of the town's tables, desks and benches.
