@@ -113,7 +113,7 @@ Items.ALL = {
 	gunpowder = { name = "Gunpowder", text = "Volatile propellant for crafting bullets, shells, and explosives.", model = "StonePile", scale = 0.45, tint = Color3.fromRGB(64, 64, 68), stack = 250, value = 10 },
 	cloth = { name = "Rags", text = "Torn shirts and curtains, cut into strips.", model = "ClothPile", stack = 100, value = 3 },
 	nails = { name = "Nails", text = "Straightened by hand.", model = "NailPile", scale = 0.6, stack = 250, value = 3 },
-	gas = { name = "Gas Can", text = "Fuels vehicles, generators, and Molotovs.", model = "FuelCan", scale = 0.7, stack = 20, value = 45 },
+	gas = { name = "Gas Can", text = "Fuels vehicles, generators, and Fire Jars.", model = "FuelCan", scale = 0.7, stack = 20, value = 45 },
 	tape = { name = "Duct Tape", text = "Fixes nearly everything. Use a worn tool to patch it up.", model = "TapeRoll", stack = 25, value = 18 },
 	battery = { name = "Car Battery", text = "Heavy lead battery for vehicles and electrical rigs.", model = "CarBattery", scale = 0.7, stack = 5, value = 95 },
 	-- crafting skill magazines ("Learn by Reading")
