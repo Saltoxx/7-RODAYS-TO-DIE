@@ -271,7 +271,7 @@ function ROOMS.kitchen(put, side)
 	put("TrashCan", 3.1 * side, -9.4, 1.5, 60)
 	put("FoodCan", 1.6 * side, 5.9, 1.5, 30)
 	put("FoodCan", 3.1 * side, 1.4, 1.5, 100)
-	put("WaterJar", -1.2 * side, 2.5, 4.55)
+	put("WaterJar", -1.2 * side, 2.5, 4.1)
 end
 
 function ROOMS.living(put, side)
@@ -283,7 +283,7 @@ function ROOMS.living(put, side)
 	put("Armchair", -3.4 * side, 8.9, 1.5, 28 * side)
 	put("DuffelBag", 0.9 * side, -2.6, 1.5, -24)
 	put("CardboardStack", -2.7 * side, 0.1, 1.5, 70)
-	put("BandageRoll", -0.6 * side, 3.4, 1.55, 40)
+	put("BandageRoll", -0.6 * side, 3.4, 1.7, 40)
 end
 
 function ROOMS.bedroom(put, side)
@@ -1391,10 +1391,10 @@ local OUTPOSTS: { [string]: Outpost } = {
 	},
 	jen = {
 		wall = "CobbleBlock", panel = "PlankPanel", stories = 1, slot = "gravel",
-		left = { { "BedFrame", -3, 1, 0 }, { "MedicineCabinet", 4.9, 3, -90, 5.6 }, { "TableWood", 2.6, 3, 90 }, { "BandageRoll", 2, 3.2, 30, 3.05 } },
+		left = { { "BedFrame", -3, 1, 0 }, { "MedicineCabinet", 4.9, 3, -90, 5.6 }, { "TableWood", 2.6, 3, 90 }, { "BandageRoll", 2, 3.2, 30, 2.6 } },
 		right = { { "ShelfGondola", 4, 5, -90 }, { "ShelfGondola", 4, 0.6, -90 }, { "Locker", 0, 3, 0 }, { "PillBottle", 0.4, -3, 0 } },
 		yard = {
-			{ "BedFrame", 22.4, 12, 0 }, { "BedFrame", 29.4, 12, 0 }, { "FloorLamp", 25.6, 15, 0 }, { "TableWood", 27, 1, 4 }, { "WaterJar", 26.8, 0.9, 0, 3.05 },
+			{ "BedFrame", 22.4, 12, 0 }, { "BedFrame", 29.4, 12, 0 }, { "FloorLamp", 25.6, 15, 0 }, { "TableWood", 27, 1, 4 }, { "WaterJar", 26.8, 0.9, 0, 2.6 },
 			{ "ChairWood", 27, -4, 180 }, { "StorageCrate", 30, -12, -88 }, { "CardboardStack", 29, -19, 80 }, { "Backpack", 23.6, 4, 60 },
 		},
 		shirt = 398633584, pants = 398633812, hair = 62234425, skin = Color3.fromRGB(226, 178, 144), paint = Color3.fromRGB(226, 132, 110),
