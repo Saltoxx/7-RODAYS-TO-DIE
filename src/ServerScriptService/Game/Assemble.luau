@@ -66,6 +66,39 @@ make("WallTorch", {
 	{ size = Vector3.new(0.3, 0.7, 0.1), at = CFrame.new(0, 0.55, 0.4), color = Color3.fromRGB(58, 56, 54) },
 	{ size = Vector3.new(0.12, 0.12, 0.4), at = CFrame.new(0, 0.55, 0.22), color = Color3.fromRGB(58, 56, 54) },
 })
+local WOOD, IRON, DARK = Color3.fromRGB(122, 88, 56), Color3.fromRGB(116, 118, 120), Color3.fromRGB(52, 52, 54)
+local function rod(length: number, thick: number, at: CFrame, color: Color3, wooden: boolean?): Bit -- along Y
+	return { size = Vector3.new(length, thick, thick), at = at * CFrame.Angles(0, 0, math.rad(90)), color = color, shape = Enum.PartType.Cylinder, material = if wooden then Enum.Material.Wood else Enum.Material.Metal }
+end
+-- tools: the middle is where they are gripped, the shaft goes up
+make("Shovel", {
+	rod(2.7, 0.17, CFrame.new(0, 0.1, 0), WOOD, true),
+	{ size = Vector3.new(0.62, 0.16, 0.18), at = CFrame.new(0, -1.3, 0), color = WOOD, material = Enum.Material.Wood },
+	rod(0.5, 0.24, CFrame.new(0, 1.45, 0), DARK),
+	{ size = Vector3.new(0.78, 0.8, 0.07), at = CFrame.new(0, 1.95, 0.02) * CFrame.Angles(math.rad(-6), 0, 0), color = IRON },
+	{ size = Vector3.new(0.55, 0.55, 0.066), at = CFrame.new(0, 2.32, -0.02) * CFrame.Angles(math.rad(-6), 0, 0) * CFrame.Angles(0, 0, math.rad(45)), color = IRON },
+})
+local pick: { Bit } = {
+	rod(2.6, 0.19, CFrame.new(0, 0.1, 0), WOOD, true),
+	{ size = Vector3.new(0.3, 0.34, 0.42), at = CFrame.new(0, 1.35, 0), color = DARK },
+}
+for _, side in { -1, 1 } do
+	table.insert(pick, { size = Vector3.new(0.2, 0.24, 0.62), at = CFrame.new(0, 1.33, side * 0.45) * CFrame.Angles(math.rad(side * 10), 0, 0), color = IRON })
+	table.insert(pick, { size = Vector3.new(0.14, 0.17, 0.55), at = CFrame.new(0, 1.2, side * 0.95) * CFrame.Angles(math.rad(side * 22), 0, 0), color = IRON })
+end
+make("Pickaxe", pick)
+local auger: { Bit } = {
+	{ size = Vector3.new(0.6, 0.5, 0.75), at = CFrame.new(0, -0.25, -0.2), color = Color3.fromRGB(176, 92, 34) },
+	{ size = Vector3.new(0.44, 0.26, 0.5), at = CFrame.new(0, 0.1, -0.2), color = DARK },
+	{ size = Vector3.new(0.14, 0.14, 0.7), at = CFrame.new(0, 0.12, 0.3), color = DARK },
+	{ size = Vector3.new(0.8, 0.13, 0.13), at = CFrame.new(0, 0.1, -0.62), color = DARK },
+	rod(1.9, 0.2, CFrame.new(0, -0.25, -1.45) * CFrame.Angles(math.rad(90), 0, 0), IRON),
+}
+for i = 0, 6 do
+	local wide = if i == 6 then 0.34 else 0.56
+	table.insert(auger, { size = Vector3.new(0.06, wide, wide), at = CFrame.new(0, -0.25, -0.78 - i * 0.24) * CFrame.Angles(math.rad(14), math.rad(90), 0), color = IRON, shape = Enum.PartType.Cylinder })
+end
+make("Auger", auger)
 -- the held lantern hangs from its handle, the placed one stands on its base
 if not buildings:FindFirstChild("PlacedLantern") then
 	local lantern = (buildings:WaitForChild("OilLantern") :: Model):Clone()

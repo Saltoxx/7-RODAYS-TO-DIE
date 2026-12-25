@@ -37,7 +37,7 @@ local ITEM_GROUPS: { { title: string, ids: { string } } } = {
 	{ title = "ARMOR SETS (4-PIECE BONUSES)", ids = { "armor_rogue_head", "armor_rogue_chest", "armor_rogue_gloves", "armor_rogue_boots", "armor_scav_head", "armor_scav_chest", "armor_scav_gloves", "armor_scav_boots", "armor_miner_head", "armor_miner_chest", "armor_miner_gloves", "armor_miner_boots", "armor_cmd_head", "armor_cmd_chest", "armor_cmd_gloves", "armor_cmd_boots" } },
 	{ title = "WEAPON MODS (EQUIP IN BAG)", ids = { "mod_suppressor", "mod_extmag", "mod_grip", "mod_radremover" } },
 	{ title = "CRAFTING MAGAZINES", ids = { "mag_forge", "mag_guns", "mag_vehicles", "mag_cooking", "mag_medical", "mag_traps" } },
-	{ title = "MELEE, DIGGING & TOOLS", ids = { "hammer", "sledge", "stoneaxe", "axe", "crowbar", "wrench", "woodclub", "club", "machete", "knife", "spear", "torch" } },
+	{ title = "MELEE, DIGGING & TOOLS", ids = { "hammer", "shovel", "pickaxe", "auger", "dirt", "sledge", "stoneaxe", "axe", "crowbar", "wrench", "woodclub", "club", "machete", "knife", "spear", "torch" } },
 	{ title = "FIRST AID, BUFFS & FOOD", ids = { "bandage", "firstaid", "wrap", "honey", "broth", "honeysoup", "splint", "dustmask", "trailmix", "coffee", "yucca", "stew", "can", "water" } },
 	{ title = "MATERIALS & FORGED", ids = { "wood", "stone", "scrap", "forgediron", "forgedsteel", "gunpowder", "nails", "cloth", "tape", "gas", "battery" } },
 }

@@ -19,6 +19,7 @@ local Items = require(Game:WaitForChild("Items"))
 local Building = require(Game:WaitForChild("Building"))
 local Progression = require(Game:WaitForChild("Progression"))
 local BuildPreview = require(Game:WaitForChild("BuildPreview"))
+local DigPreview = require(Game:WaitForChild("DigPreview"))
 local Hands = require(Game:WaitForChild("Hands"))
 local Rolling = require(Game:WaitForChild("Rolling"))
 local Sounds = require(Game:WaitForChild("Sounds"))
@@ -55,7 +56,7 @@ local state = {
 }
 
 local hud: any, menus: any, lobby: any, admin: any, worldMap: any, traderUI: any
-local hands: any, builder: any
+local hands: any, builder: any, digs: any
 local COLORS = { red = Kit.RED, green = Kit.GREEN }
 local function send(...: any)
 	Act:FireServer(...)
@@ -611,6 +612,8 @@ local function lookAround()
 	elseif def and thing then
 		local note = if thing:GetAttribute("Empty") then "Empty" elseif thing:GetAttribute("Searched") then "Searched" else nil
 		hud.look(`Search {def.name}`, note)
+	elseif digs and digs.hint() then
+		hud.lookRaw(digs.hint())
 	else
 		hud.look(nil)
 	end
@@ -705,6 +708,8 @@ local function primary()
 		end
 		if builder and builder.active() then
 			builder.tryPlace()
+		elseif digs.active() then
+			digs.fill()
 		else
 			hands.press(true)
 		end
@@ -1029,7 +1034,9 @@ local function watchHealth(character: Model)
 	humanoid.HealthChanged:Connect(read)
 	read()
 end
+digs = DigPreview.new(state, { send = send })
 hands = Hands.new(state, {
+	digs = digs,
 	send = send,
 	say = say,
 	struck = struck,

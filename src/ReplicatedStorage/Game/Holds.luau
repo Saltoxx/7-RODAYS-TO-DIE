@@ -50,6 +50,27 @@ local HOLDS: { [string]: Hold } = {
 		body = pose(0.6, -0.1, -1.15, -20, 0, -40),
 		twist = 15,
 	},
+	shovel = {
+		hold = pose(0.62, -0.7, -1.5, -62, 16, 4),
+		hand = pose(0, -0.75, 0, 0, 70, 0),
+		left = pose(0, 0.55, 0, 0, -150, 0),
+		body = pose(0.95, -0.45, -0.45, -70, 15, 0),
+		twist = 30,
+	},
+	pickaxe = {
+		hold = pose(0.28, -0.98, -1.9, -14, 20, -26),
+		hand = CFrame.new(0, 0.4, 0),
+		left = pose(0, -0.45, 0, 0, -26, 0),
+		body = pose(0.6, -0.1, -1.15, -20, 0, -40),
+		twist = 15,
+	},
+	auger = {
+		hold = pose(0.62, -0.78, -2.05, 9, 14, 0),
+		hand = CFrame.new(0, 0.1, 0.48),
+		left = pose(-0.34, 0.1, -0.62, 0, 0, 90),
+		body = pose(0.6, -0.3, -1.05, -16, 8, 0),
+		twist = 30,
+	},
 	hammer = {
 		hold = pose(0.62, -0.44, -1.26, -12, 28, 12),
 		hand = CFrame.new(0, -0.32, 0),

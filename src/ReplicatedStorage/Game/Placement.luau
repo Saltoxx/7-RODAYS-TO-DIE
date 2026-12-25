@@ -188,11 +188,23 @@ local function worldRay(from: Vector3, along: Vector3): RaycastResult?
 end
 Placement.worldRay = worldRay
 
+-- How full Dig leaves the ground around a hole: its floor or ceiling, and its walls. Measured: this puts the surface on the edge of the cell.
+Placement.LEVEL, Placement.UPRIGHT = 0.02, 0.12
+
 -- Whether a point is inside solid ground, which a ray that starts there cannot tell.
 local function inGround(at: Vector3): boolean
 	local corner = Vector3.new(math.floor(at.X / 4), math.floor(at.Y / 4), math.floor(at.Z / 4)) * 4
-	local mats, fill = workspace.Terrain:ReadVoxels(Region3.new(corner, corner + Vector3.new(4, 4, 4)), 4)
-	return mats[1][1][1] ~= Enum.Material.Air and mats[1][1][1] ~= Enum.Material.Water and fill[1][1][1] > 0.45
+	local mats, fills = workspace.Terrain:ReadVoxels(Region3.new(corner - Vector3.new(4, 0, 4), corner + Vector3.new(8, 4, 8)), 4)
+	local fill = fills[2][1][2]
+	if fill == 0 or mats[2][1][2] == Enum.Material.Water then
+		return false
+	elseif math.abs(fill - Placement.LEVEL) < 0.003 then
+		return true
+	elseif math.abs(fill - Placement.UPRIGHT) < 0.003 then -- a wall that Dig thinned: its surface is up to 1.4 behind the edge of the hole
+		local x, z = at.X - corner.X, at.Z - corner.Z
+		return not (fills[1][1][2] == 0 and x < 1.45 or fills[3][1][2] == 0 and x > 2.55 or fills[2][1][1] == 0 and z < 1.45 or fills[2][1][3] == 0 and z > 2.55)
+	end
+	return fill > 0.45
 end
 Placement.inGround = inGround
 
@@ -436,6 +448,9 @@ function Placement.check(piece: Piece, gx: number, gy: number, gz: number, rot: 
 			end
 		end
 	end
+	if inGround((lo + hi) / 2) then
+		return "blocked", "Ground is in the way. Dig it out first", 99
+	end
 	-- what stands on a floor needs floor under all of it
 	if mount == "floor" or piece.door and not fit then
 		local pad = if mount == "floor" then padUnder(clo, chi) else 0.4
@@ -561,6 +576,13 @@ local function offWalls(at: Vector3, half: Vector3, pull: number): Vector3
 	return at
 end
 
+-- The floor of a dug cell, exactly: Dig leaves next to nothing of the ground right under a hole.
+local function dugFloor(p: Vector3): number?
+	local corner = Vector3.new(math.floor(p.X / 4), math.floor((p.Y + 1) / 4) - 1, math.floor(p.Z / 4)) * 4
+	local _, fill = workspace.Terrain:ReadVoxels(Region3.new(corner, corner + Vector3.new(4, 8, 4)), 4)
+	return if math.abs(fill[1][1][1] - Placement.LEVEL) < 0.003 and fill[1][2][1] == 0 then corner.Y + 4 else nil
+end
+
 -- The bottom centre of the cell to use at a point on the ground.
 local function groundCell(p: Vector3, exact: boolean): Vector3
 	local grid = gridNear(p)
@@ -587,7 +609,7 @@ local function groundCell(p: Vector3, exact: boolean): Vector3
 	elseif grid and math.abs(onGrid(low, grid.Y) - low) < 0.35 then
 		return Vector3.new(x, onGrid(low, grid.Y), z)
 	end
-	return Vector3.new(x, math.floor(low * 8 + 0.05) / 8, z)
+	return Vector3.new(x, not grid and dugFloor(Vector3.new(x, p.Y, z)) or math.floor(low * 8 + 0.05) / 8, z)
 end
 
 local function solidAt(at: Vector3): boolean
@@ -754,10 +776,14 @@ function Placement.aim(piece: Piece, eye: Vector3, look: Vector3, turn: number, 
 				local at = p + side * GRID / 2
 				local grid = gridNear(p)
 				local foot = worldRay(at + UP * 0.5, Vector3.new(0, -40, 0))
-				local floor = if foot then foot.Position.Y else p.Y - 2
+				local dug = dugFloor(if foot then foot.Position else p)
+				local floor = dug or (if foot then foot.Position.Y else p.Y - 2)
 				local u = Vector3.new(math.abs(side.Z), 0, math.abs(side.X))
 				local along = at:Dot(u)
 				at += u * ((if grid then onGrid(along, grid:Dot(u)) else math.round(along)) - along)
+				if dug and not grid then
+					at = Vector3.new(onGrid(p.X + side.X, 2), 0, onGrid(p.Z + side.Z, 2)) -- the dug cell itself, however rough its wall
+				end
 				at = Vector3.new(at.X, floor + math.max(0, math.floor((p.Y - floor) / GRID)) * GRID, at.Z)
 				edge(at, BACK[(rotFor(-side) + (if piece.climbable then 0 else turn)) % 4], 0)
 			end

@@ -357,7 +357,7 @@ local function feed(player: Player, name: string, by: number?)
 end
 
 -- One hit from a swing or a pellet, on whatever part the client says it struck.
-local function strike(player: Player, stack: Items.Stack, part: any, at: any)
+local function strike(player: Player, stack: Items.Stack, part: any, at: any, cell: any)
 	local item = Items.ALL[stack.id]
 	local head = player.Character and player.Character:FindFirstChild("Head") :: BasePart?
 	if not head or typeof(part) ~= "Instance" or typeof(at) ~= "Vector3" or at ~= at or not part:IsA("BasePart") or not part:IsDescendantOf(workspace) then
@@ -415,19 +415,29 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any)
 	end
 	-- Voxel Terrain Digging
 	if isTerrain and item.dig then
-		local res = Dig.strike(at, gap, math.round(item.dig * qMult * minerMult))
-		if not res.ok then
+		-- the client names the cell it showed; it has to be the ground next to the point that was hit
+		if typeof(cell) ~= "Vector3" or cell ~= cell:Floor() or ((cell + Vector3.one / 2) * 4 - at).Magnitude > 6 then
+			return
+		end
+		local res = Dig.strike(cell, math.round(item.dig * qMult * minerMult), math.round((item.rock or item.dig) * qMult * minerMult))
+		if res.hp == res.maxHp and not res.carved then
 			if res.reason then
 				say(player, res.reason, "red")
 			end
 			return
 		end
 		Tell:FireClient(player, "bHit", res.label, res.hp, res.maxHp)
-		if res.carved and res.yieldId and res.yieldAmount > 0 then
+		if res.carved then
 			addXp(player, 8)
-			local left = give(player, { id = res.yieldId, n = res.yieldAmount })
-			if left > 0 then
-				World.drop({ id = res.yieldId, n = left }, World.ground(head.Position + head.CFrame.LookVector * 3, { player.Character :: Instance }))
+			local found: { { any } } = if res.hard then { { "stone", 10 } } else { { "dirt", 1 }, { "stone", 2 } }
+			if res.hard and math.random() < 0.2 then
+				table.insert(found, { "scrap", math.random(4, 9) }) -- ore
+			end
+			for _, one in found do
+				local left = give(player, { id = one[1], n = one[2] })
+				if left > 0 then
+					World.heap(one[1], left, World.ground(head.Position, { player.Character :: Instance }))
+				end
 			end
 		end
 		return
@@ -1342,7 +1352,7 @@ function DO.swing(player, data)
 	local stamina = player:GetAttribute("Stamina") or 0
 	local gripMult = if hasMod(stack, "mod_grip") then 0.82 else 1.0
 	local effort = if item and item.effort then item.effort * math.max(0.42, (1 - (data.prog.perks.brawler or 0) * 0.08) * gripMult) else 0
-	if not stack or not item or not item.effort or stack.wear == 0 or now < data.ready or stamina < effort then
+	if not stack or not item or not item.effort or stack.wear == 0 or now < data.ready or stamina < effort or item.tank and not data.infAmmo and (stack.fuel or 0) < 1 then
 		return
 	end
 	data.ready = now + (item.seconds :: number) * 0.85 * gripMult
@@ -1355,14 +1365,18 @@ function DO.swing(player, data)
 	end
 end
 
-function DO.hit(player, data, part, at)
+function DO.hit(player, data, part, at, cell)
 	local stack = data.swing
 	if stack and stack == data.belt[data.held] and os.clock() < data.ready + 0.6 then
 		data.swing = nil
+		local drill = Items.ALL[stack.id].tank ~= nil
+		if drill and not data.infAmmo then
+			stack.fuel = math.max(0, (stack.fuel or 0) - 1)
+		end
 		wearDown(player, stack)
-		strike(player, stack, part, at)
-		if typeof(at) == "Vector3" then
-			Zombies.alert(at, 24, player)
+		strike(player, stack, part, at, cell)
+		if typeof(at) == "Vector3" and at.Magnitude < 1e5 then
+			Zombies.alert(at, if drill then 70 else 24, player)
 		end
 	end
 end
@@ -1530,6 +1544,17 @@ end
 function DO.reload(player, data)
 	local stack = data.belt[data.held]
 	local item = stack and Items.ALL[stack.id]
+	if stack and item and item.tank then
+		local tank = item.tank
+		if (stack.fuel or 0) > tank * 0.9 then
+			return say(player, `{item.name} is full`)
+		elseif Items.remove(data.bag, "gas", 1) == 0 and Items.remove(data.belt, "gas", 1) == 0 then
+			return say(player, "Need a Gas Can to fill it", "red")
+		end
+		stack.fuel = tank
+		say(player, `{item.name} filled up`, "green")
+		return sync(player)
+	end
 	local maxClip = if stack and item and item.clip then clipMax(stack, item) else 0
 	if not stack or not item or not item.ammo or data.reloading > 0 or stack.clip == maxClip then
 		return
@@ -1595,6 +1620,31 @@ function DO.place(player, data, gx, gy, gz, rot, mount)
 		Electricity.registerBlock(model, piece)
 	end
 	Tell:FireAllClients("built", Building.gridToWorld(gx, gy, gz) + Vector3.new(0, 2, 0), piece.made)
+end
+
+-- Dirt goes back into the hole it came from.
+function DO.fill(player, data, cell)
+	local stack, now = data.belt[data.held], os.clock()
+	local head = player.Character and player.Character:FindFirstChild("Head") :: BasePart?
+	if not stack or not Items.ALL[stack.id].fills or not head or now < data.ready then
+		return
+	elseif typeof(cell) ~= "Vector3" or cell ~= cell:Floor() or ((cell + Vector3.one / 2) * 4 - head.Position).Magnitude > Building.REACH / 2 + 5 then
+		return
+	end
+	data.ready = now + 0.25
+	local why = Dig.refill(cell)
+	if why then
+		return say(player, why, "red")
+	end
+	if not data.infAmmo then
+		stack.n -= 1
+		if stack.n <= 0 then
+			data.belt[data.held] = nil
+		end
+		sync(player)
+		equip(player)
+	end
+	Tell:FireAllClients("built", (cell + Vector3.one / 2) * 4, "dirt")
 end
 
 function DO.upgrade(player, data, target)
@@ -1950,7 +2000,7 @@ function DO.admin(player, data, cmd, a, b)
 			equip(player)
 			say(player, "Equipped all firearms + ammo", "green")
 		elseif a == "melee" then
-			local list = { "axe", "sledge", "machete", "knife", "spear", "club", "crowbar", "torch" }
+			local list = { "axe", "sledge", "machete", "knife", "spear", "club", "shovel", "pickaxe", "auger" }
 			for i, mid in list do
 				data.belt[i] = Items.new(mid, 1)
 			end
@@ -2313,6 +2363,9 @@ Zombies.start({
 	end,
 	onSayAll = function(words: string, color: string?)
 		Tell:FireAllClients("say", words, color)
+	end,
+	onDug = function(pos: Vector3)
+		Tell:FireAllClients("built", pos, "dirt")
 	end,
 })
 

@@ -520,7 +520,8 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 				heldEdge.Transparency = 1
 			end
 		end
-		local kind = if held then Data.ALL[held.id].ammo else nil
+		local tank = if held then Data.ALL[held.id].tank else nil
+		local kind = if held then (if tank then "gas" else Data.ALL[held.id].ammo) else nil
 		ammo.Visible = kind ~= nil
 		if touch and keys.aim then
 			keys.aim.Visible = held ~= nil and (Data.ALL[held.id].aim ~= nil or Data.ALL[held.id].upgradePower ~= nil) -- it also repairs
@@ -532,7 +533,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		end
 		if held and kind then
 			ItemModels.show(ammoView, kind)
-			ammoText.Text = `{held.clip or 0}{tint(" / " .. Data.count(state.bag, kind) + Data.count(state.belt, kind), rgb(190, 186, 176))}`
+			ammoText.Text = `{if tank then math.ceil((held.fuel or 0) / tank * 100) .. "%" else held.clip or 0}{tint(" / " .. Data.count(state.bag, kind) + Data.count(state.belt, kind), rgb(190, 186, 176))}`
 		end
 		if touch then
 			state.sprinting = state.sprinting and state.stamina > 0 and state.brokenLeg <= 0 -- the server stops a run for these

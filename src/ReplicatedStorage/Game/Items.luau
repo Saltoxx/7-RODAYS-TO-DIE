@@ -20,7 +20,9 @@ export type Item = {
 	stack: number?, -- most in one place; tools never stack
 	value: number?, -- Scrip trade value
 	-- tools and weapons
-	uses: number?, damage: number?, wood: number?, stone: number?, metal: number?, dig: number?, upgradePower: number?, -- damage to bodies, materials, terrain, and base repair/upgrade speed
+	uses: number?, damage: number?, wood: number?, stone: number?, metal: number?, dig: number?, rock: number?, upgradePower: number?, -- damage to bodies, materials, soil and rock in the ground, and base repair/upgrade speed
+	tank: number?, -- it runs on gas: how many blows a full tank gives
+	fills: boolean?, -- goes back into dug ground
 	seconds: number?, reach: number?, effort: number?, -- one swing or shot; stamina it costs
 	thrust: boolean?, light: Color3?, silent: boolean?,
 	-- placeable building piece id (in Building.PIECES)
@@ -53,14 +55,17 @@ export type Thing = {
 
 Items.ALL = {
 	-- melee and tools (each individually posed for first-person clarity, blade angle, and grip seat)
-	stoneaxe = { name = "Stone Axe", text = "A sharp rock tied to a stick. Chops, digs, and upgrades frames.", model = "StoneAxe", uses = 120, damage = 14, wood = 22, stone = 20, metal = 9, dig = 42, upgradePower = 1, seconds = 0.85, reach = 7, effort = 7 },
+	stoneaxe = { name = "Stone Axe", text = "A sharp rock tied to a stick. Chops, digs, and upgrades frames.", model = "StoneAxe", uses = 120, damage = 14, wood = 22, stone = 20, metal = 9, dig = 25, rock = 20, upgradePower = 1, seconds = 0.85, reach = 7, effort = 7 },
 	woodclub = { name = "Wooden Club", text = "A heavy branch with the bark still on it.", model = "WoodenClub", uses = 110, damage = 20, wood = 7, stone = 4, metal = 3, seconds = 0.9, reach = 7.5, effort = 8 },
 	club = { name = "Nailed Bat", text = "Slow swing, heavy hit. Best aimed at the head.", model = "NailBat", uses = 140, damage = 32, wood = 9, stone = 4, metal = 4, seconds = 1, reach = 7.5, effort = 11 },
-	axe = { name = "Fire Axe", text = "Cuts wood fast. Cuts other things too.", model = "FireAxe", uses = 260, damage = 36, wood = 46, stone = 12, metal = 12, dig = 28, seconds = 1.05, reach = 7.5, effort = 11 },
-	sledge = { name = "Sledgehammer", text = "Breaks stone, doors, and digs rock fast.", model = "Sledgehammer", uses = 260, damage = 46, wood = 18, stone = 50, metal = 20, dig = 95, seconds = 1.35, reach = 7.5, effort = 16 },
+	axe = { name = "Fire Axe", text = "Cuts wood fast. Cuts other things too.", model = "FireAxe", uses = 260, damage = 36, wood = 46, stone = 12, metal = 12, dig = 12, rock = 6, seconds = 1.05, reach = 7.5, effort = 11 },
+	sledge = { name = "Sledgehammer", text = "Breaks stone, doors and rock.", model = "Sledgehammer", uses = 260, damage = 46, wood = 18, stone = 50, metal = 20, dig = 18, rock = 36, seconds = 1.35, reach = 7.5, effort = 16 },
+	shovel = { name = "Shovel", text = "Digs soil, sand and snow fast. Rock needs a pickaxe.", model = "Shovel", uses = 260, damage = 22, wood = 6, stone = 6, metal = 4, dig = 40, rock = 8, seconds = 0.8, reach = 8.5, effort = 6, thrust = true },
+	pickaxe = { name = "Pickaxe", text = "Breaks rock in the ground and out of it. Slow in soil.", model = "Pickaxe", uses = 260, damage = 26, wood = 12, stone = 46, metal = 18, dig = 20, rock = 55, seconds = 1, reach = 8.5, effort = 9 },
+	auger = { name = "Auger", text = "Drills soil and rock while you hold attack. Runs on gas: press R to fill it. Loud.", model = "Auger", uses = 1600, damage = 11, wood = 18, stone = 24, metal = 14, dig = 30, rock = 34, seconds = 0.25, reach = 8.5, effort = 0.5, tank = 300, value = 400 },
 	hammer = { name = "Claw Hammer", text = "Aim it at any base block to repair or upgrade it fast.", model = "ClawHammer", scale = 1.24, uses = 200, damage = 15, wood = 16, stone = 10, metal = 12, upgradePower = 2, seconds = 0.65, reach = 6.5, effort = 5 },
 	wrench = { name = "Wrench", text = "Takes cars and machines apart for more than a hammer will.", model = "Wrench", scale = 1.26, uses = 260, damage = 14, wood = 6, stone = 4, metal = 42, upgradePower = 1, seconds = 0.8, reach = 6.5, effort = 6 },
-	crowbar = { name = "Crowbar", text = "Pries open doors and digs stubborn dirt.", model = "Crowbar", uses = 300, damage = 24, wood = 20, stone = 8, metal = 24, dig = 36, seconds = 0.85, reach = 7, effort = 8 },
+	crowbar = { name = "Crowbar", text = "Pries open doors and digs stubborn dirt.", model = "Crowbar", uses = 300, damage = 24, wood = 20, stone = 8, metal = 24, dig = 18, rock = 8, seconds = 0.85, reach = 7, effort = 8 },
 	knife = { name = "Hunting Knife", text = "Quick and quiet. You have to be close.", model = "HuntingKnife", scale = 1.22, uses = 160, damage = 18, wood = 4, stone = 2, metal = 2, seconds = 0.5, reach = 6, effort = 4, thrust = true },
 	machete = { name = "Machete", text = "Clears brush, clears a doorway.", model = "Machete", uses = 200, damage = 28, wood = 14, stone = 3, metal = 3, seconds = 0.7, reach = 7, effort = 7 },
 	spear = { name = "Spear", text = "Keeps them a body length away.", model = "Spear", uses = 120, damage = 27, wood = 6, stone = 3, metal = 3, seconds = 0.95, reach = 10, effort = 9, thrust = true },
@@ -100,6 +105,7 @@ Items.ALL = {
 	-- materials & smelted metals
 	wood = { name = "Wood Planks", text = "Pulled off pallets and fences. Everything you build starts here.", model = "PlankBundle", scale = 0.5, stack = 500, value = 2 },
 	stone = { name = "Rubble", text = "Broken concrete and rock. Packs into walls that take a beating.", model = "StonePile", scale = 0.6, stack = 500, value = 2 },
+	dirt = { name = "Dirt", text = "Dug out of the ground. Hold it and aim into a hole to fill it again.", model = "StonePile", scale = 0.6, tint = Color3.fromRGB(122, 92, 62), stack = 500, value = 1, fills = true },
 	scrap = { name = "Scrap Metal", text = "Bent pipe and plate. Smelt in a Forge into Forged Iron.", model = "ScrapMetalPile", scale = 0.5, stack = 500, value = 4 },
 	forgediron = { name = "Forged Iron", text = "Smelted in a Forge. Used for workbenches, vehicles, and heavy gear.", model = "ScrapMetalPile", scale = 0.45, tint = Color3.fromRGB(146, 152, 162), stack = 250, value = 14 },
 	forgedsteel = { name = "Forged Steel", text = "High-grade alloy forged from iron and coal/stone. Endgame gear & steel walls.", model = "SteelBlock", scale = 0.14, tint = Color3.fromRGB(168, 178, 192), stack = 250, value = 36 },
@@ -209,6 +215,9 @@ Items.RECIPES = {
 	{ id = "forgedsteel", makes = 2, seconds = 6, kind = "Basics", needs = { { "forgediron", 4 }, { "stone", 6 } }, station = "forge", magReq = { "forge", 5 } },
 	{ id = "gunpowder", makes = 8, seconds = 4, kind = "Basics", needs = { { "stone", 8 }, { "wood", 4 } }, station = "forge" },
 	{ id = "hammer", makes = 1, seconds = 5, kind = "Basics", needs = { { "wood", 6 }, { "scrap", 10 } } },
+	{ id = "shovel", makes = 1, seconds = 5, kind = "Basics", needs = { { "wood", 10 }, { "scrap", 12 } } },
+	{ id = "pickaxe", makes = 1, seconds = 6, kind = "Basics", needs = { { "wood", 10 }, { "scrap", 20 }, { "stone", 10 } } },
+	{ id = "auger", makes = 1, seconds = 12, kind = "Basics", needs = { { "forgedsteel", 12 }, { "forgediron", 16 }, { "battery", 1 }, { "tape", 3 } }, station = "workbench", magReq = { "forge", 5 } },
 	{ id = "club", makes = 1, seconds = 5, kind = "Weapons", needs = { { "wood", 12 }, { "nails", 10 }, { "tape", 1 } } },
 	{ id = "axe", makes = 1, seconds = 6, kind = "Basics", needs = { { "wood", 10 }, { "scrap", 45 }, { "tape", 1 } } },
 	{ id = "wrench", makes = 1, seconds = 6, kind = "Basics", needs = { { "scrap", 40 } } },
@@ -477,6 +486,7 @@ function Items.new(id: string, n: number, wear: number?, grade: number?): Stack
 		grade = if item.uses or item.armorSlot then math.clamp(math.floor(grade or 1), 1, 6) else nil,
 		wear = if item.uses then wear or 1 else nil,
 		clip = if item.clip then 0 else nil,
+		fuel = if item.tank then item.tank / 3 else nil,
 	}
 end
 

@@ -26,6 +26,9 @@ local Rules = require(GameFolder:WaitForChild("Rules"))
 local World = require(script.Parent.World)
 local Base = require(script.Parent.Base)
 local Electricity = require(script.Parent.Electricity)
+local Dig = require(script.Parent.Dig)
+local Digging = require(GameFolder:WaitForChild("Digging"))
+local Placement = require(GameFolder:WaitForChild("Placement"))
 
 local Zombies = {}
 
@@ -74,6 +77,7 @@ export type Hooks = {
 	onPlayerHit: (player: Player, damage: number, fromPos: Vector3) -> (),
 	onSayAll: (words: string, color: string?) -> (),
 	onExplosion: ((pos: Vector3, kind: string) -> ())?,
+	onDug: ((pos: Vector3) -> ())?,
 }
 
 type Agent = {
@@ -99,6 +103,7 @@ type Agent = {
 	windupEnds: number,
 	attackTarget: Player?,
 	attackBlock: Model?,
+	attackCell: Vector3?, -- ground it is clawing at
 	staggerUntil: number,
 	nextPath: number,
 	computingPath: boolean,
@@ -728,6 +733,9 @@ function Zombies.spawnNear(player: Player, kind: string?, count: number, dist: n
 		local spread = if count == 1 then r:NextNumber(-6.5, 6.5) else (i - (count + 1) / 2) * 4.8 + r:NextNumber(-1.5, 1.5)
 		local depth = baseDist + r:NextNumber(-3, 6)
 		local pt = root.Position + forward * depth + right * spread
+		if Placement.inGround(pt) then -- the player is in a tunnel: come from the surface above
+			pt = World.open(pt.X, pt.Z) or pt
+		end
 		local pickKind = if kind == "mixed" then ZData.pick(r, false, 4) else kind
 		if Zombies.spawn(pickKind, pt, { target = if frozenAI then nil else player, variant = variant }) then
 			made += 1
@@ -1045,6 +1053,37 @@ local function hop(agent: Agent)
 	end
 end
 
+local UP = Vector3.yAxis
+local terrainOnly = RaycastParams.new()
+terrainOnly.FilterType, terrainOnly.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { workspace.Terrain }
+-- Whether there is ground over their head.
+local function buried(root: BasePart): boolean
+	return workspace:Raycast(root.Position + UP * 80, UP * -78, terrainOnly) ~= nil
+end
+
+-- The next step of a tunnel towards someone under the ground: the cell to claw out, or where to walk if it is open.
+local function burrow(from: Vector3, to: Vector3): (Vector3?, Vector3)
+	local feet, goal = Digging.cellAt(from - UP * 1.5), Digging.cellAt(to - UP * 1.5)
+	local way = goal - feet
+	local far = math.max(math.abs(way.X), math.abs(way.Z))
+	local ahead = if math.abs(way.X) >= math.abs(way.Z) then Vector3.new(math.sign(way.X), 0, 0) else Vector3.new(0, 0, math.sign(way.Z))
+	local step, cells
+	if far == 0 or -way.Y > far then
+		step = feet - UP
+		cells = { step }
+	else
+		step = feet + ahead + UP * math.sign(way.Y)
+		cells = { step + UP, step }
+		table.insert(cells, 1, if way.Y > 0 then feet + UP * 2 elseif way.Y < 0 then step + UP * 2 else step + UP)
+	end
+	for _, cell in cells do
+		if Digging.fill(cell) > 0 then
+			return cell, Digging.middle(step)
+		end
+	end
+	return nil, Digging.middle(step)
+end
+
 local function requestPath(agent: Agent, dest: Vector3)
 	if agent.computingPath or pathBudget <= 0 then
 		return
@@ -1062,7 +1101,7 @@ local function requestPath(agent: Agent, dest: Vector3)
 		})
 		-- no way up to them last time: head for open ground beside them and break in from there
 		local goal = dest
-		if agent.noWay then
+		if agent.noWay and not (agent.target and agent.target.Character and agent.target.Character.PrimaryPart and buried(agent.target.Character.PrimaryPart)) then
 			local a = r:NextNumber(0, math.pi * 2)
 			goal = World.open(dest.X + math.cos(a) * 9, dest.Z + math.sin(a) * 9) or dest
 		end
@@ -1273,9 +1312,9 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 		if now >= agent.windupEnds then
 			agent.windupEnds = 0
 			local victim = agent.attackTarget
-			local blk = agent.attackBlock
+			local blk, cell = agent.attackBlock, agent.attackCell
 			agent.attackTarget = nil
-			agent.attackBlock = nil
+			agent.attackBlock, agent.attackCell = nil, nil
 			if victim and victim.Parent then
 				local vChar = victim.Character
 				local vRoot = vChar and vChar:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -1293,6 +1332,12 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 			elseif blk and blk.Parent then
 				local wallDmg = if agent.spec.id == "demolisher" then 95 elseif agent.spec.id == "bloater" or agent.spec.id == "cop" then 52 elseif agent.spec.id == "farmer" then 22 else 15
 				Base.damage(blk, wallDmg)
+			elseif cell then
+				local claws = if agent.spec.id == "demolisher" then 3 else 1
+				Dig.strike(cell, 18 * claws, 16 * claws)
+				if hooks and hooks.onDug then
+					hooks.onDug(Digging.middle(cell))
+				end
 			end
 			agent.state = if agent.target then "chase" else "wander"
 			agent.model:SetAttribute("State", agent.state)
@@ -1391,7 +1436,8 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 			end
 		end
 
-		local inReach = bestDist <= agent.spec.attackRange
+		local gap = bestRoot.Position - pos
+		local inReach = bestDist <= agent.spec.attackRange or math.abs(gap.Y) < 6 and (gap * Vector3.new(1, 0, 1)).Magnitude < 2 -- on their head in a shaft
 		if inReach and now >= agent.nextAttack and hasClearPath(pos, bestRoot.Position, agent.model, agent.target.Character) then
 			agent.state = "attack"
 			agent.attackTarget = agent.target
@@ -1448,6 +1494,28 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 					agent.root.CFrame = CFrame.lookAt(pos, lookAt)
 				end
 				agent.humanoid:MoveTo(pos)
+				return
+			end
+		end
+
+		-- They hide under the ground and no way leads there: claw one out
+		if (agent.noWay or agent.stuckTime > 0.7) and bestDist < 80 and now >= agent.nextAttack and buried(bestRoot) then
+			if now >= agent.nextPath then
+				requestPath(agent, bestRoot.Position) -- someone may have opened a way
+			end
+			local cell, on = burrow(pos, bestRoot.Position)
+			if cell then
+				agent.stuckTime = 1 -- keeps at it until it is through
+				agent.gotAt = now
+				agent.state = "attack"
+				agent.attackTarget, agent.attackBlock, agent.attackCell = nil, nil, cell
+				agent.windupEnds = now + agent.spec.windup
+				agent.nextAttack = now + agent.spec.attackRate
+				agent.model:SetAttribute("State", "attack")
+				agent.model:SetAttribute("AttackAt", workspace:GetServerTimeNow())
+			end
+			agent.humanoid:MoveTo(on)
+			if cell then
 				return
 			end
 		end

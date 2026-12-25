@@ -42,6 +42,15 @@ local THRUST = {
 	{ 0.64, turn(-0.20, 0.08, -0.62, -8, 4, -2) },
 	{ 1, CFrame.identity },
 }
+local DRILL = {
+	{ 0, CFrame.identity },
+	{ 0.42, turn(0.01, 0.015, -0.09, 0.8, 0.6, 1.5) },
+	{ 0.75, turn(-0.01, -0.01, 0.02, -0.5, -0.4, -1) },
+	{ 1, CFrame.identity },
+}
+local function movesOf(item: Items.Item): { { any } }
+	return if item.tank then DRILL elseif item.thrust then THRUST elseif item.left then SWING_HEAVY else SWING_LIGHT
+end
 local SPRINT_TOOL = turn(-0.14, -0.18, 0.06, -14, 18, 16)
 local SPRINT_GUN = turn(-0.10, -0.14, 0.04, -12, 28, 10)
 local CONTACT = 0.42 -- share of a swing at which it lands
@@ -360,7 +369,7 @@ function Hands.onBody(item: Items.Item, rise: number, t: number, aim: number, ru
 	rest = CFrame.new(0, -0.15 * run, 0.1 * run) * rest:Lerp(item.bodyAim or rest, aim)
 	rest *= CFrame.identity:Lerp(CFrame.Angles(rad(if item.ammo then -14 else 10), 0, 0), run):Lerp(RELOAD, load)
 	rest *= CFrame.new(-(item.hand :: CFrame).Position * (item.size or 1))
-	local moves = if item.thrust then THRUST elseif item.left then SWING_HEAVY else SWING_LIGHT
+	local moves = movesOf(item)
 	return withinReach(EYE * AWAY:Lerp(CFrame.identity, rise) * EYE:Inverse() * rest * (if t < 1 then along(moves, t) else CFrame.identity), item)
 end
 
@@ -368,6 +377,7 @@ end
 function Hands.new(state: any, act: any)
 	local camera = workspace.CurrentCamera :: Camera
 	local self = {}
+	local motor: Sound? = nil -- of a drill that is running
 	local swingAt, landed, busy = -9, true, 0 -- the swing in progress, and when the next one may start
 	local kick, sway, aim, step, sprintBlend = 0, Vector2.zero, 0, 0, 0
 	local reloadFrom, reloadFor = -9, 1
@@ -514,7 +524,7 @@ function Hands.new(state: any, act: any)
 		if def and def.made then
 			return def.made
 		end
-		return if part:IsA("Terrain") then "dirt"
+		return if part:IsA("Terrain") then (if act.digs.hard() then "stone" else "dirt")
 			elseif part.Name:find("^Shop") or part.Name:find("^Concrete") or part.Name:find("^HouseFoundation") or part.Name:find("^Chimney") or part.Name:find("^RoadBarrier") then "stone"
 			elseif part.Name:find("^Steel") or part.Name:find("^FuelPump") or part.Name:find("^Generator") or part.Name:find("^ChainLink") then "metal"
 			else "wood"
@@ -576,6 +586,11 @@ function Hands.new(state: any, act: any)
 			act.send("throw", eye.Position + eye.LookVector * 2.2, eye.LookVector)
 			Sounds.play("swing", (vmProp and vmProp.PrimaryPart or held.PrimaryPart) :: BasePart, 1.35)
 		elseif item.effort then
+			if item.tank and (stack.fuel or 0) < 1 and not state.infAmmo then
+				down = false
+				Sounds.play("dry", held.PrimaryPart :: BasePart)
+				return act.say(`{item.name} is out of gas. Reload with a Gas Can`, "red")
+			end
 			if state.stamina < item.effort then
 				busy = now + 0.5
 				return act.say("Out of stamina", "red")
@@ -583,7 +598,13 @@ function Hands.new(state: any, act: any)
 			swingAt, landed = now, false
 			busy = now + item.seconds :: number
 			act.send("swing")
-			Sounds.play("swing", (vmProp and vmProp.PrimaryPart or held.PrimaryPart) :: BasePart, 1.25 - 0.3 * (item.seconds :: number))
+			if item.tank then
+				if not motor or not motor.Parent then
+					motor = Sounds.loop("engine", held.PrimaryPart :: BasePart, 1.5)
+				end
+			else
+				Sounds.play("swing", (vmProp and vmProp.PrimaryPart or held.PrimaryPart) :: BasePart, 1.25 - 0.3 * (item.seconds :: number))
+			end
 		elseif item.said or item.mag then
 			busy = now + 1
 			act.send("use", "belt", state.held)
@@ -604,7 +625,9 @@ function Hands.new(state: any, act: any)
 	end
 	function self.reload()
 		local stack, item = holding()
-		if stack and item and item.ammo and os.clock() > reloadFrom + reloadFor then
+		if stack and item and item.tank then
+			act.send("reload")
+		elseif stack and item and item.ammo and os.clock() > reloadFrom + reloadFor then
 			local ext = stack.mods and table.find(stack.mods, "mod_extmag") ~= nil
 			local maxC = if ext then math.ceil((item.clip or 0) * 1.5) else (item.clip or 0)
 			if stack.clip ~= maxC then
@@ -642,6 +665,10 @@ function Hands.new(state: any, act: any)
 					end
 				end
 			end
+		end
+		if motor and now - swingAt > 0.4 then
+			motor:Destroy()
+			motor = nil
 		end
 		if myHeld ~= lastHeld then
 			lastHeld = myHeld
@@ -683,7 +710,7 @@ function Hands.new(state: any, act: any)
 			local item = Items.ALL[id]
 			local mine = player == me
 			local rest = item.hold :: CFrame
-			local moves = if item.thrust then THRUST elseif item.left then SWING_HEAVY else SWING_LIGHT
+			local moves = movesOf(item)
 			local rise = math.clamp((server - (held:GetAttribute("Since") :: number)) / 0.28, 0, 1)
 			if not mine then
 				local t = if item.effort then (server - (held:GetAttribute("Swing") or 0)) / (item.seconds :: number) else 2
@@ -751,7 +778,7 @@ function Hands.new(state: any, act: any)
 						if kind == "body" and hit.Instance.Name:find("^Head") then
 							Sounds.play("headshot", camera)
 						end
-						act.send("hit", hit.Instance, hit.Position)
+						act.send("hit", hit.Instance, hit.Position, act.digs.cell())
 						act.struck(hit.Instance)
 					end
 				end

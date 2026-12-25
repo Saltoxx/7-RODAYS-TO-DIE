@@ -128,9 +128,27 @@ function World.drop(stack: Items.Stack, at: Vector3, parent: Instance?): Model
 	local box, size = model:GetBoundingBox()
 	local tall = math.abs(box.XVector.Y) * size.X + math.abs(box.YVector.Y) * size.Y + math.abs(box.ZVector.Y) * size.Z
 	model:PivotTo(model:GetPivot() + Vector3.new(at.X - box.X, at.Y - box.Y + tall / 2, at.Z - box.Z))
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CanCollide = false -- a tunnel full of rubble must stay open
+		end
+	end
 	remember(lying, model, stack)
 	model.Parent = parent or drops
 	return model
+end
+
+-- Drops material onto a heap of the same that already lies near, so that digging with a full bag leaves one heap.
+function World.heap(id: string, n: number, at: Vector3)
+	for _, model in drops:GetChildren() do
+		local stack = lying[model]
+		if stack and stack.id == id and stack.n + n <= (Items.ALL[id].stack or 1) and (model:GetPivot().Position - at).Magnitude < 14 then
+			stack.n += n
+			model:SetAttribute("N", stack.n)
+			return
+		end
+	end
+	World.drop({ id = id, n = n }, at)
 end
 
 -- The first solid ground under a point.
@@ -139,6 +157,19 @@ function World.ground(from: Vector3, ignore: { Instance }): Vector3
 	params.FilterDescendantsInstances = { drops, table.unpack(ignore) }
 	local hit = workspace:Raycast(from, Vector3.new(0, -60, 0), params)
 	return if hit then hit.Position else from
+end
+
+-- What lay on ground that was dug away falls to what is under it.
+function World.settle(middle: Vector3)
+	for _, model in drops:GetChildren() do
+		local gap = model:GetPivot().Position - middle
+		if math.abs(gap.X) < 2.8 and math.abs(gap.Z) < 2.8 and gap.Y > -2 and gap.Y < 4 then
+			local box, size = model:GetBoundingBox()
+			local tall = math.abs(box.XVector.Y) * size.X + math.abs(box.YVector.Y) * size.Y + math.abs(box.ZVector.Y) * size.Z
+			local fall = box.Y - tall / 2 - World.ground(Vector3.new(middle.X, box.Y + 1, middle.Z), {}).Y
+			model:PivotTo(model:GetPivot() + Vector3.new(middle.X - box.X, -math.max(0, fall), middle.Z - box.Z))
+		end
+	end
 end
 
 local solid = OverlapParams.new()

@@ -211,8 +211,8 @@ local function buildModel(piece: Building.Piece, gx: number, gy: number, gz: num
 		truss.Anchored = true
 		truss.CanCollide = true
 		truss.CanQuery = false
-		-- behind a ladder on a wall there is only wall, so the part that is climbed stands out in front
-		truss.CFrame = baseCF * CFrame.new(0, GRID * 0.5, if mount then size.Z / 2 - 1 else 0)
+		-- 0.6 in front of the middle, so that a body has room in a shaft of one cell; the rest of its 2 studs is inside the wall
+		truss.CFrame = baseCF * CFrame.new(0, GRID * 0.5, if mount then 0.38 else 0)
 		truss.Parent = model
 	end
 
