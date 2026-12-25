@@ -21,6 +21,7 @@ local Town = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Town"
 local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
 local Items = require(GameFolder:WaitForChild("Items"))
 local ZData = require(GameFolder:WaitForChild("Zombies"))
+local ZombieLook = require(ReplicatedStorage.Game.ZombieLook)
 local Rules = require(GameFolder:WaitForChild("Rules"))
 local World = require(script.Parent.World)
 local Base = require(script.Parent.Base)
@@ -181,7 +182,7 @@ local function findImportedModel(modelName: string): Model?
 	return if found then unwrapModel(found) else nil
 end
 
-local function buildFallbackTemplate(spec: ZData.Spec): Model
+local function buildPlainBody(spec: ZData.Spec): Model
 	local desc = Instance.new("HumanoidDescription")
 	local p = spec.profile
 	desc.HeadColor = p.skin
@@ -248,13 +249,19 @@ local function buildFallbackTemplate(spec: ZData.Spec): Model
 		end
 	end
 
+	return model
+end
+
+local function buildFallbackTemplate(spec: ZData.Spec): Model
+	local blocky = ServerStorage:GetAttribute("BlockyZombies") == true
+	local model = if blocky then ZombieLook.build(spec) else buildPlainBody(spec)
 	-- Special Infected visual signatures on fallback R15 rigs
 	local torso = model:FindFirstChild("UpperTorso") :: BasePart?
 	if torso then
 		if spec.id == "cop" then
 			local belly = Instance.new("Part")
 			belly.Name = "AcidBelly"
-			belly.Shape = Enum.PartType.Ball
+			belly.Shape = if blocky then Enum.PartType.Block else Enum.PartType.Ball
 			belly.Size = Vector3.new(1.75, 1.55, 1.55)
 			belly.Material = Enum.Material.Neon
 			belly.Color = Color3.fromRGB(118, 224, 52)
@@ -271,13 +278,13 @@ local function buildFallbackTemplate(spec: ZData.Spec): Model
 			c4.Material = Enum.Material.Neon
 			c4.Color = Color3.fromRGB(64, 242, 86)
 			c4.CanCollide, c4.CanQuery, c4.Massless = false, true, true
-			c4.CFrame = torso.CFrame * CFrame.new(0, 0.15, -0.78)
+			c4.CFrame = torso.CFrame * CFrame.new(0, 0.15, if blocky then -1.12 else -0.78)
 			c4.Parent = model
 			local pl = Instance.new("PointLight")
 			pl.Name = "C4Light"
 			pl.Color = Color3.fromRGB(64, 242, 86)
-			pl.Brightness = 2
-			pl.Range = 12
+			pl.Brightness = 0.7
+			pl.Range = 6
 			pl.Parent = c4
 			local wc = Instance.new("WeldConstraint")
 			wc.Part0, wc.Part1 = torso, c4
@@ -365,7 +372,7 @@ local function getTemplate(id: string): Model
 		return cached
 	end
 	local spec = ZData.ALL[id] or ZData.ALL.drifter
-	local imported = findImportedModel(spec.model)
+	local imported = if ServerStorage:GetAttribute("BlockyZombies") then nil else findImportedModel(spec.model)
 	local tpl: Model
 	if imported then
 		tpl = imported:Clone()
@@ -375,7 +382,7 @@ local function getTemplate(id: string): Model
 			end
 		end
 	else
-		if not warnedMissing then
+		if not warnedMissing and not ServerStorage:GetAttribute("BlockyZombies") then
 			warnedMissing = true
 			warn("ServerStorage.Zombies models not imported yet; using weathered R15 fallback rigs until upload_zombies/*.glb are placed in ServerStorage.Zombies")
 		end

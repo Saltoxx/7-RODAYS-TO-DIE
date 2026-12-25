@@ -136,7 +136,7 @@ function Survivor.body(): Model
 end
 
 -- CLOTHES: `on` puts a block on a limb; the numbers are its size and where it sits, from the middle of that limb. Front is -Z. ------------
-type On = (limb: string, size: Vector3, at: Vector3, color: Color3, material: Enum.Material?, turn: CFrame?) -> ()
+export type On = (limb: string, size: Vector3, at: Vector3, color: Color3, material: Enum.Material?, turn: CFrame?) -> ()
 local function dark(c: Color3, by: number): Color3
 	return c:Lerp(Color3.new(0.06, 0.05, 0.04), by)
 end
@@ -533,22 +533,9 @@ local ARMOR: { [string]: (on: On, set: string, c: Color3) -> () } = {
 	end,
 }
 
--- Puts a look, and the armour worn over it, on a body. Safe to call again on somebody already dressed.
-function Survivor.dress(model: Model, look: Look, armor: { [string]: Items.Stack }?)
-	for _, d in model:GetDescendants() do
-		if d.Name == "Wear" then
-			d:Destroy()
-		end
-	end
-	local worn = armor or {}
-	local skin, hair, dye, outfit = SKINS[look.skin], TINTS[look.tint], DYES[look.dye], OUTFITS[look.outfit]
-	local function paint(name: string, color: Color3, material: Enum.Material)
-		local limb = model:FindFirstChild(name) :: BasePart?
-		if limb then
-			limb.Color, limb.Material = color, material
-		end
-	end
-	local function on(limbName: string, size: Vector3, at: Vector3, color: Color3, material: Enum.Material?, turn: CFrame?)
+-- Gives back the `on` for one body.
+function Survivor.wearer(model: Model): On
+	return function(limbName: string, size: Vector3, at: Vector3, color: Color3, material: Enum.Material?, turn: CFrame?)
 		local limb = model:FindFirstChild(limbName) :: BasePart?
 		if not limb then
 			return
@@ -565,6 +552,24 @@ function Survivor.dress(model: Model, look: Look, armor: { [string]: Items.Stack
 		weld.Parent = p
 		p.Parent = limb
 	end
+end
+
+-- Puts a look, and the armour worn over it, on a body. Safe to call again on somebody already dressed.
+function Survivor.dress(model: Model, look: Look, armor: { [string]: Items.Stack }?)
+	for _, d in model:GetDescendants() do
+		if d.Name == "Wear" then
+			d:Destroy()
+		end
+	end
+	local worn = armor or {}
+	local skin, hair, dye, outfit = SKINS[look.skin], TINTS[look.tint], DYES[look.dye], OUTFITS[look.outfit]
+	local function paint(name: string, color: Color3, material: Enum.Material)
+		local limb = model:FindFirstChild(name) :: BasePart?
+		if limb then
+			limb.Color, limb.Material = color, material
+		end
+	end
+	local on = Survivor.wearer(model)
 	paint("Head", skin, SKIN)
 	paint("UpperTorso", outfit.shirt(dye), FABRIC)
 	paint("LowerTorso", outfit.legs, FABRIC)
