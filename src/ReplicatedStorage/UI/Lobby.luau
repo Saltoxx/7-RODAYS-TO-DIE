@@ -74,8 +74,8 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	local compact = view.compact
 	local X = if compact then 14 else 52
 	local W = if compact then 214 else 318
-	local ROW = if compact then 44 else 50
-	local TITLE = if compact then 82 else 122 -- as wide as the list under it
+	local ROW = if compact then 40 else 50
+	local TITLE = if compact then 64 else 122 -- as wide as the list under it; smaller on a phone, so the last button fits
 	local top = if compact then 50 else math.max(64, view.h * 0.13)
 	local lobby = {}
 	local page: string? = nil
@@ -130,7 +130,7 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	end
 
 	-- the main list
-	local y = top + TITLE * 1.27 + (if compact then 12 else 28)
+	local y = top + TITLE * 1.27 + (if compact then 6 else 28)
 	local function entry(name: string, glyph: string, words: string, main: boolean, press: () -> ())
 		local h = if main and not compact then ROW + 14 else ROW
 		local button = Kit.button(root, X, y, W, h, press)
