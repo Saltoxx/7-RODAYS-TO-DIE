@@ -394,6 +394,28 @@ local function spawnCourierSatchel(player: Player, pos: Vector3): Model
 	return m
 end
 
+local function newJob(traderId: string, kind: string, tier: number, cityName: string, targetPos: Vector3, done: number): QuestState
+	local clear = kind == "clear"
+	local total = if clear then 4 + tier * 2 else 1
+	return {
+		traderId = traderId,
+		kind = kind,
+		tier = tier,
+		title = if clear then "Clear Infected" else "Fetch Supplies",
+		cityName = cityName,
+		targetPos = targetPos,
+		done = math.min(done, total),
+		total = total,
+		ready = done >= total,
+		infected = if clear then {} else nil,
+	}
+end
+
+local function putSatchel(player: Player, q: QuestState)
+	local satchel = spawnCourierSatchel(player, q.targetPos)
+	q.satchel, q.targetPos = satchel, satchel:GetPivot().Position
+end
+
 function Traders.acceptQuest(player: Player, traderId: string, kind: string): (boolean, string)
 	local t = Traders.ALL[traderId]
 	if not t then
@@ -416,34 +438,13 @@ function Traders.acceptQuest(player: Player, traderId: string, kind: string): (b
 	local tier = pq.tier
 
 	if kind == "clear" then
-		pq.active = {
-			traderId = traderId,
-			kind = "clear",
-			tier = tier,
-			title = "Clear Infected",
-			cityName = city.displayName,
-			targetPos = targetPos,
-			done = 0,
-			total = 4 + tier * 2,
-			ready = false,
-			infected = {},
-		}
+		pq.active = newJob(traderId, kind, tier, city.displayName, targetPos, 0)
 		syncQuestAttrs(player)
 		return true, `Accepted Tier {tier} Clear in {city.displayName} (Follow gold compass pin!)`
 	elseif kind == "fetch" then
-		local satchel = spawnCourierSatchel(player, targetPos)
-		pq.active = {
-			traderId = traderId,
-			kind = "fetch",
-			tier = tier,
-			title = "Fetch Supplies",
-			cityName = city.displayName,
-			targetPos = satchel:GetPivot().Position,
-			done = 0,
-			total = 1,
-			ready = false,
-			satchel = satchel,
-		}
+		local job = newJob(traderId, kind, tier, city.displayName, targetPos, 0)
+		pq.active = job
+		putSatchel(player, job)
 		syncQuestAttrs(player)
 		return true, `Accepted Tier {tier} Fetch in {city.displayName} (Follow gold compass pin!)`
 	end
@@ -566,15 +567,26 @@ function Traders.turnIn(player: Player, read: { [string]: number }): (boolean, s
 	return true, msg, dukes, xp, rewards
 end
 
--- How far a survivor has come with the traders. The job they are on is not kept.
+-- How far a survivor has come with the traders, and the job they are on.
 function Traders.progress(player: Player): any
 	local pq = getPData(player)
-	return { tier = pq.tier, inTier = pq.completedInTier, total = pq.totalCompleted, paid = pq.paid }
+	local q = pq.active
+	return {
+		tier = pq.tier, inTier = pq.completedInTier, total = pq.totalCompleted, paid = pq.paid,
+		job = if q then { trader = q.traderId, kind = q.kind, tier = q.tier, done = q.done, x = q.targetPos.X, y = q.targetPos.Y, z = q.targetPos.Z } else nil,
+	}
 end
 
-function Traders.setProgress(player: Player, saved: any)
-	local pq = getPData(player)
-	pq.tier, pq.completedInTier, pq.totalCompleted, pq.paid = saved.tier, saved.inTier, saved.total, saved.paid
+-- The saved job as it goes on, or nothing if its trader or its place is no longer on the map.
+local function loadJob(job: any): QuestState?
+	local t = Traders.ALL[job.trader]
+	local city = t and Town.BY_ID[t.cityId]
+	if not city or (job.kind ~= "clear" and job.kind ~= "fetch") then
+		return nil
+	end
+	local q = newJob(job.trader, job.kind, job.tier, city.displayName, Vector3.new(job.x, job.y, job.z), job.done)
+	local moved = math.max(math.abs(job.x - city.x), math.abs(job.z - city.z)) > 110 -- jobs are given within 95 of the middle
+	return if moved and not q.ready then nil else q
 end
 
 function Traders.cleanupPlayer(player: Player)
@@ -583,6 +595,23 @@ function Traders.cleanupPlayer(player: Player)
 		pq.active.satchel:Destroy()
 	end
 	playerQuests[player] = nil
+end
+
+-- False if they were on a job that can no longer be done.
+function Traders.setProgress(player: Player, saved: any): boolean
+	Traders.cleanupPlayer(player)
+	local pq = getPData(player)
+	pq.tier, pq.completedInTier, pq.totalCompleted, pq.paid = saved.tier, saved.inTier, saved.total, saved.paid
+	local fine, job = true, nil
+	if saved.job then
+		fine, job = pcall(loadJob, saved.job)
+	end
+	pq.active = if fine then job else nil
+	if job and fine and job.kind == "fetch" and not job.ready then
+		putSatchel(player, job)
+	end
+	syncQuestAttrs(player)
+	return not saved.job or pq.active ~= nil
 end
 
 function Traders.start(spawnZ: (kind: string?, at: Vector3, opts: any) -> Model?, notify: (player: Player, msg: string, col: string?) -> ())

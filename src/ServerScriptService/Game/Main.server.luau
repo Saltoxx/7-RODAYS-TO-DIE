@@ -62,6 +62,7 @@ type Data = {
 	god: boolean, infAmmo: boolean, speedMult: number, diedOnce: boolean,
 	save: string, -- new, loading, or what Save.load answered
 	entering: boolean, unsaved: boolean, -- unsaved: told their saves cannot be reached, and may play anyway
+	lostJob: boolean?, -- the trader job in their save can no longer be done
 	home: { day: number, clock: number, every: number, rules: Rules.Set? }?, -- their own world as they last left it, for the menu
 	stamp: number, -- when the save they came from was made
 	was: any, spot: Vector3?, health: number?,
@@ -487,7 +488,7 @@ function DO.sync(player)
 end
 
 -- SAVING -----------------------------------------------------------------------------------------------------------------------------------
--- Not kept: loose things on the ground, zombies, airdrops, felled trees and the job a trader gave out.
+-- Not kept: loose things on the ground, zombies, airdrops and felled trees.
 local function starter(data: Data)
 	data.belt = { Items.new("woodclub", 1), Items.new("torch", 1), Items.new("bandage", 2), Items.new("can", 1), Items.new("water", 2) }
 	data.bag, data.armor, data.held, data.queue = { Items.new("cloth", 4) }, {}, 1, {}
@@ -556,7 +557,7 @@ local function unpackSurvivor(player: Player, data: Data, saved: any)
 	data.prog = prog
 	data.look, data.settings = Survivor.clean(saved.look), Rules.pick(Rules.SETTINGS, saved.settings)
 	player:SetAttribute("Kills", saved.kills)
-	Traders.setProgress(player, saved.trader)
+	data.lostJob = not Traders.setProgress(player, saved.trader)
 end
 
 local function showHome(player: Player, data: Data)
@@ -667,7 +668,7 @@ local function openWorld(player: Player, data: Data, sent: any, erase: any): str
 		if saved then
 			starter(data)
 			player:SetAttribute("Kills", 0)
-			Traders.setProgress(player, { tier = 1, inTier = 0, total = 0 })
+			data.lostJob = not Traders.setProgress(player, { tier = 1, inTier = 0, total = 0 })
 		end
 	end
 	hordeEvery, hoursPerSec = world.rules.every, 24 / (world.rules.length * 60)
@@ -733,6 +734,10 @@ local function enter(player: Player, data: Data, sent: any, erase: any): string?
 	end
 	if data.save ~= "ready" or not world.key then
 		say(player, "This world is not being saved", "red")
+	end
+	if data.lostJob then
+		data.lostJob = nil
+		say(player, "Your trader job can't be finished any more, so it was cancelled. Ask any trader for a new one", "red")
 	end
 	return nil
 end
