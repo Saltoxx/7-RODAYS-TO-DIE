@@ -607,6 +607,17 @@ function Hands.new(state: any, act: any)
 		local now, server = os.clock(), workspace:GetServerTimeNow()
 		local myChar = me.Character
 		local myHeld = myChar and myChar:FindFirstChild("Held") :: Model?
+		if myChar then -- Roblox hides your own limbs in first person, but not clothes put on afterwards
+			for _, limb in myChar:GetChildren() do
+				if limb:IsA("BasePart") then
+					for _, piece in limb:GetChildren() do
+						if piece.Name == "Wear" then
+							(piece :: BasePart).LocalTransparencyModifier = limb.LocalTransparencyModifier
+						end
+					end
+				end
+			end
+		end
 		if myHeld ~= lastHeld then
 			lastHeld = myHeld
 			reloadFrom, swingAt, landed, kick = -9, -9, true, 0

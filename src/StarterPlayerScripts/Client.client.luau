@@ -543,7 +543,7 @@ local function lookAround()
 			if wireSource and wireSource.Parent and wireSource ~= focusBase then
 				hud.lookRaw(`[LMB] Connect Wire -> {piece.name}`, `From {wireSource:GetAttribute("Piece") or "Source"}`)
 			else
-				hud.lookRaw(`[LMB] Start Wire from {piece.name}`, "Then Left-Click a trap, light, or fence post")
+				hud.lookRaw(`[LMB] Start Wire from {piece.name}`, "Then to a trap, light, or fence post")
 			end
 			return
 		end
@@ -555,7 +555,7 @@ local function lookAround()
 			local on = focusBase:GetAttribute("GenOn") == true
 			local fuel = (focusBase:GetAttribute("GenFuel") or 0) :: number
 			local loadW = (focusBase:GetAttribute("GenLoad") or 0) :: number
-			hud.look(`{if on then "Stop" else "Start"} Generator (Fuel {fuel}/200 · {loadW}W/300W)`, "Hold Gas Can + [E] to refuel · Use Wire Tool [LMB] to connect traps")
+			hud.look(`{if on then "Stop" else "Start"} Generator (Fuel {fuel}/200 · {loadW}W/300W)`, "Hold a Gas Can to refuel · Use a Wire Tool to connect traps")
 			return
 		elseif piece and piece.station then
 			hud.look(`Use {piece.name}`, upNote or "Crafting Station")
@@ -659,6 +659,43 @@ local function vehicleAct(what: string)
 		send("vehicle", what, focusVehicle)
 	end
 end
+-- Left click, right trigger or the fist button; right click, left trigger or the aim button
+local function primary()
+	if free() then
+		local heldStack = state.belt[state.held]
+		if heldStack and heldStack.id == "wiretool" and focusBase then
+			local pid = focusBase:GetAttribute("Piece") :: string?
+			local piece = if pid then Building.PIECES[pid] else nil
+			if piece and piece.electric then
+				if not wireSource or not wireSource.Parent or wireSource == focusBase then
+					wireSource = focusBase
+					say(`Wire started on {piece.name} — now pick another electric device`)
+				else
+					send("wire", wireSource, focusBase)
+					wireSource = nil
+				end
+				return
+			end
+		end
+		if builder and builder.active() then
+			builder.tryPlace()
+		else
+			hands.press(true)
+		end
+	end
+end
+local function secondary(on: boolean)
+	if not free() then
+		return
+	end
+	local stack = state.belt[state.held]
+	local item = stack and Items.ALL[stack.id]
+	if item and item.upgradePower and focusBase then
+		send("upgrade", focusBase)
+		return
+	end
+	hands.aim(on)
+end
 local function lights()
 	if free() and state.driving then
 		send("vehicle", "lights")
@@ -709,7 +746,7 @@ function build()
 			free = Rect.new(0, 0, space.X, 0)
 		end
 		view = {
-			w = space.X / scale, h = space.Y / scale, compact = compact, touch = touch,
+			w = space.X / scale, h = space.Y / scale, compact = compact, touch = touch, pad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad,
 			topLeft = math.max(0, free.Min.X - gui.AbsolutePosition.X) / scale,
 			topRight = math.min(space.X, free.Max.X - gui.AbsolutePosition.X) / scale,
 		}
@@ -719,11 +756,10 @@ function build()
 
 	hud = Hud.new(roots[1], view, state, {
 		use = function() use() end,
-		hit = function()
-			if builder and builder.active() then
-				builder.tryPlace()
+		hit = function(on: boolean)
+			if on then
+				primary()
 			else
-				hands.press(true)
 				hands.press(false)
 			end
 		end,
@@ -734,7 +770,7 @@ function build()
 				hands.reload()
 			end
 		end,
-		aim = function() hands.aim(not hands.isAiming()) end,
+		aim = function() secondary(not hands.isAiming()) end,
 		bag = function() setMenu("craft") end,
 		hold = hold,
 		toggleHorde = function() setHorde(not state.horde) end,
@@ -860,42 +896,8 @@ bind("Drop", { Enum.KeyCode.G }, function()
 		send("drop", "belt", state.held)
 	end
 end)
-bind("Swing", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, function()
-	if free() then
-		local heldStack = state.belt[state.held]
-		if heldStack and heldStack.id == "wiretool" and focusBase then
-			local pid = focusBase:GetAttribute("Piece") :: string?
-			local piece = if pid then Building.PIECES[pid] else nil
-			if piece and piece.electric then
-				if not wireSource or not wireSource.Parent or wireSource == focusBase then
-					wireSource = focusBase
-					say(`Wire started on {piece.name} — Left-Click another electric device`)
-				else
-					send("wire", wireSource, focusBase)
-					wireSource = nil
-				end
-				return
-			end
-		end
-		if builder and builder.active() then
-			builder.tryPlace()
-		else
-			hands.press(true)
-		end
-	end
-end, function() hands.press(false) end)
-bind("Aim", { Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2 }, function()
-	if not free() then
-		return
-	end
-	local stack = state.belt[state.held]
-	local item = stack and Items.ALL[stack.id]
-	if item and item.upgradePower and focusBase then
-		send("upgrade", focusBase)
-		return
-	end
-	hands.aim(true)
-end, function() hands.aim(false) end)
+bind("Swing", { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, primary, function() hands.press(false) end)
+bind("Aim", { Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2 }, function() secondary(true) end, function() hands.aim(false) end)
 bind("Sprint", { Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3 }, function() sprint(true) end, function() sprint(false) end)
 bind("CrouchToggle", { Enum.KeyCode.C, Enum.KeyCode.ButtonR3 }, crouch)
 bind("CrouchHold", { Enum.KeyCode.LeftControl }, function()
@@ -936,7 +938,6 @@ end
 for name, pad in {
 	NextItem = { Enum.KeyCode.ButtonR1, function() cycle(1) end }, PadRight = { Enum.KeyCode.DPadRight, function() cycle(1) end }, PadLeft = { Enum.KeyCode.DPadLeft, function() cycle(-1) end },
 	PadMap = { Enum.KeyCode.DPadUp, function() setMap(true) end },
-	PadVehicle = { Enum.KeyCode.DPadDown, function() if state.driving then lights() else vehicleAct("trunk") end end },
 } :: { [string]: { any } } do
 	bind(name, { pad[1] }, function()
 		if free() then
@@ -944,6 +945,27 @@ for name, pad in {
 		end
 	end)
 end
+local padDown = 0 -- when the vehicle button went down; a tap opens the trunk, holding it packs the vehicle up
+bind("PadVehicle", { Enum.KeyCode.DPadDown }, function()
+	if not free() then
+		return
+	elseif state.driving then
+		return lights()
+	end
+	local mine = os.clock()
+	padDown = mine
+	task.delay(0.6, function()
+		if padDown == mine then
+			padDown = 0
+			vehicleAct("pack")
+		end
+	end)
+end, function()
+	if padDown > 0 then
+		padDown = 0
+		vehicleAct("trunk")
+	end
+end)
 UserInputService.InputChanged:Connect(function(input, processed)
 	if not processed and input.UserInputType == Enum.UserInputType.MouseWheel and not state.lobby and free() then
 		cycle(if input.Position.Z > 0 then -1 else 1)

@@ -220,7 +220,7 @@ function Airdrops.trigger(nearPos: Vector3?): Vector3
 	local dropY = groundPos.Y + 260
 
 	if onSayAll then
-		onSayAll("SUPPLY AIRDROP INCOMING — CHECK MAP [M]", "green")
+		onSayAll("SUPPLY AIRDROP INCOMING — CHECK YOUR MAP", "green")
 	end
 
 	-- Fly cargo plane overhead along a random heading passing right over (tx, dropY + 55, tz)

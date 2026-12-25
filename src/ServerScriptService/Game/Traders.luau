@@ -356,7 +356,7 @@ local function spawnCourierSatchel(player: Player, pos: Vector3): Model
 	lbl.Size = UDim2.fromScale(1, 1)
 	lbl.BackgroundColor3 = Color3.fromRGB(20, 20, 18)
 	lbl.BackgroundTransparency = 0.2
-	lbl.Text = "COURIER SATCHEL [E]"
+	lbl.Text = "COURIER SATCHEL"
 	lbl.TextColor3 = Color3.fromRGB(255, 224, 72)
 	lbl.Font = Enum.Font.Oswald
 	lbl.TextScaled = true

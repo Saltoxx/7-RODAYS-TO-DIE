@@ -5,13 +5,13 @@ local ServerStorage = game:GetService("ServerStorage")
 local M = Enum.Material
 local rgb = Color3.fromRGB
 
-local STAKES, HANDLE, STEEL = rgb(116, 104, 90), rgb(110, 96, 80), rgb(150, 154, 160)
+local STAKES, HANDLE, STEEL = rgb(100, 98, 94), rgb(110, 96, 80), rgb(150, 154, 160)
 -- trim = { shape, size, middle, material, colour }, laid over the mesh in its own space
 type Plain = { material: Enum.Material, color: Color3, trim: { { any } }? }
 local PLAIN: { [string]: Plain } = {
 	["rbxassetid://112416405517469"] = { material = M.WoodPlanks, color = STAKES }, -- SpikeTrap
 	["rbxassetid://73684479468421"] = { material = M.WoodPlanks, color = STAKES }, -- Palisade
-	["rbxassetid://83515472892421"] = { material = M.WoodPlanks, color = rgb(116, 104, 90) }, -- WoodenClub
+	["rbxassetid://83515472892421"] = { material = M.WoodPlanks, color = rgb(100, 98, 94) }, -- WoodenClub
 	["rbxassetid://129453174532397"] = { material = M.Metal, color = rgb(58, 74, 96) }, -- Crowbar
 	["rbxassetid://133963367434880"] = { -- NailBat
 		material = M.WoodPlanks,

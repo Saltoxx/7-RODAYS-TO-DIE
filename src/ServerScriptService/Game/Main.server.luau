@@ -1706,7 +1706,7 @@ function DO.deployVehicle(player, data)
 		sync(player)
 		equip(player)
 	end
-	say(player, `Deployed {item.name} ([E] Drive, [T] Trunk, [R] Refuel, [P] Pack)`, "green")
+	say(player, `Deployed {item.name}. Look at it to drive, refuel or pack it up`, "green")
 end
 
 function DO.vehicle(player, data, action, target)
