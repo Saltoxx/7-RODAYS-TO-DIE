@@ -46,7 +46,7 @@ Traders.ALL = {
 			{ id = "bow", n = 1, price = 110, grade = 2 },
 			{ id = "arrows", n = 20, price = 55 },
 			{ id = "tape", n = 4, price = 70 },
-			{ id = "nails", n = 40, price = 65 },
+			{ id = "nails", n = 40, price = 95 },
 			{ id = "forge", n = 1, price = 320 },
 			{ id = "mag_cooking", n = 1, price = 120 },
 			{ id = "mag_forge", n = 1, price = 140 },
@@ -266,7 +266,7 @@ function Traders.payload(player: Player, traderId: string): any?
 			cityName = city.displayName,
 			dukes = 180 * tier,
 			xp = 150 * tier,
-			bonus = if tier == 1 and pq.completedInTier == 1 then "FREE BICYCLE!" elseif tier >= 4 then "High-Tier Ammo + Mag" else "Meds + Crafting Mag",
+			bonus = if tier == 1 and pq.completedInTier == 1 then "FREE BICYCLE!" elseif tier >= 4 then "Forged Steel, First Aid + Mag" else "First Aid, Ammo + Mag",
 		},
 		{
 			kind = "fetch",
@@ -275,7 +275,7 @@ function Traders.payload(player: Player, traderId: string): any?
 			cityName = city.displayName,
 			dukes = 160 * tier,
 			xp = 135 * tier,
-			bonus = if tier == 1 and pq.completedInTier == 1 then "FREE BICYCLE!" elseif tier >= 4 then "Forged Steel + Mag" else "Supply Bundle + Mag",
+			bonus = if tier == 1 and pq.completedInTier == 1 then "FREE BICYCLE!" elseif tier >= 4 then "Forged Steel, First Aid + Mag" else "First Aid, Ammo + Mag",
 		},
 	}
 	-- Filter stock so items added in later phases (e.g. armor/mods) never crash if absent
