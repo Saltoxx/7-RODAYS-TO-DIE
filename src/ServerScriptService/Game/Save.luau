@@ -14,7 +14,7 @@ Save.EVERY = 40 -- seconds between saves; three chances before the lease runs ou
 Save.mocked = false
 Save.closing = false -- the server is shutting down
 
-type Record = { schema: number, token: string?, ends: number?, data: any }
+type Record = { schema: number, token: string?, ends: number?, job: string?, data: any } -- job: the server that has it
 local tokens: { [string]: string } = {} -- keys this server owns
 local store: any = nil
 
@@ -89,7 +89,7 @@ local function update(key: string, times: number, change: (Record?) -> Record?):
 	return false
 end
 
--- "ready" and what was saved (nil if nothing was), "locked" while another server has it, "failed" if it could not be read.
+-- "ready" and what was saved (nil if nothing was), "locked" and that server's JobId while another server has it, "failed" if it could not be read.
 function Save.load(key: string): (string, any)
 	local token = HttpService:GenerateGUID(false)
 	for try = 1, 5 do
@@ -101,11 +101,11 @@ function Save.load(key: string): (string, any)
 				return nil
 			end
 			if old and old.token and old.token ~= token and (old.ends or 0) > now then
-				status = "locked"
+				status, data = "locked", old.job
 				return nil
 			end
 			status, data = "ready", old and old.data
-			return { schema = SCHEMA, token = token, ends = now + LEASE, data = data }
+			return { schema = SCHEMA, token = token, ends = now + LEASE, job = game.JobId, data = data }
 		end)
 		if not reached then
 			return "failed", nil
@@ -113,7 +113,7 @@ function Save.load(key: string): (string, any)
 			tokens[key] = token
 			return status, data
 		elseif status == "failed" or try == 5 then
-			return status, nil
+			return status, data
 		end
 		task.wait(3) -- the server they just left may still be saving
 	end
@@ -136,6 +136,7 @@ function Save.write(key: string, data: any, release: boolean?): boolean
 			schema = SCHEMA,
 			token = if release then nil else token,
 			ends = if release then nil else os.time() + LEASE,
+			job = if release then nil else game.JobId,
 			data = if data == nil then old.data else data,
 		}
 	end)

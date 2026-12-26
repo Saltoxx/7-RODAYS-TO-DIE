@@ -2,6 +2,7 @@
 -- The server's side of the game: it owns every inventory and decides what each request really does.
 -- Clients ask through Remotes.Act and are told through Remotes.Tell.
 local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
 local Players = game:GetService("Players")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -67,6 +68,7 @@ type Data = {
 	home: { day: number, clock: number, every: number, rules: Rules.Set? }?, -- their own world as they last left it, for the menu
 	stamp: number, -- when the save they came from was made
 	was: any, spot: Vector3?, health: number?,
+	friends: { [number]: boolean }, -- on Roblox, as they were when they came in
 	look: Survivor.Look, settings: { [string]: any }, changed: boolean, -- changed: on the menu, so it has to be saved from there
 }
 local all: { [Player]: Data } = {}
@@ -88,7 +90,7 @@ local hordeEvery = 7
 local pauseClock = false
 local hoursPerSec = 24 / (60 * 60)
 -- none until the first survivor goes in; it is theirs, and it is saved under their key while this server holds it.
-local world = { state = "none", key = nil :: string?, id = "", rules = Rules.clean(nil), lost = false,
+local world = { state = "none", key = nil :: string?, host = 0, id = "", rules = Rules.clean(nil), lost = false,
 	people = {} :: { [string]: any }, missed = 0 } -- people: the newest copy of each survivor here, saved with the world
 
 local function syncClock()
@@ -313,6 +315,25 @@ local function near(player: Player, thing: any): Vector3?
 	return nil
 end
 
+-- May this survivor use and change what `owner` has built or owns? Themselves, their Roblox friends and their party may.
+-- So may whoever's world it is, once the owner has left, or nobody could ever clear up after a guest.
+local function trusted(player: Player, owner: number): boolean
+	if owner == player.UserId or all[player].friends[owner] then
+		return true
+	end
+	local other = Players:GetPlayerByUserId(owner)
+	if not other then
+		return world.host == player.UserId
+	end
+	return player.PartyId ~= "" and other.PartyId == player.PartyId
+end
+
+local function claimed(player: Player, at: Vector3): boolean
+	return Base.claimed(at, function(owner)
+		return trusted(player, owner)
+	end)
+end
+
 -- For a first touch: in reach, and not through a wall.
 local function reached(player: Player, thing: any): boolean
 	return near(player, thing) ~= nil and World.sees(player.Character :: Model, thing)
@@ -419,6 +440,8 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any, ce
 		-- the client names the cell it showed; it has to be the ground next to the point that was hit
 		if typeof(cell) ~= "Vector3" or cell ~= cell:Floor() or ((cell + Vector3.one / 2) * 4 - at).Magnitude > 6 then
 			return
+		elseif claimed(player, at) then
+			return say(player, "Another survivor's Base Marker protects this ground", "red")
 		end
 		local res = Dig.strike(cell, math.round(item.dig * qMult * minerMult), math.round((item.rock or item.dig) * qMult * minerMult))
 		if res.hp == res.maxHp and not res.carved then
@@ -446,8 +469,12 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any, ce
 	-- Damaging Player-Built Base Blocks
 	if baseBlock then
 		local dmg = math.round(((item :: any)[baseBlock.piece.made] or item.damage or 5) * qMult * minerMult)
-		if Base.isClaimedByOther(baseBlock.model, player) then
-			dmg = math.max(1, math.floor(dmg * 0.25))
+		if not trusted(player, baseBlock.owner) then
+			local piece = baseBlock.piece
+			if piece.storage or piece.isBedroll or piece.isClaim or claimed(player, baseBlock.model:GetPivot().Position) then
+				return say(player, "That belongs to another survivor", "red")
+			end
+			dmg = math.max(1, math.floor(dmg * 0.25)) -- so that nobody can wall somebody in for good
 		end
 		local broken, hp, maxHp, bName = Base.damage(baseBlock.model, dmg)
 		Tell:FireClient(player, "bHit", bName, hp, maxHp)
@@ -644,7 +671,16 @@ local function openWorld(player: Player, data: Data, sent: any, erase: any): str
 	if data.save == "ready" then
 		status, saved = Save.load(key)
 	end
-	if status == "locked" then
+	if status == "locked" then -- others still play in it, or that server is about to close
+		if type(saved) == "string" and saved ~= "" and saved ~= game.JobId then
+			local options = Instance.new("TeleportOptions")
+			options.ServerInstanceId = saved
+			local ok, err = pcall(TeleportService.TeleportAsync, TeleportService, game.PlaceId, { player }, options)
+			if ok then
+				return "Your world is open on another server. Taking you there. If nothing happens, try again in a minute"
+			end
+			warn(`Could not send {player.UserId} to their world: {err}`)
+		end
 		return "Your world is still open on another server. Try again in a minute"
 	elseif status == "failed" and not data.unsaved then
 		data.unsaved = true
@@ -656,7 +692,7 @@ local function openWorld(player: Player, data: Data, sent: any, erase: any): str
 		showHome(player, data)
 		return `You already have a world, on day {saved.day}. Press START again to erase it`
 	end
-	world.key = if status == "ready" then key else nil
+	world.key, world.host = if status == "ready" then key else nil, player.UserId
 	world.people = {}
 	if saved and sent == nil then
 		local ok, err = pcall(function()
@@ -747,6 +783,10 @@ local function enter(player: Player, data: Data, sent: any, erase: any): string?
 		end
 		Tell:FireClient(player, "held", data.held)
 	end
+	if joined and world.host ~= player.UserId then
+		local host = Players:GetPlayerByUserId(world.host)
+		say(player, `You joined {if host then `{host.DisplayName}'s world` else "a world that was already running"}, on day {worldDay}`)
+	end
 	if joined and sent ~= nil then
 		say(player, "This world was already running, so its own rules stay")
 	end
@@ -776,12 +816,11 @@ local function carry(player: Player, character: Model, to: CFrame)
 	Tell:FireClient(player, "face", to.LookVector)
 end
 
--- Somebody already in this world that they came with: the same party, or one of them joined the other.
--- shortcut: friends who join on their own are not looked up, add IsFriendsWithAsync if players ask for it
+-- Somebody already in this world that they came with: a friend, the same party, or one of them joined the other.
 local function partner(player: Player): Vector3?
 	for other, data in all do
 		if other ~= player and data.playing and data.spot
-			and (player.PartyId ~= "" and other.PartyId == player.PartyId or player.FollowUserId == other.UserId or other.FollowUserId == player.UserId) then
+			and (player.PartyId ~= "" and other.PartyId == player.PartyId or player.FollowUserId == other.UserId or other.FollowUserId == player.UserId or all[player].friends[other.UserId]) then
 			return data.spot
 		end
 	end
@@ -842,6 +881,7 @@ function DO.play(player, data, sent, erase)
 	if not why then
 		wake(player, data)
 		Base.syncMarkers(player)
+		World.showBag(player)
 		data.playing = true
 		DO.sync(player, data)
 	end
@@ -1043,6 +1083,10 @@ end
 function DO.open(player, data, thing)
 	if not reached(player, thing) then
 		return
+	end
+	local owner = thing:GetAttribute("Owner") or thing:GetAttribute("OwnerId")
+	if owner and not trusted(player, owner) then
+		return say(player, "That belongs to another survivor", "red")
 	end
 	local yours = thing:GetAttribute("Dropped") or thing:GetAttribute("BaseBlock") or thing:GetAttribute("Vehicle")
 	local fresh = not yours and not thing:GetAttribute("Searched")
@@ -1644,6 +1688,14 @@ function DO.place(player, data, gx, gy, gz, rot, mount)
 		return
 	end
 	gx, gy, gz, rot = math.round(gx * 32) / 32, math.round(gy * 32) / 32, math.round(gz * 32) / 32, math.round(rot) % 4
+	local at, new = Building.gridToWorld(gx, gy, gz), Building.PIECES[item.place]
+	if claimed(player, at) then
+		return say(player, "This is another survivor's base. Build further away", "red")
+	elseif new.isClaim and Base.strangers(at, new.claimRadius or 110, function(owner)
+		return trusted(player, owner)
+	end) then
+		return say(player, "Another survivor has built here. Put your Base Marker further away", "red")
+	end
 	local ok, msg, model = Base.place(player, item.place, gx, gy, gz, rot, mount)
 	if not ok then
 		if msg then
@@ -1679,7 +1731,7 @@ function DO.fill(player, data, cell)
 		return
 	end
 	data.ready = now + 0.25
-	local why = Dig.refill(cell)
+	local why = if claimed(player, (cell + Vector3.one / 2) * 4) then "Another survivor's Base Marker protects this ground" else Dig.refill(cell)
 	if why then
 		return say(player, why, "red")
 	end
@@ -1751,9 +1803,6 @@ local function usable(player: Player, target: any): (any, Vector3, BasePart)
 end
 
 local function pickUp(player: Player, block: any)
-	if block.owner ~= player.UserId and (block.piece.isBedroll or block.piece.isClaim or Base.isClaimedByOther(block.model, player)) then
-		return say(player, "That belongs to another survivor", "red")
-	end
 	local fuel = Electricity.fuelIn(block.model)
 	local itemId = Base.pickup(block.model)
 	if itemId then
@@ -1773,6 +1822,8 @@ function DO.interact(player, data, target)
 	local block, center, head = usable(player, target)
 	if not block then
 		return
+	elseif not block.piece.station and not trusted(player, block.owner) then -- anybody may cook at a fire
+		return say(player, "That belongs to another survivor", "red")
 	end
 	if block.piece.door then
 		Base.toggleDoor(block.model, head.Position)
@@ -1810,7 +1861,7 @@ function DO.pack(player, _, target)
 	local block = usable(player, target)
 	if not block or not block.piece.pickupItem or not (block.piece.station or block.piece.electric == "generator") then
 		return
-	elseif block.owner ~= player.UserId then
+	elseif not trusted(player, block.owner) then
 		return say(player, "That belongs to another survivor", "red")
 	end
 	pickUp(player, block)
@@ -1827,6 +1878,12 @@ function DO.wire(player, data, fromModel, toModel)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root or (toModel:GetPivot().Position - root.Position).Magnitude > REACH + 8 then
 		return
+	end
+	for _, model in { fromModel, toModel } do
+		local block = Base.getBlock(model)
+		if block and not trusted(player, block.owner) then
+			return say(player, "That belongs to another survivor", "red")
+		end
 	end
 	local ok, msg = Electricity.wire(fromModel, toModel)
 	say(player, msg, if ok then "green" else "red")
@@ -1875,6 +1932,10 @@ function DO.vehicle(player, data, action, target)
 	if not entry or not root or (entry.chassis.Position - root.Position).Magnitude > 18 then
 		return
 	end
+	-- Beside whoever drives it anybody may sit, and anybody may give it gas
+	if (action == "trunk" or action == "pack" or action == "mount" and not entry.seat.Occupant) and not trusted(player, entry.ownerId) then
+		return say(player, "That belongs to another survivor", "red")
+	end
 	if action == "mount" then
 		if not Vehicles.mount(player, entry.model) then
 			say(player, "Vehicle seats are full", "red")
@@ -1906,9 +1967,6 @@ function DO.vehicle(player, data, action, target)
 		local ok, msg = Vehicles.refuel(entry.model, 65)
 		say(player, msg, if ok then "green" else "red")
 	elseif action == "pack" then
-		if entry.ownerId ~= player.UserId and Players:GetPlayerByUserId(entry.ownerId) then
-			return say(player, "That belongs to another survivor", "red")
-		end
 		local kind, err, fuel = Vehicles.packUp(entry.model)
 		if not kind then
 			return say(player, err or "Cannot pack vehicle", "red")
@@ -2285,13 +2343,30 @@ local function join(player: Player)
 		playing = false, sprint = false, aim = false, crouch = false, tired = 0, ready = 0, swing = nil, reloading = 0, tokens = 40, dirty = false,
 		bleed = 0, infection = 0, brokenLeg = 0, buffMask = 0, buffSnack = 0, buffCoffee = 0, lastFallVy = 0,
 		god = false, infAmmo = false, speedMult = 1, fell = nil,
-		save = "new", entering = false, unsaved = false, home = nil, stamp = 0, was = nil, spot = nil, health = nil,
+		save = "new", entering = false, unsaved = false, home = nil, stamp = 0, was = nil, spot = nil, health = nil, friends = {},
 		look = Survivor.clean(nil), settings = Rules.pick(Rules.SETTINGS, nil), changed = false,
 	}
 	starter(fresh)
 	all[player] = fresh
 	task.spawn(function() -- asking for the rank can take a moment
 		player:SetAttribute("IsAdmin", isAdmin(player))
+	end)
+	task.spawn(function()
+		local ok, err = pcall(function()
+			local pages = Players:GetFriendsAsync(player.UserId)
+			while true do
+				for _, friend in pages:GetCurrentPage() do
+					fresh.friends[friend.Id] = true
+				end
+				if pages.IsFinished then
+					break
+				end
+				pages:AdvanceToNextPageAsync()
+			end
+		end)
+		if not ok then
+			warn(`Could not read the friends of {player.UserId}: {err}`)
+		end
 	end)
 	player:SetAttribute("GodMode", false)
 	player:SetAttribute("InfAmmo", false)
@@ -2327,7 +2402,8 @@ local function join(player: Player)
 			data.spot, data.health = nil, nil
 			data.open, data.swing, data.reloading, data.aim = nil, nil, 0, false
 			if root and next(data.bag) then -- the belt stays with you, the bag stays where you fell
-				World.bag(data.bag, World.ground(root.Position, { character }))
+				World.bag(data.bag, World.ground(root.Position, { character }), player.UserId)
+				say(player, "Your bag is still where you fell. It is marked on your map")
 				data.bag = {}
 				sync(player)
 			end

@@ -119,6 +119,9 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	local townPin = marker("house", 0, Kit.WHITE) -- for a new survivor: the nearest town
 	local townPinEntry = marks[#marks]
 	townPin.Visible = false
+	local bagPin = marker("bag", 0, rgb(255, 112, 96)) -- what they died with
+	local bagPinEntry = marks[#marks]
+	bagPin.Visible = false
 
 	local clock = text(root, "", big, { Position = UDim2.fromOffset(middle - 200, 35), Size = UDim2.fromOffset(400, 24), TextXAlignment = CENTER }, true)
 	local alarm = text(root, "HORDE NIGHT", if compact then 20 else 26, { Position = UDim2.fromOffset(middle - 200, if compact then 54 else 60), Size = UDim2.fromOffset(400, 28), TextXAlignment = CENTER, TextColor3 = rgb(232, 52, 40) }, true)
@@ -580,7 +583,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	end
 
 	self.placeMap = placeMap
-	function self.step(dt: number, yaw: number, hordeBearing: number?, extraBearings: { way: number?, drop: number?, quest: number?, town: number? }?, at: Vector3?)
+	function self.step(dt: number, yaw: number, hordeBearing: number?, extraBearings: { way: number?, drop: number?, quest: number?, town: number?, bag: number? }?, at: Vector3?)
 		if mini and field.Visible then
 			mini.step(dt, at, yaw)
 		end
@@ -603,6 +606,10 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		if hasTown then
 			townPinEntry[2] = (extraBearings :: any).town
 		end
+		local hasBag = extraBearings ~= nil and extraBearings.bag ~= nil
+		if hasBag then
+			bagPinEntry[2] = (extraBearings :: any).bag
+		end
 		for _, mark in marks do
 			local off = (mark[2] - yaw + 180) % 360 - 180
 			local x = off * PER_DEGREE
@@ -615,8 +622,8 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 				activePin = hasDrop
 			elseif mark[1] == questPin then
 				activePin = hasQuest
-			elseif mark[1] == townPin then
-				activePin = hasTown
+			elseif mark[1] == townPin or mark[1] == bagPin then
+				activePin = if mark[1] == townPin then hasTown else hasBag
 				x = math.clamp(x, 12 - compassW / 2, compassW / 2 - 12) -- behind you it waits at the end of the strip
 			end
 			mark[1].Visible = activePin and math.abs(x) < compassW / 2 - (if mark[3] == 1 then 11 else 2)

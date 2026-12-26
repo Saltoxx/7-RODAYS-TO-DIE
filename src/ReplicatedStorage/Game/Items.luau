@@ -143,7 +143,7 @@ Items.ALL = {
 	campfire = { name = "Campfire", text = "Warm firelight for camp, cooking, and boiling water.", model = "Campfire", scale = 0.18, stack = 5, place = "campfire" },
 	floodlight = { name = "Floodlight", text = "High-beam spotlight for Horde Night. Wire it to a generator.", model = "Floodlight", scale = 0.14, stack = 5, place = "floodlight" },
 	bedroll = { name = "Bedroll", text = "Sets your respawn point and keeps ambient zombies from spawning nearby.", model = "Rug", scale = 0.16, tint = Color3.fromRGB(118, 146, 104), stack = 1, place = "bedroll" },
-	claimblock = { name = "Base Marker", text = "Claims your base (110-stud safe zone from ambient spawns & PvP protection).", model = "SteelBlock", scale = 0.2, tint = Color3.fromRGB(122, 198, 134), stack = 1, place = "claimblock" },
+	claimblock = { name = "Base Marker", text = "Protects your base: within 110 studs only you and your friends can build, dig or break things, and no strays appear.", model = "SteelBlock", scale = 0.2, tint = Color3.fromRGB(122, 198, 134), stack = 1, place = "claimblock" },
 	-- electricity grid & powered traps
 	wiretool = { name = "Wire Tool", text = "Hit a Generator with it, then a trap or post, to connect a power wire.", model = "Wrench", scale = 1.15, tint = Color3.fromRGB(246, 206, 66), stack = 1, value = 65 },
 	generator = { name = "Generator", text = "Burns Gas Cans to output 300W to wired traps & lights. Use it to refuel or switch it on.", model = "Generator", scale = 0.14, stack = 1, place = "generator", value = 340 },

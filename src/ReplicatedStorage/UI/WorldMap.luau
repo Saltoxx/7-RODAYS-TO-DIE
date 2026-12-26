@@ -138,7 +138,7 @@ function WorldMap.new(screenRoot: Frame, view: any, state: any, act: any)
 	local rows = math.floor((mapH - afterTp - gap) / 24)
 	for i, l in {
 		{ "pin", "Waypoint", rgb(84, 232, 255) }, { "bag", "Trader", rgb(246, 206, 66) }, { "check", "Your job", rgb(255, 226, 72) }, { "house", "Bedroll", rgb(122, 214, 128) }, { "hammer", "Base", rgb(122, 214, 128) },
-		{ "wheel", "Vehicle", rgb(140, 200, 240) }, { "crate", "Airdrop", rgb(255, 146, 52) }, { "dot", "Survivor", rgb(236, 233, 225) },
+		{ "bag", "Bag you died with", rgb(255, 112, 96) }, { "wheel", "Vehicle", rgb(140, 200, 240) }, { "crate", "Airdrop", rgb(255, 146, 52) }, { "dot", "Survivor", rgb(236, 233, 225) },
 	} :: { { any } } do
 		if i <= rows then
 			MapView.pin(legend, { x = 0, z = 0, glyph = l[1], color = l[3], tag = "" }, 18).Position = UDim2.fromOffset(10, (i - 1) * 24 + 11)

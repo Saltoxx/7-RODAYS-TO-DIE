@@ -170,6 +170,7 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	entry("survivor", "bag", "SURVIVOR", false, flip("survivor"))
 	entry("notes", "look", "FIELD NOTES", false, flip("notes"))
 	entry("settings", "sort", "SETTINGS", false, flip("settings"))
+	entry("feedback", "check", "SEND FEEDBACK", false, act.feedback)
 	lobby.note = text(root, "", if compact then 15 else 18, { Body = true, TextColor3 = Kit.AMBER, Position = UDim2.fromOffset(X, y + (if compact then 2 else 10)), Size = UDim2.fromOffset(view.w - X * 2, 20) }, true)
 
 	-- pages open beside the list

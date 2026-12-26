@@ -848,6 +848,18 @@ function build()
 		send = send,
 	})
 	lobby = Lobby.new(roots[3], view, state, {
+		feedback = function() -- Roblox's own form; the answers are on the Creator Dashboard, under Audience
+			task.spawn(function()
+				local ok, err = pcall(function()
+					game:GetService("SocialService"):PromptFeedbackSubmissionAsync({})
+				end)
+				if not ok then
+					warn(`No feedback form: {err}`)
+					state.lobbyNote = "The feedback form only opens in the published game"
+					lobby.refresh()
+				end
+			end)
+		end,
 		play = function(rules: any?, erase: boolean?)
 			if not state.entering then -- the server answers "playing" or "refused"
 				state.entering, state.lobbyNote = true, "Opening the world..."
@@ -1471,6 +1483,10 @@ RunService.RenderStepped:Connect(function(dt)
 		local qPos = player:GetAttribute("QuestPos")
 		if typeof(qPos) == "Vector3" then
 			extra.quest = bearingTo(qPos)
+		end
+		local bagPos = player:GetAttribute("BagPos")
+		if typeof(bagPos) == "Vector3" then
+			extra.bag = bearingTo(bagPos)
 		end
 		if state.town then
 			extra.town = bearingTo(state.town.at)

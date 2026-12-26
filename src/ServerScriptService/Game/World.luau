@@ -1,5 +1,6 @@
 --!strict
 -- Things in the world: what is inside them, how broken they are, and items lying on the ground.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local Items = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Items"))
@@ -259,8 +260,19 @@ function World.makeContainer(thing: Instance): Items.Store
 	return contents[thing]
 end
 
+-- Shows somebody where the bag they died with last is, or that it is gone.
+function World.showBag(player: Player)
+	local at: Vector3? = nil
+	for _, bag in drops:GetChildren() do -- the newest one comes last
+		if bag:GetAttribute("Owner") == player.UserId then
+			at = (bag :: Model):GetPivot().Position
+		end
+	end
+	player:SetAttribute("BagPos", at)
+end
+
 -- A bag somebody died with.
-function World.bag(store: Items.Store, at: Vector3)
+function World.bag(store: Items.Store, at: Vector3, owner: number?)
 	local bag = (buildings:FindFirstChild("Backpack") :: Model):Clone()
 	bag:SetAttribute("Dropped", true)
 	bag:PivotTo(CFrame.new(at))
@@ -268,6 +280,19 @@ function World.bag(store: Items.Store, at: Vector3)
 	bag:PivotTo(bag:GetPivot() + Vector3.new(at.X - box.X, at.Y - box.Y + size.Y / 2, at.Z - box.Z))
 	remember(contents, bag, store)
 	bag.Parent = drops
+	if owner then -- bags in older saves have none
+		bag:SetAttribute("Owner", owner)
+		local function show()
+			local player = Players:GetPlayerByUserId(owner)
+			if player then
+				World.showBag(player)
+			end
+		end
+		show()
+		bag.Destroying:Once(function()
+			task.defer(show)
+		end)
+	end
 end
 
 function World.mark(thing: Instance)
@@ -347,7 +372,7 @@ function World.snapshot(): any
 	for thing, store in contents do
 		if thing.Name == "Backpack" and thing.Parent == drops then
 			local p = (thing :: Model):GetBoundingBox().Position
-			table.insert(bags, { x = p.X, y = p.Y, z = p.Z, store = Items.pack(store) })
+			table.insert(bags, { x = p.X, y = p.Y, z = p.Z, u = thing:GetAttribute("Owner"), store = Items.pack(store) })
 		end
 	end
 	return { boxes = boxes, bags = bags }
@@ -358,7 +383,7 @@ function World.restore(saved: any)
 		searched[box.at] = { day = box.day, store = Items.load(box.store, Items.LOOT) }
 	end
 	for _, bag in saved.bags do
-		World.bag(Items.load(bag.store, Items.BAG), World.ground(Vector3.new(bag.x, bag.y, bag.z), {}))
+		World.bag(Items.load(bag.store, Items.BAG), World.ground(Vector3.new(bag.x, bag.y, bag.z), {}), bag.u)
 	end
 end
 

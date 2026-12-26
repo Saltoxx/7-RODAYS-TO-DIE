@@ -809,23 +809,30 @@ function Base.isProtectedZone(pos: Vector3): boolean
 	return false
 end
 
--- Reduces PvP damage against another player's claimed blocks by 75%.
-function Base.isClaimedByOther(model: Instance, attacker: Player?): boolean
-	if not attacker then
-		return false
+-- True where a Base Marker stands whose owner has not let this survivor in. `may` answers who has.
+function Base.claimed(pos: Vector3, may: (owner: number) -> boolean): boolean
+	for owner, claim in claims do
+		if claim.model.Parent and not may(owner) then
+			local c = Building.gridToWorld(claim.gx, claim.gy, claim.gz)
+			if (pos.X - c.X) ^ 2 + (pos.Z - c.Z) ^ 2 <= (claim.piece.claimRadius or 110) ^ 2 then
+				return true
+			end
+		end
 	end
-	local blk = Base.getBlock(model)
-	if not blk or blk.owner == attacker.UserId then
-		return false
+	return false
+end
+
+-- True if somebody who has not let this survivor in has built that close.
+function Base.strangers(pos: Vector3, radius: number, may: (owner: number) -> boolean): boolean
+	for _, block in byKey do
+		if not may(block.owner) then
+			local c = Building.gridToWorld(block.gx, block.gy, block.gz)
+			if (pos.X - c.X) ^ 2 + (pos.Z - c.Z) ^ 2 <= radius * radius then
+				return true
+			end
+		end
 	end
-	local claim = claims[blk.owner]
-	if not claim or not claim.model.Parent then
-		return false
-	end
-	local bc = Building.gridToWorld(blk.gx, blk.gy, blk.gz)
-	local cc = Building.gridToWorld(claim.gx, claim.gy, claim.gz)
-	local r = claim.piece.claimRadius or 110
-	return (bc.X - cc.X) ^ 2 + (bc.Z - cc.Z) ^ 2 <= r * r
+	return false
 end
 
 -- Finds the closest blocking or supporting base block near a zombie position (for siege attacks).

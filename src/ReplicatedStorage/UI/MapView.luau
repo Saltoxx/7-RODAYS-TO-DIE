@@ -214,6 +214,7 @@ function MapView.pins(state: any): { Pin }
 	end
 	add(state.waypoint, "pin", rgb(84, 232, 255), "WAYPOINT", true)
 	add(me:GetAttribute("QuestPos"), "check", rgb(255, 226, 72), "JOB", true)
+	add(me:GetAttribute("BagPos"), "bag", rgb(255, 112, 96), "YOUR BAG", true)
 	add(me:GetAttribute("BedrollPos"), "house", rgb(122, 214, 128), "BEDROLL", true)
 	add(me:GetAttribute("ClaimPos"), "hammer", rgb(122, 214, 128), "BASE")
 	for _, d in list("Airdrops") do
