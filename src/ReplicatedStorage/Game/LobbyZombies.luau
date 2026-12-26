@@ -1,6 +1,6 @@
 --!strict
--- Client-only main menu diorama: a couple of lone zombies occasionally shamble past the camera
--- through the misty pines above Harlow, exiting cleanly off-screen between quiet intervals.
+-- Client-only main menu diorama: a few lone zombies shamble back and forth past the camera
+-- through the misty pines above Harlow, turning round out of sight.
 -- Automatically uses ReplicatedStorage.ZombieModels (upgrading to Blender GLBs once imported).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,26 +14,39 @@ local rad, sin, cos = math.rad, math.sin, math.cos
 local r = Random.new()
 
 -- Lobby camera sits at (500, 125.5, -150) looking West toward (400, 127, -152).
--- Endpoints sit well off-screen left (+Z) and right (-Z) so zombies emerge from & vanish into the pines naturally.
+-- Each pass runs from just past the right edge of the screen (-Z) to just past the left edge (+Z), whatever the screen's shape.
 type Pass = {
-	a: Vector2, -- off-screen start (x, z)
-	b: Vector2, -- off-screen end (x, z)
+	right: number, -- x where it meets the right edge
+	left: number, -- x where it meets the left edge
 	speed: number,
 }
 
 local PASSES: { Pass } = {
-	-- Open foreground clearing passes (~21-26 studs from camera so walkers pass clearly across view)
-	{ a = Vector2.new(480, -176), b = Vector2.new(474, -124), speed = 2.7 },
-	{ a = Vector2.new(473, -126), b = Vector2.new(478, -178), speed = 2.5 },
-	-- Mid-ground misty pine clearing passes (~45-52 studs out)
-	{ a = Vector2.new(456, -188), b = Vector2.new(452, -118), speed = 2.4 },
-	{ a = Vector2.new(448, -120), b = Vector2.new(452, -190), speed = 2.2 },
+	-- Open clearing (~22-30 studs from the camera), between the trunks
+	{ right = 470, left = 478, speed = 2.7 },
+	{ right = 472, left = 475, speed = 2.5 },
+	-- Misty pines behind it (~45-54 studs out)
+	{ right = 456, left = 449, speed = 2.4 },
+	{ right = 452, left = 446, speed = 2.2 },
+	-- Between the two
+	{ right = 464, left = 462, speed = 2.6 },
 }
+local STEP = rad(27) -- how far a leg swings each way
+
+-- A point just out of sight at depth 500 - x; side is -1 for the right edge, 1 for the left.
+local function edge(x: number, side: number): Vector2
+	local camera = workspace.CurrentCamera
+	local depth = 500 - x
+	local half = depth * math.tan(rad(camera.FieldOfView / 2)) * camera.ViewportSize.X / camera.ViewportSize.Y
+	return Vector2.new(x, -150 - depth * 0.02 + side * (half + 9)) -- 9: the body, and the camera's slow drift
+end
 
 type Slot = {
 	model: Model?,
 	root: BasePart?,
 	hipOffset: number,
+	leg: number, -- hip joint to ground
+	flip: boolean, -- walks left to right
 	spec: ZData.Spec?,
 	from2: Vector2,
 	to2: Vector2,
@@ -98,7 +111,7 @@ local function clearSlotModel(s: Slot)
 	table.clear(s.bones)
 end
 
-local function beginPass(s: Slot, passIndex: number?, startFraction: number?, forceFlip: boolean?)
+local function beginPass(s: Slot, passIndex: number?, startFraction: number?)
 	clearSlotModel(s)
 	if not folder or not sharedModels then
 		return
@@ -132,9 +145,10 @@ local function beginPass(s: Slot, passIndex: number?, startFraction: number?, fo
 	end
 
 	local pass = PASSES[passIndex or r:NextInteger(1, #PASSES)]
-	local flip = if forceFlip ~= nil then forceFlip else (r:NextNumber() < 0.5)
-	local from2 = if flip then pass.b else pass.a
-	local to2 = if flip then pass.a else pass.b
+	local rightEnd, leftEnd = edge(pass.right, -1), edge(pass.left, 1)
+	local from2 = if s.flip then leftEnd else rightEnd
+	local to2 = if s.flip then rightEnd else leftEnd
+	s.flip = not s.flip -- the next one comes back the other way
 	local t0 = startFraction or 0
 	local pos2 = from2:Lerp(to2, t0)
 	local d2 = to2 - pos2
@@ -159,6 +173,7 @@ local function beginPass(s: Slot, passIndex: number?, startFraction: number?, fo
 	s.phase = r:NextNumber(0, 10)
 	s.seed = r:NextNumber(0, 20)
 	s.joints, s.bones = collectRig(model)
+	s.leg = hipOffset - root.Size.Y * 0.5
 end
 
 local function clear()
@@ -195,23 +210,17 @@ local function startWalkers(gen: number)
 	f.Parent = workspace
 	folder = f
 
-	-- Just 2 staggered ambient walkers:
-	-- Slot 1 starts mid-clearing right away so one lone silhouette is walking across the pines on load;
-	-- Slot 2 waits quietly off-screen (6-11s) before drifting through the background treeline.
-	local s1: Slot = {
-		model = nil, root = nil, hipOffset = 2.5, spec = nil,
-		from2 = Vector2.zero, to2 = Vector2.zero, pos2 = Vector2.zero,
-		speed = 2.8, yaw = 0, waitLeft = 0, phase = 0, seed = 1.3, joints = {}, bones = {},
-	}
-	local s2: Slot = {
-		model = nil, root = nil, hipOffset = 2.5, spec = nil,
-		from2 = Vector2.zero, to2 = Vector2.zero, pos2 = Vector2.zero,
-		speed = 2.4, yaw = 0, waitLeft = r:NextNumber(6, 11), phase = 0, seed = 4.7, joints = {}, bones = {},
-	}
-	table.insert(slots, s1)
-	table.insert(slots, s2)
+	-- Just 3 staggered ambient walkers, so that one is nearly always in view:
+	-- Slot 1 starts mid-clearing right away; the others come out of the pines a few seconds later, from opposite sides.
+	for i = 1, 3 do
+		table.insert(slots, {
+			model = nil, root = nil, hipOffset = 2.5, leg = 2, flip = i == 3, spec = nil,
+			from2 = Vector2.zero, to2 = Vector2.zero, pos2 = Vector2.zero,
+			speed = 2.5, yaw = 0, waitLeft = i * r:NextNumber(1, 2), phase = 0, seed = 0, joints = {}, bones = {},
+		})
+	end
 	-- Start Slot 1 already emerging right-of-center so a lone zombie crosses the camera right away
-	beginPass(s1, 1, 0.36, false)
+	beginPass(slots[1], 1, 0.36)
 
 	conn = RunService.Stepped:Connect(function(_, dt)
 		if not enabled then
@@ -222,8 +231,8 @@ local function startWalkers(gen: number)
 			if not s.model or not s.root or not s.spec then
 				s.waitLeft -= dt
 				if s.waitLeft <= 0 then
-					-- Slot 1 uses closer passes (1-2), Slot 2 uses deeper ridge passes (3-4)
-					local pickPass = if i == 1 then r:NextInteger(1, 2) else r:NextInteger(3, 4)
+					-- Slot 1 uses closer passes (1-2), Slot 2 uses deeper ridge passes (3-4), Slot 3 the one between
+					local pickPass = if i == 1 then r:NextInteger(1, 2) elseif i == 2 then r:NextInteger(3, 4) else 5
 					beginPass(s, pickPass, 0)
 				end
 				continue
@@ -232,9 +241,9 @@ local function startWalkers(gen: number)
 			local diff = s.to2 - s.pos2
 			local dist = diff.Magnitude
 			if dist < 1.5 then
-				-- Finished crossing out of view: despawn cleanly and wait a quiet eerie beat
+				-- Finished crossing out of view: despawn cleanly and wait a quiet beat; the next one comes back
 				clearSlotModel(s)
-				s.waitLeft = r:NextNumber(8, 16)
+				s.waitLeft = r:NextNumber(2, 5)
 				continue
 			end
 
@@ -249,16 +258,17 @@ local function startWalkers(gen: number)
 
 			-- Slow eerie shambler gait
 			local spec = s.spec
-			s.phase += dt * (1.1 + s.speed * 0.72 * spec.stride)
+			s.phase += dt * s.speed * math.pi / (2 * s.leg * STEP) -- the foot on the ground stays where it is
 			local p = s.phase
 			local idleT = now * 1.3 + s.seed
 
 			local hunch = rad(spec.hunch + 6)
 			local swayRoll = rad(sin(p) * 6 + sin(idleT * 0.7) * 2)
 			local swayYaw = rad(cos(p) * 7)
-			local bobY = math.abs(sin(p)) * 0.13
+			local swing = math.asin(0.95 * sin(p)) / math.asin(0.95) * STEP -- even speed through the step, soft at its ends
+			local bobY = s.leg * (cos(swing) - 1) -- down when the legs are apart
 
-			setJoint(s, "Root", "LowerTorso", CFrame.new(0, bobY - 0.05, 0) * CFrame.Angles(-hunch * 0.35, swayYaw * 0.4, swayRoll * 0.45))
+			setJoint(s, "Root", "LowerTorso", CFrame.new(0, bobY, 0) * CFrame.Angles(-hunch * 0.35, swayYaw * 0.4, swayRoll * 0.45))
 			setJoint(s, "Waist", "UpperTorso", CFrame.Angles(-hunch * 0.75, swayYaw * 0.6, swayRoll * 0.65))
 			setJoint(s, "Neck", "Head", CFrame.Angles(rad(hunch * 0.5), rad(cos(idleT * 0.8) * 14), rad(14 * sin(s.seed) + sin(idleT * 1.1) * 5)))
 
@@ -268,12 +278,11 @@ local function startWalkers(gen: number)
 			setJoint(s, "LeftElbow", "LeftLowerArm", CFrame.Angles(rad(18), 0, 0))
 			setJoint(s, "RightElbow", "RightLowerArm", CFrame.Angles(rad(22), 0, 0))
 
-			local lLeg = sin(p) * 24
-			local rLeg = -sin(p + 0.35) * 22
-			setJoint(s, "LeftHip", "LeftUpperLeg", CFrame.Angles(rad(lLeg), 0, rad(-2)))
-			setJoint(s, "RightHip", "RightUpperLeg", CFrame.Angles(rad(rLeg), 0, rad(2)))
-			setJoint(s, "LeftKnee", "LeftLowerLeg", CFrame.Angles(rad(-math.max(0, -lLeg * 0.95) - 5), 0, 0))
-			setJoint(s, "RightKnee", "RightLowerLeg", CFrame.Angles(rad(-math.max(0, -rLeg * 0.85) - 8), 0, 0))
+			-- the hips lean with the body: the legs take that back out. The leg coming forward bends its knee.
+			setJoint(s, "LeftHip", "LeftUpperLeg", CFrame.Angles(hunch * 0.35 + swing, 0, rad(-2)))
+			setJoint(s, "RightHip", "RightUpperLeg", CFrame.Angles(hunch * 0.35 - swing, 0, rad(2)))
+			setJoint(s, "LeftKnee", "LeftLowerLeg", CFrame.Angles(rad(-52 * math.max(0, cos(p))), 0, 0))
+			setJoint(s, "RightKnee", "RightLowerLeg", CFrame.Angles(rad(-44 * math.max(0, -cos(p))), 0, 0))
 		end
 	end)
 end
