@@ -2,6 +2,7 @@
 -- Everything on screen while playing. Hugs the edges so the middle stays clear.
 local Kit = require(script.Parent.Kit)
 local ItemModels = require(script.Parent.ItemModels)
+local MapView = require(script.Parent.MapView)
 local Data = require(game:GetService("ReplicatedStorage"):WaitForChild("Game"):WaitForChild("Items"))
 local Progression = require(game:GetService("ReplicatedStorage"):WaitForChild("Game"):WaitForChild("Progression"))
 local new, text, rgb = Kit.new, Kit.text, Color3.fromRGB
@@ -170,6 +171,21 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	local infectPill, infectLbl = makePill(3, rgb(68, 122, 34))
 	local legPill, legLbl = makePill(4, rgb(176, 98, 28))
 	local buffPill, buffLbl = makePill(5, rgb(46, 112, 146))
+
+	-- The small map: above the bars, or on a touch screen beside them, clear of the walking thumb
+	local mini: any = nil
+	local function placeMap()
+		if mini then
+			mini.port:Destroy()
+			mini = nil
+		end
+		local grow = state.settings.map
+		if grow > 0 then
+			local size = math.floor(if compact then 84 * math.min(grow, 1.1) elseif touch then 130 * math.min(grow, 1.15) else 172 * grow)
+			mini = if touch then MapView.mini(field, edge + vitalsW + 8, top, size, state) else MapView.mini(field, edge, (if compact then h - edge else top - 34) - size, size, state)
+		end
+	end
+	placeMap()
 
 	-- Belt --------------------------------------------------------------------
 	local places, cell = if compact then 5 else 10, if compact then 50 else 52
@@ -558,7 +574,11 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		end
 	end
 
-	function self.step(dt: number, yaw: number, hordeBearing: number?, extraBearings: { way: number?, drop: number?, quest: number? }?)
+	self.placeMap = placeMap
+	function self.step(dt: number, yaw: number, hordeBearing: number?, extraBearings: { way: number?, drop: number?, quest: number? }?, at: Vector3?)
+		if mini and field.Visible then
+			mini.step(dt, at, yaw)
+		end
 		if hordeBearing then
 			hordePinEntry[2] = hordeBearing
 		end

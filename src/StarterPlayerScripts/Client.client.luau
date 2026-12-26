@@ -857,6 +857,7 @@ function build()
 		end,
 		settings = function()
 			applySettings()
+			hud.placeMap()
 			keep("settings")
 		end,
 		look = function() keep("look") end,
@@ -1472,7 +1473,7 @@ RunService.RenderStepped:Connect(function(dt)
 	if state.mapOpen and worldMap and locWait == 0.5 then
 		worldMap.refresh()
 	end
-	hud.step(dt, math.deg(math.atan2(look.X, -look.Z)) % 360, zBearing, extra)
+	hud.step(dt, math.deg(math.atan2(look.X, -look.Z)) % 360, zBearing, extra, myRoot and myRoot.Position)
 end)
 
 -- Lets a test jump to a screen: set Preview to lobby, hud, horde, craft, loot or ready.
