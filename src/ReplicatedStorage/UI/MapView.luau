@@ -1,5 +1,6 @@
 --!strict
 -- The picture of the world, for the big map and the small one in the corner: put it over any place at any size, and pin things on it.
+local AssetService = game:GetService("AssetService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -35,9 +36,41 @@ end
 -- the coarse drawing is made once and stays, and the finer one lies over it only close up and only for pieces in sight.
 local COARSE, FINE = { 5, 34 }, { 10, 40 }
 
+-- MapData as one small smooth picture. Nil where the game may not make pictures, and then it is drawn from strips.
+local tried, sheet = false, nil :: EditableImage?
+local function smooth(): EditableImage?
+	if not tried then
+		tried = true
+		local ok, err = pcall(function()
+			local size = Vector2.new(#Data.ROWS[1], #Data.ROWS)
+			local image = AssetService:CreateEditableImage({ Size = size })
+			local pixels = buffer.create(size.X * size.Y * 4)
+			for z, row in Data.ROWS do
+				for x = 1, size.X do
+					local c, at = inks[row:byte(x)], ((z - 1) * size.X + x - 1) * 4
+					buffer.writeu8(pixels, at, math.round(c.R * 255))
+					buffer.writeu8(pixels, at + 1, math.round(c.G * 255))
+					buffer.writeu8(pixels, at + 2, math.round(c.B * 255))
+					buffer.writeu8(pixels, at + 3, 255)
+				end
+			end
+			image:WritePixelsBuffer(Vector2.zero, size, pixels)
+			sheet = image
+		end)
+		if not ok then
+			print(`The map is drawn from strips: {err}`)
+		end
+	end
+	return sheet
+end
+
 function MapView.new(port: Frame)
 	local canvas = new("Frame", { Name = "World", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0) }, port)
 	local pieces: { [string]: Instance } = {}
+	local soft = if WHOLE == "" then smooth() else nil
+	if soft then
+		new("ImageLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ImageContent = Content.fromObject(soft), ZIndex = 1 }, canvas)
+	end
 	local roads: { { any } } = {}
 
 	local function draw(cx: number, cz: number, count: number, strips: number): Instance
@@ -111,7 +144,9 @@ function MapView.new(port: Frame)
 				end
 			end
 		end
-		if WHOLE == "" then
+		if soft then
+			return
+		elseif WHOLE == "" then
 			local x0, x1, z0, z1 = span(FINE[1])
 			local close = (x1 - x0 + 1) * (z1 - z0 + 1) <= 12
 			if not close or pieces[`0,0,{COARSE[1]}`] then
