@@ -772,6 +772,15 @@ function Zombies.isZombie(model: Instance?): boolean
 	return model ~= nil and agents[model :: Model] ~= nil
 end
 
+function Zombies.near(at: Vector3, radius: number): boolean
+	for _, agent in agents do
+		if agent.state ~= "dead" and agent.root.Parent and (agent.root.Position - at).Magnitude < radius then
+			return true
+		end
+	end
+	return false
+end
+
 function Zombies.isUnaware(model: Model, attacker: Player?): boolean
 	local agent = agents[model]
 	if not agent or agent.state == "dead" then

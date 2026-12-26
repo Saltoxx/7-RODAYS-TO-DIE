@@ -147,6 +147,8 @@ local function addSeg(ax: number, az: number, ay: number, bx: number, bz: number
 	end)
 end
 
+local roads: { { Vector2 } } = {} -- the middle line of every highway, for what stands beside them
+
 -- A wandering road from a to b that leaves each end in the given direction, with its height smoothed so it never lurches.
 local function addRoad(ax: number, az: number, aDir: Vector2, bx: number, bz: number, bDir: Vector2, wide: number, id: number)
 	local gap = math.sqrt((bx - ax) ^ 2 + (bz - az) ^ 2)
@@ -166,6 +168,13 @@ local function addRoad(ax: number, az: number, aDir: Vector2, bx: number, bz: nu
 		for i = 1, steps - 1 do
 			ys[i] = (ys[i - 1] + 2 * ys[i] + ys[i + 1]) / 4
 		end
+	end
+	if wide > 6 then
+		local line = {}
+		for i = 0, steps do
+			table.insert(line, Vector2.new(xs[i], zs[i]))
+		end
+		table.insert(roads, line)
 	end
 	for i = 1, steps do
 		addSeg(xs[i - 1], zs[i - 1], ys[i - 1], xs[i], zs[i], ys[i], wide)
@@ -456,5 +465,5 @@ function Gen.check(limit: number): string
 	return string.format("holes %d, worst height error %.2f, most uneven lot %.2f, steepest road %.0f degrees, water %.1f%%, highest %.0f", holes, worst, uneven, math.deg(math.atan(steepest)), wet / count * 100, high)
 end
 
-Gen.TOWNS, Gen.SITES, Gen.HIGHWAYS, Gen.HALF, Gen.survey, Gen.SLOTS = TOWNS, SITES, HIGHWAYS, HALF, survey, SLOTS
+Gen.TOWNS, Gen.SITES, Gen.HIGHWAYS, Gen.HALF, Gen.survey, Gen.SLOTS, Gen.ROADS = TOWNS, SITES, HIGHWAYS, HALF, survey, SLOTS, roads
 return Gen

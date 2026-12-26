@@ -339,12 +339,13 @@ function Admin.new(root: Frame, view: any, state: any, act: any)
 	})
 	py += 22
 	local teleports = {
-		{ "TOWN SPAWN", "spawn" },
+		{ "ROADSIDE START", "start" },
+		{ "TOWN SQUARE", "spawn" },
 		{ "MAIN STREET", "street" },
 		{ "GARAGE", "garage" },
 		{ "WATER TOWER", "tower" },
 	}
-	local tpW = math.floor((pInnerW - 12) / 4)
+	local tpW = math.floor((pInnerW - 16) / 5)
 	for i, tp in teleports do
 		btn(pScroll, (i - 1) * (tpW + 4), py, tpW, pBtnH - 2, tp[1], KEY, function()
 			act.admin("tp", tp[2])

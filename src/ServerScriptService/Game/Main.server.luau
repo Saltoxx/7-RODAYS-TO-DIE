@@ -25,6 +25,7 @@ local Airdrops = require(script.Parent.Airdrops)
 local Vehicles = require(script.Parent.Vehicles)
 local Traders = require(script.Parent.Traders)
 local Electricity = require(script.Parent.Electricity)
+local Starts = require(script.Parent.Starts)
 
 local Tell = Instance.new("RemoteEvent")
 Tell.Name = "Tell"
@@ -59,7 +60,7 @@ type Data = {
 	prog: Progression.State,
 	playing: boolean, sprint: boolean, aim: boolean, crouch: boolean, tired: number, ready: number, swing: Items.Stack?, reloading: number, tokens: number, dirty: boolean,
 	bleed: number, infection: number, brokenLeg: number, buffMask: number, buffSnack: number, buffCoffee: number, lastFallVy: number,
-	god: boolean, infAmmo: boolean, speedMult: number, diedOnce: boolean,
+	god: boolean, infAmmo: boolean, speedMult: number, fell: Vector3?, -- fell: where they died, until they are up again
 	save: string, -- new, loading, or what Save.load answered
 	entering: boolean, unsaved: boolean, -- unsaved: told their saves cannot be reached, and may play anyway
 	lostJob: boolean?, -- the trader job in their save can no longer be done
@@ -759,13 +760,62 @@ local function enter(player: Player, data: Data, sent: any, erase: any): string?
 	return nil
 end
 
+-- Moves a body far away. It is held there until the ground around it has reached the player, or they would fall through.
+local function carry(player: Player, character: Model, to: CFrame)
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+	root.Anchored = true
+	Guard.move(player, character, to)
+	pcall(function()
+		player:RequestStreamAroundAsync(to.Position, 6)
+	end)
+	root.Anchored = false
+	Guard.move(player, character, to)
+	Tell:FireClient(player, "face", to.LookVector)
+end
+
+-- Somebody already in this world that they came with: the same party, or one of them joined the other.
+-- shortcut: friends who join on their own are not looked up, add IsFriendsWithAsync if players ask for it
+local function partner(player: Player): Vector3?
+	for other, data in all do
+		if other ~= player and data.playing and data.spot
+			and (player.PartyId ~= "" and other.PartyId == player.PartyId or player.FollowUserId == other.UserId or other.FollowUserId == player.UserId) then
+			return data.spot
+		end
+	end
+	return nil
+end
+
+-- For a survivor with no place in this world: their bedroll, or a new start beside some road.
+local function start(player: Player, character: Model, died: Vector3?)
+	local bed = Base.getBedroll(player)
+	if bed then
+		carry(player, character, CFrame.new(bed + Vector3.new(0, 3.5, 0)))
+		return say(player, if died then "Respawned at your Bedroll" else "You wake up at your Bedroll", "green")
+	end
+	local others = {}
+	for other, data in all do
+		if other ~= player and data.playing and data.spot then
+			table.insert(others, data.spot)
+		end
+	end
+	local to = Starts.pick(others, died or partner(player), died == nil)
+	if to then
+		carry(player, character, to)
+	end
+end
+
 -- Puts a loaded survivor back how and where they were.
 local function wake(player: Player, data: Data)
 	local was, character = data.was, player.Character
 	data.was = nil
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not was or not was.health or not character or not humanoid then
+	if not character or not humanoid then
 		return
+	elseif not was or not was.health then
+		return start(player, character)
 	end
 	player:SetAttribute("Food", was.food)
 	player:SetAttribute("Water", was.water)
@@ -774,13 +824,10 @@ local function wake(player: Player, data: Data)
 	data.buffMask, data.buffSnack, data.buffCoffee = was.mask or was.vitamins, was.snack or was.steroids, was.coffee -- the second names are from older saves
 	syncStatus(player, data)
 	if was.at and was.at.world == world.id then
-		local dest = Vector3.new(was.at.x, was.at.y + 0.5, was.at.z)
-		pcall(function()
-			player:RequestStreamAroundAsync(dest, 6)
-		end)
-		if character.Parent then
-			Guard.move(player, character, CFrame.new(dest))
-		end
+		-- the way they looked is not saved, so they look north
+		carry(player, character, CFrame.new(was.at.x, was.at.y + 0.5, was.at.z))
+	else
+		start(player, character)
 	end
 end
 
@@ -2156,6 +2203,10 @@ function DO.admin(player, data, cmd, a, b)
 		data.speedMult = if data.speedMult < 1.5 then 1.8 elseif data.speedMult < 2.5 then 3 else 1
 		player:SetAttribute("SpeedMult", data.speedMult)
 		say(player, `Speed boost: {data.speedMult}x`)
+	elseif cmd == "tp" and a == "start" then
+		if player.Character then
+			task.spawn(start, player, player.Character)
+		end
 	elseif cmd == "tp" and type(a) == "string" and TELEPORTS[a] then
 		local char = player.Character
 		if char then
@@ -2233,7 +2284,7 @@ local function join(player: Player)
 		prog = Progression.defaultState(),
 		playing = false, sprint = false, aim = false, crouch = false, tired = 0, ready = 0, swing = nil, reloading = 0, tokens = 40, dirty = false,
 		bleed = 0, infection = 0, brokenLeg = 0, buffMask = 0, buffSnack = 0, buffCoffee = 0, lastFallVy = 0,
-		god = false, infAmmo = false, speedMult = 1, diedOnce = false,
+		god = false, infAmmo = false, speedMult = 1, fell = nil,
 		save = "new", entering = false, unsaved = false, home = nil, stamp = 0, was = nil, spot = nil, health = nil,
 		look = Survivor.clean(nil), settings = Rules.pick(Rules.SETTINGS, nil), changed = false,
 	}
@@ -2266,25 +2317,14 @@ local function join(player: Player)
 		syncArmor(player)
 		data.bleed, data.infection, data.brokenLeg, data.crouch, data.lastFallVy = 0, 0, 0, false, 0
 		syncStatus(player, data)
-		if data.diedOnce then
-			local bedPos = Base.getBedroll(player)
-			if bedPos then
-				task.spawn(function()
-					local dest = bedPos + Vector3.new(0, 3.5, 0)
-					pcall(function()
-						player:RequestStreamAroundAsync(dest, 6)
-					end)
-					if character.Parent then
-						Guard.move(player, character, CFrame.new(dest))
-						say(player, "Respawned at your Bedroll", "green")
-					end
-				end)
-			end
+		if data.fell then
+			task.spawn(start, player, character, data.fell)
+			data.fell = nil
 		end
 		humanoid.Died:Once(function()
-			data.diedOnce = true
-			data.spot, data.health = nil, nil
 			local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			data.fell = if data.playing then data.spot or root and root.Position else nil
+			data.spot, data.health = nil, nil
 			data.open, data.swing, data.reloading, data.aim = nil, nil, 0, false
 			if root and next(data.bag) then -- the belt stays with you, the bag stays where you fell
 				World.bag(data.bag, World.ground(root.Position, { character }))

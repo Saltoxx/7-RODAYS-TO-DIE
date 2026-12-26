@@ -10,7 +10,7 @@ local Digging = {}
 local CELL = 4
 local CRUST = 3 -- cells of ground that always stay under a hole: the ground of the map is about 64 studs thick
 local ROCK, SOIL = 160, 75
-local TRADER, SPAWN = 82, 20 -- how far around them nobody digs
+local TRADER = 82 -- how far around one nobody digs
 
 local HARD: { [Enum.Material]: boolean } = {
 	[Enum.Material.Rock] = true, [Enum.Material.Asphalt] = true, [Enum.Material.Concrete] = true, [Enum.Material.Slate] = true,
@@ -87,10 +87,6 @@ end
 -- Why nobody may dig here, or nil.
 function Digging.kept(cell: Vector3): string?
 	local mid = Digging.middle(cell)
-	local spawn = workspace:FindFirstChildOfClass("SpawnLocation")
-	if spawn and ((spawn.Position - mid) * Vector3.new(1, 0, 1)).Magnitude < SPAWN then
-		return "No digging around the town spawn"
-	end
 	for _, site in Gen.SITES do
 		if site.yard and (site.x - mid.X) ^ 2 + (site.z - mid.Z) ^ 2 < TRADER * TRADER then
 			return "No digging around a trader"

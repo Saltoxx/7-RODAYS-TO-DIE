@@ -43,7 +43,7 @@ local state = {
 	belt = {}, bag = {}, armor = {}, loot = {}, lootName = nil, queue = {}, -- the server's, copied here
 	held = 1, horde = false, hordeWave = 0, hordeWaves = 5, hordeLeft = 0,
 	zombieCount = 0, kills = 0, baseBlocks = 0, baseSpikes = 0,
-	menuOpen = false, adminOpen = false, mapOpen = false, traderOpen = false, trader = nil :: any, waypoint = nil :: Vector3?,
+	menuOpen = false, adminOpen = false, mapOpen = false, traderOpen = false, trader = nil :: any, waypoint = nil :: Vector3?, town = nil :: any, face = nil :: Vector3?,
 	prog = Progression.defaultState(), station = nil :: string?, driving = nil :: any, questText = "",
 	isAdmin = false, godMode = false, infAmmo = false, speedMult = 1,
 	autoSpawn = true, freezeAI = false, pauseClock = false,
@@ -1190,6 +1190,9 @@ local HEAR: { [string]: (...any) -> () } = {
 			hud.struck(name, hp, maxHp, false, false)
 		end
 	end,
+	face = function(way: Vector3) -- a first-person body looks where the camera does, so the camera has to turn
+		state.face = way
+	end,
 	prog = function(p: any)
 		if type(p) == "table" then
 			state.prog = p
@@ -1383,6 +1386,10 @@ RunService.RenderStepped:Connect(function(dt)
 		local t = os.clock()
 		camera.CFrame = VIEW * CFrame.new(math.sin(t * 0.11) * 1.6, math.sin(t * 0.17) * 0.25, 0) * CFrame.Angles(math.sin(t * 0.13) * 0.006, math.sin(t * 0.09) * 0.02, 0)
 	end
+	if state.face and not state.lobby and camera.CameraType == Enum.CameraType.Custom then
+		camera.CFrame = CFrame.lookAlong(camera.CFrame.Position, state.face)
+		state.face = nil
+	end
 	local look = camera.CFrame.LookVector
 	lookWait -= dt
 	if lookWait <= 0 then
@@ -1431,6 +1438,19 @@ RunService.RenderStepped:Connect(function(dt)
 				hud.refresh()
 			end
 		end
+		local town = nil :: any -- shown the way there until they have searched something
+		if not cityId and not state.prog.first.search then
+			for _, c in Town.CITIES do
+				local far = math.round((Vector2.new(c.x, c.z) - Vector2.new(myRoot.Position.X, myRoot.Position.Z)).Magnitude)
+				if not town or far < town.far then
+					town = { name = c.displayName, at = Vector3.new(c.x, c.y, c.z), far = far }
+				end
+			end
+		end
+		if hud and (town and town.far) ~= (state.town and state.town.far) then
+			state.town = town
+			hud.refresh()
+		end
 		if cityId ~= lastCityId then
 			lastCityId = cityId
 			if cityId and not state.lobby and hud then
@@ -1439,7 +1459,7 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 	local zBearing = if state.horde and myRoot then ZombieFX.nearestBearing(myRoot.Position) else nil
-	local extra: { way: number?, drop: number?, quest: number? } = {}
+	local extra: { way: number?, drop: number?, quest: number?, town: number? } = {}
 	if myRoot then
 		local function bearingTo(target: Vector3): number
 			local d = target - myRoot.Position
@@ -1451,6 +1471,9 @@ RunService.RenderStepped:Connect(function(dt)
 		local qPos = player:GetAttribute("QuestPos")
 		if typeof(qPos) == "Vector3" then
 			extra.quest = bearingTo(qPos)
+		end
+		if state.town then
+			extra.town = bearingTo(state.town.at)
 		end
 		local rawDrops = ReplicatedStorage:GetAttribute("Airdrops")
 		if type(rawDrops) == "string" and #rawDrops > 2 then
