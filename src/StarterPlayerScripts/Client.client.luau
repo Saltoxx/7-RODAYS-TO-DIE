@@ -191,6 +191,10 @@ local function keep(what: string)
 	end)
 end
 
+-- what a controller points at: one amber line, in place of Roblox's blue glow
+local pointer = Kit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 })
+Kit.edge(pointer, Kit.AMBER, 3)
+playerGui.SelectionImageObject = pointer
 local cover = Kit.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new() }, Kit.new("ScreenGui", { Name = "Cover", DisplayOrder = 100, ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.None }, playerGui))
 local function dim(to: number, seconds: number)
 	local tween = TweenService:Create(cover, TweenInfo.new(seconds, Enum.EasingStyle.Quad), { BackgroundTransparency = to })

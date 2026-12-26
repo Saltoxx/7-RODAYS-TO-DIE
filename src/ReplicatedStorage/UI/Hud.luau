@@ -505,12 +505,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		local skullLit = if skulls >= 4 then rgb(228, 64, 52) else Kit.AMBER
 		local skullDim = rgb(70, 68, 64)
 		for i, skull in placeSkulls do
-			local col = if i <= skulls then skullLit else skullDim
-			for _, d in skull:GetChildren() do
-				if d:IsA("Frame") and d.ZIndex <= 2 then
-					d.BackgroundColor3 = col
-				end
-			end
+			Kit.tint(skull, if i <= skulls then skullLit else skullDim)
 		end
 		local waveNum = math.max(1, state.hordeWave or 1)
 		local waveTotal = math.max(1, state.hordeWaves or 5)

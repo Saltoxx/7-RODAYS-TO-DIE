@@ -21,7 +21,7 @@ local SETTINGS = Rules.SETTINGS
 local NOTES = {
 	{ "skull", "They know where you are", "On horde night they all come at once. Be behind something solid by dark." },
 	{ "hammer", "Fix it before it breaks", "A cracked wall costs a few planks. A new one costs a whole day." },
-	{ "check", "Patch yourself up", "A bandage takes two seconds. Limping through the night takes a lot longer." },
+	{ "health", "Patch yourself up", "A bandage takes two seconds. Limping through the night takes a lot longer." },
 	{ "weight", "Drop what you do not need", "A full bag makes you slow, and slow gets caught." },
 	{ "cold", "Dress for the north", "The snow is quiet and full of loot. It will also freeze you by midnight." },
 	{ "water", "Boil it", "Lake water keeps you alive tonight and makes you sick tomorrow." },
@@ -81,6 +81,7 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	local page: string? = nil
 	local pages: { [string]: Frame } = {}
 	local keys: { [string]: TextButton } = {}
+	local marks: { [string]: Frame } = {} -- the amber edge of the page that is open
 	local first: { [string]: TextButton } = {}
 	local go: TextLabel, under: TextLabel, start: TextLabel
 	local sure = false -- START was pressed once over a world that would be lost
@@ -121,6 +122,7 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 			local rest = if name == to then rgb(104, 104, 102) else rgb(38, 38, 37)
 			button:SetAttribute("Rest", rest)
 			button.BackgroundColor3 = rest
+			marks[name].Visible = name == to
 		end
 		local camp = pages.camp
 		camp.Visible = to == nil or not compact and view.w > 1240
@@ -133,32 +135,33 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	-- the main list
 	local y = top + TITLE * 1.27 + (if compact then 6 else 28)
 	local function entry(name: string, glyph: string, words: string, main: boolean, press: () -> ())
-		local h = if main and not compact then ROW + 14 else ROW
+		local h = if main and not compact then ROW + 20 else ROW
 		local button = Kit.button(root, X, y, W, h, press)
 		button:SetAttribute("Rest", if main then Kit.ACTION else rgb(38, 38, 37))
 		button.BackgroundColor3 = button:GetAttribute("Rest") :: Color3
 		Kit.edge(button)
 		Kit.grime(button, if main then Enum.Material.CorrodedMetal else Enum.Material.Rock, rgb(120, 112, 100), if main then 0.72 else 0.84)
 		new("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Kit.WHITE, BackgroundTransparency = 0.78 }, button)
-		local size = if compact then 20 else 24
-		Kit.glyph(button, glyph, if compact then 11 else 15, (h - size) / 2, size, nil, button.BackgroundColor3)
-		local inset = if compact then 42 else 54
-		local label = text(button, words, if compact then 20 else 24, { Position = UDim2.fromOffset(inset, if main and not compact then 5 else 0), Size = UDim2.new(1, -inset, 0, if main and not compact then 32 else h - 1) }, main)
+		local size = (if compact then 22 else 28) + (if main then 2 else 0)
+		local inset = if compact then 44 else 60 -- the glyph sits in the middle of this
+		Kit.glyph(button, glyph, (inset - size) / 2, (h - size) / 2, size, nil, button.BackgroundColor3)
+		local label = text(button, words, if compact then 20 elseif main then 30 else 24, { Position = UDim2.fromOffset(inset, if main and not compact then 6 else 0), Size = UDim2.new(1, -inset, 0, if main and not compact then 36 else h - 1) }, main)
 		if main then
 			go = label
 			if compact then
 				under = text(button, "", 15, { Body = true, Size = UDim2.new(1, -10, 1, 0), TextXAlignment = RIGHT }, true)
 			else
-				under = text(button, "", 17, { Body = true, Position = UDim2.fromOffset(inset, 35), Size = UDim2.new(1, -inset, 0, 20) }, true)
+				under = text(button, "", 17, { Body = true, Position = UDim2.fromOffset(inset, 42), Size = UDim2.new(1, -inset, 0, 20) }, true)
 			end
 		end
 		first.front = first.front or button
 		if not main then
 			keys[name] = button
+			marks[name] = new("Frame", { Size = UDim2.new(0, 4, 1, 0), BackgroundColor3 = Kit.AMBER, Visible = false }, button)
 		end
-		y += h + 2
+		y += h + (if main and not compact then 10 else 2)
 	end
-	entry("continue", "house", "CONTINUE", true, function()
+	entry("continue", "play", "CONTINUE", true, function()
 		act.play(nil)
 	end)
 	local function flip(to: string): () -> ()
@@ -166,11 +169,11 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 			open(if page == to then nil else to)
 		end
 	end
-	entry("rules", "hammer", "NEW WORLD", false, flip("rules"))
-	entry("survivor", "bag", "SURVIVOR", false, flip("survivor"))
-	entry("notes", "look", "FIELD NOTES", false, flip("notes"))
-	entry("settings", "sort", "SETTINGS", false, flip("settings"))
-	entry("feedback", "check", "SEND FEEDBACK", false, act.feedback)
+	entry("rules", "globe", "NEW WORLD", false, flip("rules"))
+	entry("survivor", "person", "SURVIVOR", false, flip("survivor"))
+	entry("notes", "notes", "FIELD NOTES", false, flip("notes"))
+	entry("settings", "gear", "SETTINGS", false, flip("settings"))
+	entry("feedback", "chat", "SEND FEEDBACK", false, act.feedback)
 	lobby.note = text(root, "", if compact then 15 else 18, { Body = true, TextColor3 = Kit.AMBER, Position = UDim2.fromOffset(X, y + (if compact then 2 else 10)), Size = UDim2.fromOffset(view.w - X * 2, 20) }, true)
 
 	-- pages open beside the list
@@ -197,7 +200,7 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 			local row = new("Frame", { Position = UDim2.fromOffset(0, (i - 1) * LINE), Size = UDim2.new(1, 0, 0, LINE), BackgroundColor3 = Color3.new(), BackgroundTransparency = if i % 2 == 1 then 0.78 else 0.9 }, into)
 			text(row, c.name, if compact then 17 else 19, { Body = true, Position = UDim2.fromOffset(14, 0), Size = UDim2.new(0.5, -14, 1, 0) }, true)
 			local box = if compact or name == "survivor" then 184 else 236 -- the survivor page shares its width with the picture
-			local value = text(row, "", if compact then 17 else 19, { Position = UDim2.new(1, -box, 0, 0), Size = UDim2.fromOffset(box - 8, LINE), TextXAlignment = CENTER }, true)
+			local value = text(row, "", if compact then 18 else 21, { Position = UDim2.new(1, -box, 0, 0), Size = UDim2.fromOffset(box - 8, LINE), TextXAlignment = CENTER }, true)
 			local function show()
 				local at = table.find(c.values, set[c.key]) or c.start
 				value.Text = c.words[at]
@@ -230,7 +233,7 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 		return text(bar, words, if compact then 14 else 17, { Body = true, TextColor3 = Kit.DIM, TextWrapped = true, Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -room - 24, 1, 0) })
 	end
 
-	local rules, rulesIn = board("rules", "New world", "hammer", #RULES * LINE, FOOT)
+	local rules, rulesIn = board("rules", "New world", "globe", #RULES * LINE, FOOT)
 	local begin = if compact then 104 else 150
 	choices("rules", RULES, rulesIn, foot(rules, rulesIn, "The usual rules. Anything you change turns amber.", begin), state.rules, function() end)
 	local go = Kit.button(rules.body, 0, 0, begin, FOOT - 8, function()
@@ -253,12 +256,12 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 			table.insert(shown, c)
 		end
 	end
-	local settings, settingsIn = board("settings", "Settings", "sort", #shown * LINE, FOOT)
+	local settings, settingsIn = board("settings", "Settings", "gear", #shown * LINE, FOOT)
 	choices("settings", shown, settingsIn, foot(settings, settingsIn, "Changes count straight away.", 0), state.settings, act.settings)
 
 	-- the survivor page: how they look on the left, what can be changed on the right
 	local SHOW = if compact then 130 else 200
-	local person, personIn = board("survivor", "Your survivor", "bag", #Survivor.LIST * LINE, FOOT)
+	local person, personIn = board("survivor", "Your survivor", "person", #Survivor.LIST * LINE, FOOT)
 	local window = new("ViewportFrame", { Size = UDim2.new(0, SHOW, 1, -FOOT), BackgroundColor3 = rgb(46, 42, 37), BackgroundTransparency = 0.25, Ambient = rgb(150, 140, 128), LightColor = rgb(255, 226, 190), LightDirection = Vector3.new(0.6, -0.7, 1) }, person.body)
 	local eye = new("Camera", { FieldOfView = 26 }, window)
 	window.CurrentCamera = eye
@@ -284,11 +287,11 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	end)
 
 	local NOTE = if compact then 62 else 66
-	local _, notesIn = board("notes", "Field notes", "look", #NOTES * NOTE, 0)
+	local _, notesIn = board("notes", "Field notes", "notes", #NOTES * NOTE, 0)
 	for i, note in NOTES do
 		local row = new("Frame", { Position = UDim2.fromOffset(0, (i - 1) * NOTE), Size = UDim2.new(1, 0, 0, NOTE), BackgroundColor3 = Color3.new(), BackgroundTransparency = if i % 2 == 1 then 0.78 else 0.9 }, notesIn)
 		Kit.glyph(row, note[1], 14, (NOTE - 28) / 2, 28, if i == 1 then Kit.RED else nil, rgb(58, 58, 57))
-		text(row, note[2], if compact then 17 else 19, { Position = UDim2.fromOffset(56, if compact then 3 else 7), Size = UDim2.new(1, -66, 0, 24) }, true)
+		text(row, note[2], if compact then 18 else 21, { Position = UDim2.fromOffset(56, if compact then 3 else 7), Size = UDim2.new(1, -66, 0, 24) }, true)
 		text(row, note[3], if compact then 14 else 16, { Body = true, TextWrapped = true, TextColor3 = rgb(206, 202, 193), TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(56, if compact then 26 else 32), Size = UDim2.new(1, -66, 0, NOTE - 28) }, true)
 	end
 	first.notes = first.front
@@ -307,7 +310,7 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 		end
 		local rows = math.min(#here, SHOWN)
 		camp.Size = UDim2.fromOffset(CW, HEAD + 2 + rows * PERSON)
-		local panel = Kit.panel(camp, 0, 0, CW, HEAD + 2 + rows * PERSON, "Survivors here", "house", HEAD)
+		local panel = Kit.panel(camp, 0, 0, CW, HEAD + 2 + rows * PERSON, "Survivors here", "people", HEAD)
 		text(panel.head, `{#here} of {Players.MaxPlayers}`, 17, { Body = true, Size = UDim2.new(1, -12, 1, 0), TextXAlignment = RIGHT, TextColor3 = Kit.DIM })
 		for i = 1, rows do
 			local person = here[i]

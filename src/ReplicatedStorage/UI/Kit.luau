@@ -1,5 +1,7 @@
 --!strict
 -- The look: worn grey metal, black headers, square joined slots, condensed lettering, stencil glyphs.
+local AssetService = game:GetService("AssetService")
+
 local ItemModels = require(script.Parent.ItemModels)
 local Progression = require(game:GetService("ReplicatedStorage"):WaitForChild("Game"):WaitForChild("Progression"))
 local rgb = Color3.fromRGB
@@ -87,7 +89,7 @@ local GLYPHS: { [string]: { { any } } } = {
 	health = { { 50, 50, 28, 84 }, { 50, 50, 84, 28 } },
 	stamina = { { 28, 38, 34, 50 }, { 34, 56, 46, 30 }, { 66, 63, 56, 24, 0, 0.8 }, { 50, 83, 92, 11 }, { 58, 50, 20, 5, 35, 0, true } },
 	food = { { 30, 28, 7, 40 }, { 42, 28, 7, 40 }, { 54, 28, 7, 40 }, { 42, 48, 31, 12 }, { 42, 72, 12, 48 }, { 74, 36, 17, 56, 0, 0.5 }, { 74, 74, 11, 44 } },
-	water = { { 50, 64, 60, 60, 0, 1 }, { 39, 38, 13, 62, 24 }, { 61, 38, 13, 62, -24 }, { 50, 42, 24, 36 } },
+	water = { { 50, 64, 60, 60, 0, 1 }, { 50, 14, 12, 12, 0, 1 }, { 59.7, 33.7, 14, 43.8, -28.7 }, { 40.3, 33.7, 14, 43.8, 28.7 }, { 50, 46, 20, 40 } },
 	weight = { { 72, 17, 23, 23, 0, 1 }, { 57, 46, 21, 48, 28 }, { 32, 34, 36, 44, 28, 0.25 }, { 40, 80, 13, 38, 12 }, { 60, 80, 13, 38, -18 }, { 76, 50, 9, 30, -30 } },
 	cold = { { 50, 50, 10, 90 }, { 50, 50, 10, 90, 60 }, { 50, 50, 10, 90, -60 }, { 50, 50, 28, 28, 45 } },
 	skull = { { 50, 40, 74, 68, 0, 0.8 }, { 50, 76, 42, 30, 0, 0.15 }, { 34, 44, 20, 20, 0, 1, true }, { 66, 44, 20, 20, 0, 1, true }, { 50, 62, 9, 12, 0, 0, true }, { 43, 84, 5, 16, 0, 0, true }, { 57, 84, 5, 16, 0, 0, true } },
@@ -97,35 +99,109 @@ local GLYPHS: { [string]: { { any } } } = {
 	look = { { 40, 40, 62, 62, 0, 1 }, { 40, 40, 40, 40, 0, 1, true }, { 76, 76, 48, 15, 45 } },
 	sort = { { 30, 22, 40, 12 }, { 37, 42, 54, 12 }, { 44, 62, 68, 12 }, { 51, 82, 82, 12 } },
 	take = { { 50, 28, 20, 44 }, { 50, 50, 36, 36, 45 }, { 50, 32, 60, 24, 0, 0 , true }, { 50, 28, 20, 48 }, { 50, 86, 84, 13 }, { 14, 76, 12, 32 }, { 86, 76, 12, 32 } },
-	close = { { 50, 50, 16, 96, 45 }, { 50, 50, 16, 96, -45 } },
-	house = { { 50, 66, 58, 50 }, { 50, 42, 54, 54, 45 }, { 50, 76, 17, 30, 0, 0, true } },
+	close = { { 50, 50, 17, 100, 45, 0.3 }, { 50, 50, 17, 100, -45, 0.3 } },
+	house = { { 74, 28, 12, 26 }, { 50, 66, 60, 48, 0, 0.1 }, { 50, 44, 58, 58, 45, 0.1 }, { 50, 77, 17, 32, 0, 0, true } },
 	weapon = { { 58, 42, 17, 82, 45 }, { 32, 68, 13, 44, -45 }, { 20, 80, 17, 26, 45 } },
 	fist = { { 50, 58, 62, 48, 0, 0.35 }, { 27, 34, 13, 30, 0, 0.8 }, { 42, 28, 13, 36, 0, 0.8 }, { 57, 28, 13, 36, 0, 0.8 }, { 72, 34, 13, 30, 0, 0.8 }, { 50, 86, 40, 20 } },
 	reload = { { 22, 58, 20, 46 }, { 22, 34, 20, 34, 0, 1 }, { 22, 88, 24, 9 }, { 50, 58, 20, 46 }, { 50, 34, 20, 34, 0, 1 }, { 50, 88, 24, 9 }, { 78, 58, 20, 46 }, { 78, 34, 20, 34, 0, 1 }, { 78, 88, 24, 9 } },
-	lock = { { 50, 66, 70, 52, 0, 0.1 }, { 50, 32, 48, 52, 0, 0.8 }, { 50, 36, 26, 38, 0, 0.8, true }, { 50, 66, 10, 22, 0, 0, true } },
-	check = { { 34, 64, 15, 44, -45 }, { 62, 52, 15, 76, 40 } },
-	pin = { { 50, 60, 42, 42, 45 }, { 50, 38, 62, 62, 0, 1 }, { 50, 38, 24, 24, 0, 1, true } },
+	lock = { { 50, 66, 70, 52, 0, 0.1 }, { 50, 32, 48, 52, 0, 0.8 }, { 50, 36, 26, 38, 0, 0.8, true }, { 50, 62, 10, 30, 0, 0, true } },
+	check = { { 27, 67, 45, 17, 45, 0.2 }, { 61, 53, 84, 17, -45, 0.2 } },
+	pin = { { 50, 59.3, 33, 33, 45 }, { 50, 36, 66, 66, 0, 1 }, { 50, 36, 26, 26, 0, 1, true } },
 	wheel = { { 50, 50, 96, 96, 0, 1 }, { 50, 50, 52, 52, 0, 1, true }, { 50, 50, 24, 24, 0, 1 } },
 	dot = { { 50, 50, 70, 70, 0, 1 } },
-	arrow = { { 50, 33, 15, 58, -45 }, { 50, 67, 15, 58, 45 } },
+	play = { { 28, 50, 24, 80, 0, 1 }, { 53, 36, 81.3, 24, 29.2, 1 }, { 53, 64, 81.3, 24, -29.2, 1 }, { 43, 50, 30, 30, 0, 1 } },
+	globe = { { 50, 50, 92, 92, 0, 1 }, { 50, 50, 56, 74, 0, 1, true }, { 50, 50, 38, 74, 0, 1 }, { 50, 50, 8, 74, 0, 0, true }, { 50, 50, 74, 8, 0, 0, true } },
+	person = { { 50, 28, 40, 40, 0, 1 }, { 50, 73, 80, 40, 0, 1 }, { 50, 82, 80, 22, 0, 0.3 } },
+	people = { { 71, 30, 30, 30, 0, 1 }, { 72, 70, 50, 36, 0, 1 }, { 72, 79, 50, 20, 0, 0.3 }, { 36, 31, 46, 46, 0, 1, true }, { 36, 76, 78, 54, 0, 0.9, true }, { 36, 31, 34, 34, 0, 1 }, { 36, 73, 64, 38, 0, 1 }, { 36, 82, 64, 20, 0, 0.3 } },
+	notes = { { 50, 50, 74, 90, 0, 0.2 }, { 28, 50, 6, 90, 0, 0, true }, { 59, 28, 36, 8, 0, 0, true }, { 59, 46, 36, 8, 0, 0, true }, { 53, 64, 24, 8, 0, 0, true } },
+	gear = { { 50, 50, 22, 94, 0, 0.3 }, { 50, 50, 22, 94, 45, 0.3 }, { 50, 50, 22, 94, 90, 0.3 }, { 50, 50, 22, 94, 135, 0.3 }, { 50, 50, 70, 70, 0, 1 }, { 50, 50, 30, 30, 0, 1, true } },
+	chat = { { 50, 43, 92, 66, 0, 0.5 }, { 32, 72, 26, 26, 45, 0.1 }, { 28, 43, 12, 12, 0, 1, true }, { 50, 43, 12, 12, 0, 1, true }, { 72, 43, 12, 12, 0, 1, true } },
+	arrow = { { 52, 32, 67, 17, 45, 0.2 }, { 52, 68, 67, 17, -45, 0.2 } },
 }
 
-function Kit.glyph(parent: Instance, name: string, x: number, y: number, size: number, color: Color3?, hole: Color3?): Frame
-	local holder = new("Frame", { Name = "Glyph", BackgroundTransparency = 1, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(size, size) }, parent)
-	for order, p in GLYPHS[name] do
-		local piece = new("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(p[1] / 100, p[2] / 100),
-			Size = UDim2.fromScale(p[3] / 100, p[4] / 100),
-			Rotation = p[5] or 0,
-			BackgroundColor3 = if p[7] then hole or Kit.INK else color or Kit.WHITE,
-			ZIndex = order,
-		}, holder)
-		if p[6] and p[6] > 0 then
-			new("UICorner", { CornerRadius = UDim.new(p[6] / 2, 0) }, piece)
+-- A glyph drawn at exactly the size it is shown, so edges stay smooth and cut-outs show what is behind them.
+local drawn: { [string]: EditableImage | false } = {}
+local function picture(name: string, size: number): EditableImage | false
+	local id = `{name} {size}`
+	if drawn[id] == nil then
+		drawn[id] = false
+		local ok, err = pcall(function()
+			local ink = table.create(size * size, 0)
+			for _, p in GLYPHS[name] do
+				local unit = size / 100
+				local cx, cy, hw, hh = p[1] * unit, p[2] * unit, p[3] * unit / 2, p[4] * unit / 2
+				local cos, sin = math.cos(math.rad(p[5] or 0)), math.sin(math.rad(p[5] or 0))
+				local round = (p[6] or 0) * math.min(hw, hh)
+				for i = 0, size * size - 1 do
+					local dx, dy = i % size + 0.5 - cx, i // size + 0.5 - cy
+					local ax, ay = math.abs(dx * cos + dy * sin) - hw + round, math.abs(dy * cos - dx * sin) - hh + round
+					local far = math.sqrt(math.max(ax, 0) ^ 2 + math.max(ay, 0) ^ 2) + math.min(math.max(ax, ay), 0) - round
+					local cover = math.clamp(0.5 - far, 0, 1)
+					ink[i + 1] = if p[7] then math.min(ink[i + 1], 1 - cover) else math.max(ink[i + 1], cover)
+				end
+			end
+			local pixels = buffer.create(size * size * 4)
+			for i, much in ink do
+				buffer.writeu32(pixels, (i - 1) * 4, 0xFFFFFF + math.round(much * 255) * 0x1000000)
+			end
+			local image = AssetService:CreateEditableImage({ Size = Vector2.new(size, size) })
+			image:WritePixelsBuffer(Vector2.zero, image.Size, pixels)
+			drawn[id] = image
+		end)
+		if not ok then
+			print(`The {name} icon is drawn from frames: {err}`)
 		end
 	end
+	return drawn[id]
+end
+
+-- hole: what to paint cut-outs with where the picture cannot be made
+function Kit.glyph(parent: Instance, name: string, x: number, y: number, size: number, color: Color3?, hole: Color3?): Frame
+	local holder = new("Frame", { Name = "Glyph", BackgroundTransparency = 1, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(size, size) }, parent)
+	local label = new("ImageLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ImageColor3 = color or Kit.WHITE }, holder)
+	local function frames()
+		for order, p in GLYPHS[name] do
+			local piece = new("Frame", {
+				Name = if p[7] then "Hole" else "Ink",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(p[1] / 100, p[2] / 100),
+				Size = UDim2.fromScale(p[3] / 100, p[4] / 100),
+				Rotation = p[5] or 0,
+				BackgroundColor3 = if p[7] then hole or Kit.INK else label.ImageColor3,
+				ZIndex = order,
+			}, holder)
+			if p[6] and p[6] > 0 then
+				new("UICorner", { CornerRadius = UDim.new(p[6] / 2, 0) }, piece)
+			end
+		end
+	end
+	local plain = false
+	local function paint()
+		local pixels = math.min(math.round(holder.AbsoluteSize.X), 256)
+		if pixels < 1 or plain then
+			return
+		end
+		local image = picture(name, pixels)
+		if image then
+			label.ImageContent = Content.fromObject(image)
+		else
+			plain, label.Visible = true, false
+			frames()
+		end
+	end
+	holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(paint)
+	paint()
 	return holder
+end
+
+function Kit.tint(glyph: Frame, color: Color3)
+	for _, d in glyph:GetChildren() do
+		if d:IsA("ImageLabel") then
+			d.ImageColor3 = color
+		elseif d.Name == "Ink" then
+			(d :: Frame).BackgroundColor3 = color
+		end
+	end
 end
 
 function Kit.edge(parent: Instance, color: Color3?, thickness: number?): UIStroke
@@ -164,9 +240,12 @@ end
 function Kit.button(parent: Instance, x: number, y: number, w: number, h: number, press: () -> ()): TextButton
 	local button = new("TextButton", { Text = "", Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = rgb(38, 37, 35), BackgroundTransparency = 0.1 }, parent)
 	local rest = button.BackgroundColor3
-	local function lit(on: boolean)
-		button.BackgroundColor3 = if on then (button:GetAttribute("Rest") or rest):Lerp(Color3.new(1, 1, 1), 0.2) else button:GetAttribute("Rest") or rest
+	local function lit(on: boolean, down: boolean?)
+		local base = button:GetAttribute("Rest") or rest
+		button.BackgroundColor3 = if down then base:Lerp(Color3.new(), 0.35) elseif on then base:Lerp(Color3.new(1, 1, 1), 0.2) else base
 	end
+	button.MouseButton1Down:Connect(function() lit(true, true) end)
+	button.MouseButton1Up:Connect(function() lit(true) end)
 	button.MouseEnter:Connect(function() lit(true) end)
 	button.MouseLeave:Connect(function() lit(false) end)
 	button.SelectionGained:Connect(function() lit(true) end)
