@@ -1,4 +1,4 @@
-# 7 Days to Survive
+# 7 RoDays to Survive
 
 A Roblox zombie survival game: loot Harlow and the towns around it, build and power a base, and hold out against a horde every seventh day.
 
