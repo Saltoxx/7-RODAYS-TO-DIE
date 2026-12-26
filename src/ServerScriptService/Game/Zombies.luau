@@ -76,6 +76,7 @@ local LOOT_HEAVY = {
 
 export type Hooks = {
 	isPlaying: (player: Player) -> boolean,
+	isSpared: (player: Player) -> boolean,
 	isGod: (player: Player) -> boolean,
 	isNight: () -> boolean,
 	getGameStage: (() -> number)?,
@@ -1739,10 +1740,19 @@ function Zombies.start(config: Hooks)
 		end
 
 		-- Horde wave director
+		local hunted = {} -- whoever has only just come into this world is left out, unless there is nobody else
+		for _, entry in playersList do
+			if hooks and not hooks.isSpared(entry.player) then
+				table.insert(hunted, entry)
+			end
+		end
+		if #hunted == 0 then
+			hunted = playersList
+		end
 		if hordeActive and #playersList > 0 then
-			if hordeToSpawn > 0 and hordeAlive < math.min(MAX_HORDE_ALIVE, perSurvivor * #playersList) and now >= nextHordeSpawn then
+			if hordeToSpawn > 0 and hordeAlive < math.min(MAX_HORDE_ALIVE, perSurvivor * #hunted) and now >= nextHordeSpawn then
 				nextHordeSpawn = now + r:NextNumber(0.55, 1.15)
-				if spawnRingAround(playersList, 62, 108, true) then
+				if spawnRingAround(hunted, 62, 108, true) then
 					hordeToSpawn -= 1
 					syncAttrs()
 				end

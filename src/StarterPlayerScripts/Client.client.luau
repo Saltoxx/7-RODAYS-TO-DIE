@@ -51,7 +51,7 @@ local state = {
 	crouching = false, sprinting = false, bleed = 0, infection = 0, brokenLeg = 0, buffCoffee = 0, buffMask = 0, buffSnack = 0,
 	day = 1, clockHour = 9.0, time = "09:00", hoursToHorde = 158, every = 7,
 	place = "Harlow", skulls = 2, tempC = 9,
-	running = false, saveState = "new", savedDay = nil :: number?, savedHours = nil :: number?, savedRules = nil :: string?, entering = false, lobbyNote = nil :: string?,
+	running = false, inside = false, saveState = "new", savedDay = nil :: number?, savedHours = nil :: number?, savedRules = nil :: string?, entering = false, lobbyNote = nil :: string?,
 	lobby = true, rules = Lobby.defaults("rules"), settings = Lobby.defaults("settings"), look = Lobby.defaults("look"),
 }
 
@@ -1134,6 +1134,7 @@ local HEAR: { [string]: (...any) -> () } = {
 		Sounds.play("grab", camera)
 	end,
 	playing = function()
+		state.inside = true
 		state.entering, state.lobbyNote = false, nil
 		setLobby(false)
 	end,
@@ -1453,7 +1454,7 @@ RunService.RenderStepped:Connect(function(dt)
 		local town = nil :: any -- shown the way there until they have searched something
 		if not cityId and not state.prog.first.search then
 			for _, c in Town.CITIES do
-				local far = math.round((Vector2.new(c.x, c.z) - Vector2.new(myRoot.Position.X, myRoot.Position.Z)).Magnitude)
+				local far = math.round(math.max(math.abs(c.x - myRoot.Position.X), math.abs(c.z - myRoot.Position.Z)) - c.half) -- to its first houses
 				if not town or far < town.far then
 					town = { name = c.displayName, at = Vector3.new(c.x, c.y, c.z), far = far }
 				end

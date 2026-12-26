@@ -74,8 +74,8 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	local compact = view.compact
 	local X = if compact then 14 else 52
 	local W = if compact then 214 else 318
-	local ROW = if compact then 40 else 50
-	local TITLE = if compact then 64 else 122 -- as wide as the list under it; smaller on a phone, so the last button fits
+	local ROW = if compact then 37 else 50
+	local TITLE = if compact then 48 else 122 -- as wide as the list under it; smaller on a phone, so the last button fits
 	local top = if compact then 50 else math.max(64, view.h * 0.13)
 	local lobby = {}
 	local page: string? = nil
@@ -105,7 +105,7 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 		under.Text = if not day then (if looking then (if compact then "Loading" else "Looking for your world...") elseif compact then "New" else "Start your first world")
 			elseif compact then `Day {day}`
 			else `Day {day}. Horde in {hours} hours`
-		go.Text = if day or looking then "CONTINUE" else "PLAY"
+		go.Text = if state.running and not state.inside then "JOIN" elseif day or looking then "CONTINUE" else "PLAY"
 		start.Text = if state.running then "JOIN" elseif sure and compact then "ERASE?" elseif sure then `ERASE DAY {state.savedDay}?` else "START"
 		local note = state.lobbyNote or ""
 		lobby.note.Text = if note == "" and not state.running then state.savedRules or "" else note

@@ -68,6 +68,7 @@ type Data = {
 	home: { day: number, clock: number, every: number, rules: Rules.Set? }?, -- their own world as they last left it, for the menu
 	stamp: number, -- when the save they came from was made
 	was: any, spot: Vector3?, health: number?,
+	spared: number, -- until then no horde comes for them
 	friends: { [number]: boolean }, -- on Roblox, as they were when they came in
 	look: Survivor.Look, settings: { [string]: any }, changed: boolean, -- changed: on the menu, so it has to be saved from there
 }
@@ -786,6 +787,9 @@ local function enter(player: Player, data: Data, sent: any, erase: any): string?
 	if joined and world.host ~= player.UserId then
 		local host = Players:GetPlayerByUserId(world.host)
 		say(player, `You joined {if host then `{host.DisplayName}'s world` else "a world that was already running"}, on day {worldDay}`)
+		if not (data.was and data.was.at and data.was.at.world == world.id) then
+			data.spared = os.clock() + 600
+		end
 	end
 	if joined and sent ~= nil then
 		say(player, "This world was already running, so its own rules stay")
@@ -2343,7 +2347,7 @@ local function join(player: Player)
 		playing = false, sprint = false, aim = false, crouch = false, tired = 0, ready = 0, swing = nil, reloading = 0, tokens = 40, dirty = false,
 		bleed = 0, infection = 0, brokenLeg = 0, buffMask = 0, buffSnack = 0, buffCoffee = 0, lastFallVy = 0,
 		god = false, infAmmo = false, speedMult = 1, fell = nil,
-		save = "new", entering = false, unsaved = false, home = nil, stamp = 0, was = nil, spot = nil, health = nil, friends = {},
+		save = "new", entering = false, unsaved = false, home = nil, stamp = 0, was = nil, spot = nil, health = nil, friends = {}, spared = 0,
 		look = Survivor.clean(nil), settings = Rules.pick(Rules.SETTINGS, nil), changed = false,
 	}
 	starter(fresh)
@@ -2461,6 +2465,9 @@ Zombies.start({
 	isPlaying = function(player: Player): boolean
 		local d = all[player]
 		return d ~= nil and d.playing
+	end,
+	isSpared = function(player: Player): boolean
+		return all[player] ~= nil and os.clock() < all[player].spared
 	end,
 	isGod = function(player: Player): boolean
 		local d = all[player]
