@@ -46,11 +46,26 @@ end
 -- SHAPES: every piece is a block with its edges cut off, narrower at one end where a body is. Roblox cuts them itself (nothing to import):
 -- the server makes one of each the first time it starts, everybody clones those.
 export type Form = { r: number?, e: number?, t: Vector2?, b: Vector2?, s: number? } -- r: cut of the edges, e: of the upright ones, t and b: width at top and bottom, s: how much lower the front of the top is
-local function keyOf(size: Vector3, form: Form): string
+-- Alike pieces share one shape, made at a rounded size and stretched to fit, and small ones stay plain blocks: every other shape
+-- is one more thing to draw for each body, while blocks are drawn all at once. Nothing where a block will do.
+local function rounded(size: Vector3): Vector3
+	local function near(x: number): number
+		return 1.45 ^ math.round(math.log(x, 1.45))
+	end
+	return v(near(size.X), near(size.Y), near(size.Z))
+end
+local function worthIt(size: Vector3): boolean
+	local small = math.min(size.X, size.Y, size.Z)
+	local middle = size.X + size.Y + size.Z - small - math.max(size.X, size.Y, size.Z)
+	return middle >= 0.4 and small >= 0.16
+end
+local function keyOf(exact: Vector3, form: Form): string
+	local size = rounded(exact)
 	local t, b = form.t or Vector2.one, form.b or Vector2.one
 	return ("%.2f %.2f %.2f r%.2f e%.2f t%.2f,%.2f b%.2f,%.2f s%.2f"):format(size.X, size.Y, size.Z, form.r or 0.06, form.e or form.r or 0.06, t.X, t.Y, b.X, b.Y, form.s or 0)
 end
-local function cutShape(size: Vector3, form: Form): BasePart
+local function cutShape(exact: Vector3, form: Form): BasePart
+	local size = rounded(exact)
 	local h, t, b, s = size / 2, form.t or Vector2.one, form.b or Vector2.one, form.s or 0
 	local function plane(n: Vector3, through: Vector3): { any }
 		return { n.Unit, n.Unit:Dot(through) }
@@ -69,7 +84,7 @@ local function cutShape(size: Vector3, form: Form): BasePart
 		table.insert(cuts, c)
 	end
 	local function edge(p: { any }, q: { any }, r: number)
-		local steps = if r >= 0.1 then 2 else 1
+		local steps = if r >= 0.18 then 2 else 1
 		for k = 1, steps do
 			local turn = k / (steps + 1) * math.pi / 2
 			local n = p[1] * math.cos(turn) + q[1] * math.sin(turn)
@@ -101,9 +116,11 @@ local function cutShape(size: Vector3, form: Form): BasePart
 end
 local shapes: Instance? = nil -- filled at the bottom of this file
 local function piece(size: Vector3, form: Form?): BasePart
-	local made = form and shapes and shapes:FindFirstChild(keyOf(size, form))
+	local made = form and shapes and worthIt(size) and shapes:FindFirstChild(keyOf(size, form))
 	if made then
-		return (made :: BasePart):Clone()
+		local p = (made :: BasePart):Clone()
+		p.Size = size
+		return p
 	end
 	local p = Instance.new("Part")
 	p.Size = size
@@ -259,7 +276,7 @@ local function pack(on: On, c: Color3, bare: boolean, bedroll: boolean?)
 		on("UpperTorso", v(0.1, 0.9, 0.06), v(0.4 * s, 0.3, 1.16), HIDE, LEATHER, nil, THIN)
 		if bare then
 			on("UpperTorso", v(0.19, 1.44, 0.08), v(0.5 * s, 0.04, -0.61), HIDE, LEATHER, tilt(0, 0, -3 * s), THIN)
-			on("UpperTorso", v(0.23, 0.13, 0.05), v(0.505 * s, 0.2, -0.655), STEEL, METAL)
+			on("UpperTorso", v(0.23, 0.13, 0.07), v(0.505 * s, 0.2, -0.655), STEEL, METAL)
 		end
 		on("UpperTorso", v(0.19, 0.1, 1.3), v(0.5 * s, 0.82, 0.02), HIDE, LEATHER, nil, THIN)
 	end
@@ -358,8 +375,8 @@ local OUTFITS: { Outfit } = {
 		end,
 		trim = function(on, accent, bare)
 			if bare then -- a rag over one shoulder
-				on("UpperTorso", v(0.44, 0.12, 1.26), v(-0.62, 0.86, 0), accent, FABRIC, nil, F(0.04))
-				on("UpperTorso", v(0.44, 0.62, 0.1), v(-0.64, 0.52, -0.58), accent, FABRIC, tilt(0, 0, 3), F(0.04))
+				on("UpperTorso", v(0.44, 0.12, 1.4), v(-0.65, 0.86, 0), accent, FABRIC, nil, F(0.04))
+				on("UpperTorso", v(0.44, 0.62, 0.1), v(-0.64, 0.52, -0.6), accent, FABRIC, tilt(0, 0, 3), F(0.04))
 			end
 			on("LeftUpperLeg", v(0.28, 0.5, 0.1), v(0, 0.22, 0.45), accent, FABRIC, tilt(0, 0, -6), F(0.04))
 		end,
@@ -455,8 +472,8 @@ local OUTFITS: { Outfit } = {
 			both(on, "UpperArm", v(0.76, 0.1, 0.8), v(0, -0.06, 0), BONE, FABRIC, nil, F(0.03, 0.19))
 			if bare then
 				for _, s in { -1, 1 } do -- goggles pushed down round the neck
-					on("UpperTorso", v(0.44, 0.3, 0.18), v(0.25 * s, 0.7, -0.68), rgb(50, 48, 46), M.SmoothPlastic, nil, F(0.07))
-					on("UpperTorso", v(0.3, 0.18, 0.05), v(0.25 * s, 0.7, -0.775), accent, M.Glass)
+					on("UpperTorso", v(0.44, 0.3, 0.13), v(0.25 * s, 0.7, -0.725), rgb(50, 48, 46), M.SmoothPlastic, nil, F(0.07))
+					on("UpperTorso", v(0.3, 0.18, 0.05), v(0.25 * s, 0.7, -0.795), accent, M.Glass)
 				end
 				shoulder(on)
 			end
@@ -523,7 +540,7 @@ local function hairdo(on: On, kind: number, c: Color3, under: boolean)
 		end
 	end
 	if kind == 4 then
-		on("Head", v(0.3, 0.28, 0.24), v(0, 0.24, 0.74), lock, FABRIC, nil, F(0.08))
+		on("Head", v(0.34, 0.28, 0.24), v(0, 0.24, 0.74), lock, FABRIC, nil, F(0.08))
 		on("Head", v(0.3, 0.78, 0.26), v(0, -0.18, 0.86), c, FABRIC, tilt(12, 0, 0), F(0.1, 0.1, nil, V2(0.55, 0.6)))
 	end
 	if under then
@@ -541,7 +558,7 @@ local function hairdo(on: On, kind: number, c: Color3, under: boolean)
 		on("Head", v(0.84, 0.24, 0.86), v(0.02, 0.7, 0.04), sun, FABRIC, tilt(-4, 0, 6), F(0.11, 0.2))
 	elseif kind == 3 then
 		for _, s in { -1, 1 } do
-			on("Head", v(0.6, 0.3, 0.2), v(0.33 * s, 0.42, -0.53), if s < 0 then lock else c, FABRIC, tilt(0, 0, -18 * s), F(0.08))
+			on("Head", v(0.6, 0.3, 0.2), v(0.33 * s, 0.42, -0.6), if s < 0 then lock else c, FABRIC, tilt(0, 0, -18 * s), F(0.08))
 		end
 		on("Head", v(1.02, 0.2, 0.96), v(0, 0.66, 0.02), sun, FABRIC, nil, F(0.09, 0.24))
 	elseif kind == 4 then
@@ -606,7 +623,7 @@ local ARMOR: { [string]: (on: On, set: string, c: Color3) -> () } = {
 		if set == "rogue" then -- a hood and a mask
 			on("Head", v(1.42, 0.52, 1.4), v(0, 0.5, 0.06), c, FABRIC, nil, F(0.2, 0.26, V2(0.8, 0.86)))
 			on("Head", v(1.4, 1.16, 0.4), v(0, -0.1, 0.56), dark(c, 0.1), FABRIC, nil, F(0.16, 0.18))
-			on("Head", v(1.2, 0.5, 0.3), v(0, -0.38, -0.5), dark(c, 0.32), FABRIC, nil, F(0.08, 0.12, nil, V2(0.86, 1)))
+			on("Head", v(1.2, 0.5, 0.3), v(0, -0.38, -0.55), dark(c, 0.32), FABRIC, nil, F(0.08, 0.12, nil, V2(0.86, 1)))
 			for _, s in { -1, 1 } do
 				on("Head", v(0.2, 1.16, 1.02), v(0.63 * s, -0.1, -0.04), dark(c, 0.05), FABRIC, tilt(0, 0, 2 * s), F(0.08))
 			end
@@ -624,7 +641,7 @@ local ARMOR: { [string]: (on: On, set: string, c: Color3) -> () } = {
 			local shell = M.SmoothPlastic
 			on("Head", v(1.42, 0.6, 1.42), v(0, 0.52, 0.02), c, shell, nil, F(0.22, 0.32, V2(0.84, 0.84)))
 			for _, s in { -1, 1 } do
-				on("Head", v(0.06, 0.8, 0.13), v(0.61 * s, -0.12, -0.1), HIDE, LEATHER, nil, F(0.02))
+				on("Head", v(0.06, 0.8, 0.13), v(0.64 * s, -0.12, -0.1), HIDE, LEATHER, nil, F(0.02))
 			end
 			if set == "miner" then
 				on("Head", v(1.58, 0.1, 1.72), v(0, 0.27, -0.06), dark(c, 0.14), shell, nil, F(0.04, 0.42))
@@ -668,7 +685,7 @@ local ARMOR: { [string]: (on: On, set: string, c: Color3) -> () } = {
 		local stuff = if set == "rogue" then LEATHER elseif set == "scav" then METAL else M.SmoothPlastic
 		both(on, "LowerLeg", v(0.66, 0.74, 0.2), v(0, -0.06, -0.45), c, stuff, nil, F(0.07, 0.07, nil, V2(0.84, 1)))
 		both(on, "LowerLeg", v(0.6, 0.32, 0.24), v(0, 0.42, -0.42), dark(c, 0.14), stuff, tilt(-6, 0, 0), F(0.09))
-		both(on, "Foot", v(0.84, 0.24, 0.5), v(0, 0, -0.42), c, stuff, nil, F(0.08, 0.22, nil, nil, 0.08))
+		both(on, "Foot", v(0.86, 0.24, 0.5), v(0, 0, -0.42), c, stuff, nil, F(0.08, 0.22, nil, nil, 0.08))
 	end,
 }
 
@@ -704,7 +721,7 @@ local function dressWith(on: On, look: Look, worn: { [string]: Items.Stack })
 	if not worn.boots then
 		on("LeftLowerLeg", v(0.44, 0.36, 0.08), v(0, 0.38, -0.42), accent:Lerp(legs, 0.35), FABRIC, nil, F(0.03))
 		on("RightLowerLeg", v(0.58, 0.46, 0.18), v(0, 0.36, -0.42), HIDE, LEATHER, nil, F(0.08))
-		on("RightLowerLeg", v(0.36, 0.22, 0.08), v(0, 0.38, -0.51), pale(HIDE, 0.14), LEATHER, nil, F(0.03))
+		on("RightLowerLeg", v(0.36, 0.22, 0.08), v(0, 0.36, -0.51), pale(HIDE, 0.14), LEATHER, nil, F(0.03))
 		on("RightLowerLeg", v(0.8, 0.09, 0.9), v(0, 0.28, 0), dark(HIDE, 0.3), LEATHER, nil, F(0.03, 0.2))
 	end
 	-- boots: shaft, turned-down top, laces, sole with a heel, toe cap
@@ -715,7 +732,7 @@ local function dressWith(on: On, look: Look, worn: { [string]: Items.Stack })
 			both(on, "LowerLeg", v(0.32, 0.05, 0.06), v(0, -0.2 - i * 0.11, -0.42), rgb(168, 152, 122), FABRIC)
 		end
 	end
-	both(on, "Foot", v(0.8, 0.13, 1.22), v(0, -0.17, 0), rgb(44, 41, 38), M.SmoothPlastic, nil, F(0.03, 0.24))
+	both(on, "Foot", v(0.82, 0.13, 1.22), v(0, -0.17, 0), rgb(44, 41, 38), M.SmoothPlastic, nil, F(0.03, 0.24))
 	both(on, "Foot", v(0.78, 0.2, 0.36), v(0, -0.02, -0.41), dark(HIDE, 0.24), LEATHER, nil, F(0.07, 0.2))
 	-- hands: fingers closed round whatever is held, which runs front to back through the fist
 	local palm, glove = if worn.gloves then HIDE else skin, if worn.gloves then LEATHER else SKIN
@@ -793,7 +810,7 @@ local function everyShape(): { [string]: { any } }
 		all[keyOf(limb[2], limb[3])] = { limb[2], limb[3] }
 	end
 	local function note(_: string, size: Vector3, _: Vector3, _: Color3, _: Enum.Material?, _: CFrame?, form: Form?)
-		if form then
+		if form and worthIt(size) then
 			all[keyOf(size, form)] = { size, form }
 		end
 	end

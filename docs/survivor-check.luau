@@ -4,7 +4,7 @@ local GAP = 0.015
 local G = game.ReplicatedStorage.Game
 local copy = G.Survivor:Clone()
 copy.Name = "SurvivorCheck"
-copy.Source = copy.Source:gsub('weld%.Part0, weld%.Part1 = limb, p', 'weld.Part0, weld.Part1 = limb, p p:SetAttribute("K", form and keyOf(size * by, form) or "")', 1)
+copy.Source = copy.Source:gsub('weld%.Part0, weld%.Part1 = limb, p', 'weld.Part0, weld.Part1 = limb, p p:SetAttribute("K", form and worthIt(size * by) and keyOf(size * by, form) or "")', 1)
 copy.Source = copy.Source:gsub("part%(limb%[1%], piece%(limb%[2%], limb%[3%]%), limb%[4%]%)", '%0:SetAttribute("K", keyOf(limb[2], limb[3]))', 1)
 copy.Parent = G
 local S = require(copy)
