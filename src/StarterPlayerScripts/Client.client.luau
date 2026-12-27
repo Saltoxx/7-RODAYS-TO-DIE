@@ -25,6 +25,7 @@ local Rolling = require(Game:WaitForChild("Rolling"))
 local Sounds = require(Game:WaitForChild("Sounds"))
 local ZombieFX = require(Game:WaitForChild("ZombieFX"))
 local LobbyZombies = require(Game:WaitForChild("LobbyZombies"))
+local AirdropFlight = require(Game:WaitForChild("AirdropFlight"))
 local Act = ReplicatedStorage:WaitForChild("Act") :: RemoteEvent
 local Tell = ReplicatedStorage:WaitForChild("Tell") :: RemoteEvent
 local Hud = require(UI:WaitForChild("Hud"))
@@ -1385,6 +1386,7 @@ end
 readWorldAttrs()
 ZombieFX.start()
 LobbyZombies.setActive(state.lobby)
+task.spawn(AirdropFlight.start)
 task.delay(1.5, dim, 1, 1.2)
 camera:GetPropertyChangedSignal("ViewportSize"):Connect(rebuild)
 GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(rebuild)

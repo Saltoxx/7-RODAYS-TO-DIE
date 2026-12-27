@@ -4,6 +4,7 @@ Nose at -Y, ground at z 0. A wheel is modelled round its own hub, axle along X; 
 import sys, os, math; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from veh_lib import *
 UP = os.path.join(os.path.dirname(g.HERE), "upload_vehicles")
+FLOOR, MUD = 0, .45                                      # height of the ground in the renders, and how muddy the body is
 parts, RAW = {}, "--preview" in sys.argv
 bake_render, g.render = g.render, lambda *a: None        # finish() must not render each mesh alone
 
@@ -60,7 +61,7 @@ def done(place, views, tex, skip=()):
             alone = place.get(k, [((0, 0, 0), (0, 0, 0))]) != [((0, 0, 0), (0, 0, 0))]
             for j, q in allo.items():
                 for o in q: o.hide_render = j != k and (alone or place.get(j, [((0, 0, 0), (0, 0, 0))]) != [((0, 0, 0), (0, 0, 0))] or "Glass" in j)
-            g.pieces[:] = obs; ob = g.finish(k, tris=20000, tex=tex.get(k, 512), origin=(0, 0, 0), mud=0 if alone else .45); allo[k] = [ob]
+            g.pieces[:] = obs; ob = g.finish(k, tris=20000, tex=tex.get(k, 512), origin=(0, 0, 0), mud=0 if alone else MUD); allo[k] = [ob]
             import shutil; shutil.copy(os.path.join(g.OUT, k, k + ".glb"), os.path.join(UP, k + ".glb"))
     s = bpy.context.scene; made = []
     for k, obs in allo.items():
@@ -79,7 +80,7 @@ def render(name, d, views, obs):
     s = bpy.context.scene; pts = [o.matrix_world @ Vector(b) for o in obs for b in o.bound_box]; lo = Vector(map(min, zip(*pts))); hi = Vector(map(max, zip(*pts))); ctr = (lo + hi) / 2; rad = (hi - ctr).length; print("SIZE", [round(x, 2) for x in hi - lo], [round(x, 2) for x in lo])
     w = bpy.data.worlds.new("w"); s.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = g.rgb((150, 160, 168)); w.node_tree.nodes["Background"].inputs[1].default_value = 1.05
     l = bpy.data.lights.new("l", "SUN"); l.energy = 5.2; l.color = (1, .87, .7); l.angle = .03; o = bpy.data.objects.new("l", l); o.rotation_euler = (math.radians(50), 0, math.radians(40)); s.collection.objects.link(o)
-    bpy.ops.mesh.primitive_plane_add(size=rad * 60); f = bpy.context.object; m = bpy.data.materials.new("floor"); m.use_nodes = True; f.data.materials.append(m)
+    bpy.ops.mesh.primitive_plane_add(size=rad * 60, location=(0, 0, FLOOR)); f = bpy.context.object; m = bpy.data.materials.new("floor"); m.use_nodes = True; f.data.materials.append(m)
     G = g.N(m.node_tree); p = m.node_tree.nodes.new("ShaderNodeNewGeometry").outputs["Position"]; b = m.node_tree.nodes["Principled BSDF"]
     m.node_tree.links.new(G.mix(G.rng(G.noise(p, .6, 9, .7), .35, .65), (62, 54, 42), (98, 88, 70)), b.inputs["Base Color"]); b.inputs["Roughness"].default_value = 1
     cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); s.collection.objects.link(cam); s.camera = cam; cam.data.clip_start = .05; cam.data.clip_end = 5000
