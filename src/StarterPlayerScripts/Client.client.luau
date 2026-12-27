@@ -152,6 +152,10 @@ local function settle()
 	if body then
 		body.Anchored = state.lobby -- nobody walks off while the menu is up
 	end
+	local human = character and character:FindFirstChildOfClass("Humanoid")
+	if human then
+		camera.CameraSubject = human -- a body replaced behind the menu would leave the view on the old one
+	end
 	camera.CameraType = if state.lobby then Enum.CameraType.Scriptable else Enum.CameraType.Custom
 	camera.FieldOfView = if state.lobby then 62 else state.settings.fov
 end

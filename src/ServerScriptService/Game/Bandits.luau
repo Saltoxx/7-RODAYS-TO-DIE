@@ -770,12 +770,15 @@ function Bandits.blastArea(at: Vector3, radius: number, amount: number, attacker
 end
 
 function Bandits.alert(origin: Vector3, radius: number, source: Player?)
+	if safe(origin) then -- nobody goes looking in a trader's yard
+		return
+	end
 	for _, agent in agents do
 		local gap = (agent.root.Position - origin).Magnitude
 		if agent.dead or agent.target or gap > radius then
 			continue
 		end
-		if source and gap < radius * 0.35 and not safe(origin) then
+		if source and gap < radius * 0.35 then
 			raise(agent, source, origin, "WHO'S THERE?")
 		else
 			agent.homing, agent.look, agent.lookUntil = false, origin, os.clock() + r:NextNumber(9, 14)
