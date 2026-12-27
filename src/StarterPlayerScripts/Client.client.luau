@@ -700,7 +700,13 @@ local function struck(part: Instance)
 	end
 end
 
+local function atWheel(): boolean -- the belt is locked for the driver, not for whoever sits beside them
+	return state.driving ~= nil and state.driving.driver
+end
 local function hold(place: number)
+	if atWheel() then
+		return
+	end
 	if state.menuOpen then
 		menus.belt(place)
 		return
@@ -724,7 +730,7 @@ local function vehicleAct(what: string)
 end
 -- Left click, right trigger or the fist button; right click, left trigger or the aim button
 local function primary()
-	if free() then
+	if free() and not atWheel() then
 		local heldStack = state.belt[state.held]
 		if heldStack and heldStack.id == "wiretool" and focusBase then
 			local pid = focusBase:GetAttribute("Piece") :: string?
@@ -750,7 +756,7 @@ local function primary()
 	end
 end
 local function secondary(on: boolean)
-	if not free() then
+	if not free() or atWheel() then
 		return
 	end
 	local stack = state.belt[state.held]
@@ -973,7 +979,7 @@ bind("VehiclePack", { Enum.KeyCode.P }, function()
 end)
 bind("Headlights", { Enum.KeyCode.F }, lights)
 bind("Drop", { Enum.KeyCode.G }, function()
-	if free() then
+	if free() and not atWheel() then
 		send("drop", "belt", state.held)
 	end
 end)
@@ -1421,6 +1427,7 @@ RunService.RenderStepped:Connect(function(dt)
 		if seatVeh then
 			local prevNull = state.driving == nil
 			state.driving = {
+				driver = (myHum.SeatPart :: BasePart):IsA("VehicleSeat"),
 				name = seatVeh:GetAttribute("VehicleName") or "Vehicle",
 				speed = seatVeh:GetAttribute("Speed") or 0,
 				fuel = seatVeh:GetAttribute("Fuel") or 0,

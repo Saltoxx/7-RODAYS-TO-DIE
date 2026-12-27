@@ -271,6 +271,13 @@ local function show(thing: Instance, lootStage: number?)
 	end
 end
 
+-- Whoever is at the wheel has no free hands. Read from the seat itself, so every way out of it gives them back.
+local function atWheel(player: Player): boolean
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local seat = humanoid and humanoid.SeatPart
+	return seat ~= nil and seat:IsA("VehicleSeat")
+end
+
 -- HANDS: the model is welded to the root; each client moves the weld, and IK brings the arms to it. ----------------------------------------
 local function equip(player: Player)
 	local data, character = all[player], player.Character
@@ -279,7 +286,7 @@ local function equip(player: Player)
 	if not character or not root or not humanoid then
 		return
 	end
-	local stack = data.belt[data.held]
+	local stack = if atWheel(player) then nil else data.belt[data.held]
 	local old = character:FindFirstChild("Held")
 	if old and stack and old:GetAttribute("Item") == stack.id then
 		return
@@ -2326,6 +2333,12 @@ function DO.admin(player, data, cmd, a, b)
 end
 
 local MENU = { play = true, sync = true, look = true, settings = true } -- may be asked before, or while dead
+local WHEEL_NEVER = {} -- what needs the hands
+for _, what in { "hold", "aim", "swing", "hit", "shoot", "throw", "reload", "place", "fill", "upgrade", "wire", "deployVehicle", "removeMod" } do
+	WHEEL_NEVER[what] = true
+end
+local WHEEL_BAG = { move = true, put = true, drop = true, use = true } -- fine at the wheel, but not from or to the belt
+
 Act.OnServerEvent:Connect(function(player, what, ...)
 	local data = all[player]
 	local run = type(what) == "string" and DO[what]
@@ -2333,6 +2346,13 @@ Act.OnServerEvent:Connect(function(player, what, ...)
 		return
 	end
 	data.tokens -= 1
+	local first, _, third = ...
+	if (WHEEL_NEVER[what] or WHEEL_BAG[what] and (first == "belt" or third == "belt")) and atWheel(player) then
+		if what == "hold" then
+			Tell:FireClient(player, "held", data.held)
+		end
+		return
+	end
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if MENU[what] or data.playing and (what == "admin" or (humanoid and humanoid.Health > 0)) then
 		run(player, data, ...)
@@ -2391,6 +2411,11 @@ local function join(player: Player)
 		player:SetAttribute("Water", math.max(player:GetAttribute("Water") or 80, 40))
 		player:SetAttribute("Stamina", 100)
 		equip(player)
+		humanoid:GetPropertyChangedSignal("SeatPart"):Connect(function()
+			if player.Character == character and all[player] then
+				equip(player)
+			end
+		end)
 		sync(player)
 		syncProg(player)
 		syncArmor(player)

@@ -210,6 +210,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		end
 		slots[i] = slot
 	end
+	local locked = new("Frame", { Active = true, Visible = false, ZIndex = 9, Position = tray.Position, Size = tray.Size, BackgroundColor3 = rgb(14, 14, 13), BackgroundTransparency = 0.3 }, root) -- over the belt while driving
 	if touch then
 		local bag = Kit.button(root, beltX - cell - 8, beltY, cell, cell, act.bag)
 		Kit.edge(bag)
@@ -543,7 +544,9 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		end
 		local tank = if held then Data.ALL[held.id].tank else nil
 		local kind = if held then (if tank then "gas" else Data.ALL[held.id].ammo) else nil
-		ammo.Visible = kind ~= nil
+		local drv = state.driving
+		locked.Visible = drv ~= nil and drv.driver
+		ammo.Visible = kind ~= nil and not locked.Visible
 		if touch and keys.aim then
 			keys.aim.Visible = held ~= nil and (Data.ALL[held.id].aim ~= nil or Data.ALL[held.id].upgradePower ~= nil) -- it also repairs
 			if held then
@@ -561,7 +564,6 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 			gait.run.Color = if state.sprinting then Kit.AMBER else rgb(140, 146, 138)
 			gait.sneak.Color = if state.crouching then Kit.AMBER else rgb(140, 146, 138)
 		end
-		local drv = state.driving
 		vehBar.Visible = drv ~= nil
 		if drv then
 			vehTitle.Text = string.upper(drv.name or "VEHICLE")

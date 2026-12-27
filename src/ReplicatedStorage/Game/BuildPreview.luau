@@ -95,7 +95,7 @@ function BuildPreview.new(state: any, act: any)
 	end
 
 	local function heldPiece(): (string?, Building.Piece?)
-		if state.lobby or state.menuOpen or state.adminOpen then
+		if state.lobby or state.menuOpen or state.adminOpen or state.driving then
 			return nil, nil
 		end
 		local stack = state.belt[state.held]
