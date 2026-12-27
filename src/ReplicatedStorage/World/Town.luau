@@ -1790,19 +1790,19 @@ local function roadTurn(x: number, z: number): number
 	return turn
 end
 
-local function dressTrader(root: Folder, t: any, look: Outpost, stand: CFrame)
+-- A trader as they look today. The saved map may still hold one from an older version: Traders.start puts this one in its place.
+function Town.trader(t: any): Model
 	local npc = Survivor.body()
-	Survivor.dress(npc, look.look)
+	Survivor.dress(npc, OUTPOSTS[t.id].look)
 	npc.Name = "TraderNPC_" .. t.id
 	local human = npc:FindFirstChildOfClass("Humanoid") :: Humanoid
 	human.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	local core = npc:FindFirstChild("HumanoidRootPart") :: BasePart
 	core.Anchored = true
-	npc:PivotTo(stand * CFrame.new(0, human.HipHeight + core.Size.Y / 2, 0))
 	npc:SetAttribute("TraderId", t.id)
 	npc:SetAttribute("TraderName", t.name)
 	npc:SetAttribute("TraderSpecialty", t.specialty)
-	npc.Parent = root
+	return npc
 end
 
 -- Builds a trader's outpost (an entry of Traders.ALL) into workspace.Trader_<id>. The ground must already be TerrainGen's.
@@ -1863,7 +1863,9 @@ function Town.placeOutpost(t: any): { string }
 		text.Parent = face
 	end
 	board.Parent = root
-	dressTrader(root, t, look, here * CFrame.new(0, 0.25, -18.5) * CFrame.Angles(0, math.pi, 0))
+	local npc = Town.trader(t)
+	npc:PivotTo(here * CFrame.new(0, 0.25 + Survivor.HIP + 1, -18.5) * CFrame.Angles(0, math.pi, 0))
+	npc.Parent = root
 	return missing
 end
 

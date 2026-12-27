@@ -196,7 +196,7 @@ local DRESS: { [string]: Dress } = {
 }
 
 function ZombieLook.build(spec: ZData.Spec): Model
-	local model = Survivor.body()
+	local model = Survivor.body(true)
 	model.Name = spec.model
 	-- The profiles are tuned for smooth bodies; flat blocks need warmer skin and cloth the sun has been at.
 	local skin = spec.profile.skin:Lerp(rgb(132, 126, 88), 0.5)
@@ -210,7 +210,7 @@ function ZombieLook.build(spec: ZData.Spec): Model
 			limb.Material = if (torso and not bare) or leg then CLOTH else SKIN
 		end
 	end
-	local on = Survivor.wearer(model)
+	local on = Survivor.wearer(model, true)
 	if spec.id ~= "bloater" and spec.id ~= "demolisher" then
 		ruin(on, skin, shirt, pants)
 	else

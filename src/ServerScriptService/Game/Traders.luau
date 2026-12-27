@@ -631,6 +631,13 @@ function Traders.start(spawnZ: (kind: string?, at: Vector3, opts: any) -> Model?
 	for _, id in Traders.ORDER do
 		local folder = workspace:FindFirstChild("Trader_" .. id)
 		local npc = folder and folder:FindFirstChild("TraderNPC_" .. id)
+		if npc then
+			local fresh = Town.trader(Traders.ALL[id])
+			fresh:PivotTo((npc :: Model):GetPivot())
+			fresh.Parent = folder
+			npc:Destroy()
+			npc = fresh
+		end
 		local animator = npc and npc:FindFirstChildWhichIsA("Animator", true)
 		if animator then
 			local track = animator:LoadAnimation(idle)

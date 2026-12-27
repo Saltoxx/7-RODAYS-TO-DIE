@@ -283,7 +283,7 @@ local function equip(player: Player)
 	local data, character = all[player], player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not character or not root or not humanoid then
+	if not character or not root or not humanoid or not character:GetAttribute("Survivor") then -- a Roblox avatar, for a moment, if they came in before our own body was made
 		return
 	end
 	local stack = if atWheel(player) then nil else data.belt[data.held]
