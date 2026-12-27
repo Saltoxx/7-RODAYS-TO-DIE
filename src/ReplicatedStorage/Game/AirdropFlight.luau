@@ -34,7 +34,7 @@ local function new(parent: Instance, name: string, size: Vector3, at: CFrame, co
 	return p
 end
 
--- Until the plane from Blender is imported (CargoPlaneBody, CargoPlaneWings, CargoPlaneProp): the same shape out of parts.
+-- Only when a piece of the Blender plane (CargoPlaneBody, CargoPlaneWings, CargoPlaneProp) is missing from Buildings: the same shape out of parts.
 local function builtPlane(plane: Model)
 	local green, worn, pale, dark, band = rgb(92, 98, 76), rgb(108, 106, 82), rgb(134, 136, 128), rgb(34, 38, 40), rgb(168, 92, 50)
 	local ball, tube = Enum.MeshType.Sphere, Enum.PartType.Cylinder
@@ -89,8 +89,7 @@ local function buildPlane(): (Model, { { model: Model, hub: Vector3 } })
 		local copy = ((models :: Instance):FindFirstChild(name) :: Instance):Clone()
 		for _, d in copy:GetDescendants() do
 			if d:IsA("BasePart") then
-				plain(d)
-				d.CFrame = CFrame.Angles(0, math.pi, 0) * d.CFrame -- kept round their own zero; Blender's front is Roblox's back
+				plain(d) -- kept round their own zero, nose to -Z: Studio's importer turns them round
 			end
 		end
 		copy.Parent = parent
