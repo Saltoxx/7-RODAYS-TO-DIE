@@ -697,8 +697,15 @@ function Hands.new(state: any, act: any)
 			end
 		end
 
+		local armed: { Model } = {}
 		for _, player in Players:GetPlayers() do
-			local character = player.Character
+			table.insert(armed, player.Character)
+		end
+		local bandits = workspace:FindFirstChild("Bandits")
+		for _, bandit in if bandits then bandits:GetChildren() else {} do
+			table.insert(armed, bandit :: Model)
+		end
+		for _, character in armed do
 			local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 			local held = character and character:FindFirstChild("Held") :: Model?
 			local part = held and held.PrimaryPart
@@ -708,7 +715,7 @@ function Hands.new(state: any, act: any)
 			end
 			local id = held:GetAttribute("Item") :: string
 			local item = Items.ALL[id]
-			local mine = player == me
+			local mine = character == myChar
 			local rest = item.hold :: CFrame
 			local moves = movesOf(item)
 			local rise = math.clamp((server - (held:GetAttribute("Since") :: number)) / 0.28, 0, 1)

@@ -27,6 +27,7 @@ local Vehicles = require(script.Parent.Vehicles)
 local Traders = require(script.Parent.Traders)
 local Electricity = require(script.Parent.Electricity)
 local Starts = require(script.Parent.Starts)
+local Bandits = require(script.Parent.Bandits)
 
 local Tell = Instance.new("RemoteEvent")
 Tell.Name = "Tell"
@@ -386,6 +387,15 @@ local function feed(player: Player, name: string, by: number?)
 	end
 end
 
+-- Zombies and bandits both hear a noise and both feel a blast.
+local function heard(at: Vector3, radius: number, player: Player)
+	Zombies.alert(at, radius, player)
+	Bandits.alert(at, radius, player)
+end
+local function blast(at: Vector3, radius: number, damage: number, player: Player?, knock: number): number
+	return Zombies.blastArea(at, radius, damage, player, knock) + Bandits.blastArea(at, radius, damage, player)
+end
+
 -- One hit from a swing or a pellet, on whatever part the client says it struck.
 local function strike(player: Player, stack: Items.Stack, part: any, at: any, cell: any)
 	local item = Items.ALL[stack.id]
@@ -429,7 +439,8 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any, ce
 			local headshot = part.Name:find("^Head") ~= nil
 			local perkMult = if item.ammo then marksmanMult else brawlerMult
 			local isZ = Zombies.isZombie(body)
-			local sneak = isZ and data ~= nil and data.crouch and Zombies.isUnaware(body, player)
+			local isB = Bandits.isBandit(body)
+			local sneak = data ~= nil and data.crouch and (isZ and Zombies.isUnaware(body, player) or isB and Bandits.isUnaware(body))
 			local sneakMult = if sneak then (if fullSet == "rogue" then 3.1 else 2.5) else 1
 			local dmg = math.round((item.damage :: number) * qMult * perkMult * sneakMult * (if headshot then 2.5 else 1))
 			if isZ then
@@ -438,6 +449,12 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any, ce
 				Tell:FireClient(player, "zHit", zName, hp, maxHp, headshot, killed, sneak)
 				if killed then
 					addXp(player, if headshot then 65 elseif sneak then 60 else 45)
+				end
+			elseif isB then
+				local killed, hp, maxHp, name = Bandits.hurt(body, player, dmg, headshot, gap)
+				Tell:FireClient(player, "zHit", name, hp, maxHp, headshot, killed, sneak)
+				if killed then
+					addXp(player, if headshot then 90 else 70)
 				end
 			end -- anyone else standing there is a trader
 		end
@@ -735,6 +752,7 @@ local function openWorld(player: Player, data: Data, sent: any, erase: any): str
 	end
 	hordeEvery, hoursPerSec = world.rules.every, 24 / (world.rules.length * 60)
 	Zombies.setRules(world.rules)
+	Bandits.setRules(world.rules)
 	World.setRefill(world.rules.loot)
 	syncClock()
 	if saved and sent == nil and saved.horde then
@@ -1478,7 +1496,7 @@ function DO.hit(player, data, part, at, cell)
 		wearDown(player, stack)
 		strike(player, stack, part, at, cell)
 		if typeof(at) == "Vector3" and at.Magnitude < 1e5 then
-			Zombies.alert(at, if drill then 70 else 24, player)
+			heard(at, if drill then 70 else 24, player)
 		end
 	end
 end
@@ -1506,7 +1524,7 @@ function DO.shoot(player, data, hits)
 		local suppressed = hasMod(stack, "mod_suppressor")
 		local baseNoise = if item.silent then 14 elseif stack.id == "pistol" then 110 elseif stack.id == "shotgun" then 145 else 175
 		local noise = if suppressed then math.max(18, math.floor(baseNoise * 0.25)) else baseNoise
-		Zombies.alert(head.Position, noise, player)
+		heard(head.Position, noise, player)
 		local heatAmt = if item.silent then 0.8 elseif suppressed then 1.4 else 5.5
 		Zombies.addHeat(head.Position, heatAmt, player)
 	end
@@ -1572,7 +1590,7 @@ function DO.throw(player, data, origin, dir)
 			end
 			local groundPos = World.ground(atPos + Vector3.new(0, 3, 0), { player.Character :: Instance })
 			Tell:FireAllClients("boom", groundPos, "fire")
-			Zombies.alert(groundPos, 95, player)
+			heard(groundPos, 95, player)
 			local pool = Instance.new("Part")
 			pool.Name = "FirePool"
 			pool.Anchored = true
@@ -1603,7 +1621,7 @@ function DO.throw(player, data, origin, dir)
 					if not pool.Parent then
 						break
 					end
-					local kills = Zombies.blastArea(groundPos, 11.5, 20, player, 0)
+					local kills = blast(groundPos, 11.5, 20, player, 0)
 					if kills > 0 then
 						addXp(player, kills * 45)
 					end
@@ -1633,9 +1651,9 @@ function DO.throw(player, data, origin, dir)
 			local pos = proj.Position
 			proj:Destroy()
 			Tell:FireAllClients("boom", pos, kind)
-			Zombies.alert(pos, if kind == "pipebomb" then 155 else 195, player)
+			heard(pos, if kind == "pipebomb" then 155 else 195, player)
 			Zombies.addHeat(pos, 22, player)
-			local kills = Zombies.blastArea(pos, radius, dmg, player, kb)
+			local kills = blast(pos, radius, dmg, player, kb)
 			if kills > 0 then
 				addXp(player, kills * 50)
 			end
@@ -2230,6 +2248,8 @@ function DO.admin(player, data, cmd, a, b)
 	elseif cmd == "clearZombies" then
 		local n = Zombies.clear()
 		say(player, `Cleared {n} zombies`)
+	elseif cmd == "bandits" then
+		say(player, if Bandits.summon(player) then "Bandits nearby" else "No room for a camp here", "green")
 	elseif cmd == "freezeAI" then
 		local nextState = not Zombies.isFrozen()
 		Zombies.setFrozen(nextState)
@@ -2483,6 +2503,7 @@ Base.setHooks(
 	end,
 	function(pos: Vector3, radius: number, damage: number)
 		Zombies.crushArea(pos, radius, damage)
+		Bandits.blastArea(pos, radius, damage)
 	end
 )
 
@@ -2567,7 +2588,7 @@ Airdrops.start(
 )
 
 Vehicles.start(function(pos: Vector3, radius: number, dmg: number, driver: Player?)
-	local kills = Zombies.blastArea(pos, radius, dmg, driver, 120)
+	local kills = blast(pos, radius, dmg, driver, 120)
 	if kills > 0 and driver then
 		addXp(driver, kills * 40)
 	end
@@ -2575,6 +2596,41 @@ end)
 
 Traders.start(Zombies.spawn, say)
 Base.setStaticZones(Traders.getSafeZones())
+Bandits.start({
+	isPlaying = function(player: Player): boolean
+		return all[player] ~= nil and all[player].playing
+	end,
+	isSpared = function(player: Player): boolean
+		return all[player] ~= nil and os.clock() < all[player].spared
+	end,
+	isGod = function(player: Player): boolean
+		return all[player] ~= nil and all[player].god
+	end,
+	isNight = function(): boolean
+		return clockHour >= 20 or clockHour < 5
+	end,
+	getDay = function(): number
+		return worldDay
+	end,
+	getPlayerDR = function(player: Player): number
+		return (armorSummary(all[player]))
+	end,
+	onPlayerHit = function(player: Player, damage: number, fromPos: Vector3)
+		Tell:FireClient(player, "hurt", damage, fromPos)
+		local d = all[player]
+		if d and math.random() < 0.12 then
+			if d.bleed <= 0 then
+				say(player, "INJURED! Use a Bandage", "red")
+			end
+			d.bleed = math.max(d.bleed, 12)
+			syncStatus(player, d)
+		end
+	end,
+	onShot = function(model: Model, id: string)
+		Tell:FireAllClients("shot", model, id)
+	end,
+	safe = Traders.getSafeZones(),
+})
 Electricity.setShotFx(function(fromPos: Vector3, _toPos: Vector3, kind: string)
 	Tell:FireAllClients("turretShot", fromPos, kind)
 end)

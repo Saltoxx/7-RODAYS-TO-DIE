@@ -220,6 +220,9 @@ function MapView.pins(state: any): { Pin }
 	for _, d in list("Airdrops") do
 		add({ X = d.x, Z = d.z }, "crate", rgb(255, 146, 52), "AIRDROP", true)
 	end
+	for _, b in list("Bandits") do -- only camps somebody has found
+		add({ X = b.x, Z = b.z }, "skull", rgb(214, 74, 58), "BANDITS")
+	end
 	for _, t in list("Traders") do
 		add({ X = t.x, Z = t.z }, "bag", rgb(246, 206, 66), string.upper(t.name or "TRADER"))
 	end

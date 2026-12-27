@@ -272,7 +272,7 @@ function World.showBag(player: Player)
 end
 
 -- A bag somebody died with.
-function World.bag(store: Items.Store, at: Vector3, owner: number?)
+function World.bag(store: Items.Store, at: Vector3, owner: number?): Model
 	local bag = (buildings:FindFirstChild("Backpack") :: Model):Clone()
 	bag:SetAttribute("Dropped", true)
 	bag:PivotTo(CFrame.new(at))
@@ -293,6 +293,7 @@ function World.bag(store: Items.Store, at: Vector3, owner: number?)
 			task.defer(show)
 		end)
 	end
+	return bag
 end
 
 function World.mark(thing: Instance)

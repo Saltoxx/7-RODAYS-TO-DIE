@@ -545,7 +545,7 @@ function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, 
 	RunService.Heartbeat:Connect(function(dt)
 		local now = os.clock()
 		local anyMoved = false
-		local ignore: { Instance } = { folder, workspace:FindFirstChild("Zombies") :: Instance }
+		local ignore: { Instance } = { folder, workspace:FindFirstChild("Zombies") :: Instance, workspace:FindFirstChild("Bandits") :: Instance }
 		for _, p in Players:GetPlayers() do
 			if p.Character then
 				table.insert(ignore, p.Character)

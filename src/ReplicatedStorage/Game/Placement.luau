@@ -155,7 +155,7 @@ function Placement.touch(alo: Vector3, ahi: Vector3, blo: Vector3, bhi: Vector3)
 end
 
 -- THE WORLD: ground, town and everybody in it -----------------------------------------------------------------------------------------------
-local LOOSE = { "PlayerBase", "Drops", "Zombies", "Vehicles", "_Viewmodel", "_BuildPreview", "_PlacementProbe" }
+local LOOSE = { "PlayerBase", "Drops", "Zombies", "Bandits", "Vehicles", "_Viewmodel", "_BuildPreview", "_PlacementProbe" }
 local function without(names: { string }, people: boolean): { Instance }
 	local list: { Instance } = {}
 	for _, name in names do
@@ -660,7 +660,7 @@ function Placement.aim(piece: Piece, eye: Vector3, look: Vector3, turn: number, 
 
 	-- what is looked at, seeing past things nothing can be fixed to
 	local params = RaycastParams.new()
-	local skip = without({ "Drops", "Zombies", "Vehicles", "_Viewmodel", "_BuildPreview", "_PlacementProbe" }, true)
+	local skip = without({ "Drops", "Zombies", "Bandits", "Vehicles", "_Viewmodel", "_BuildPreview", "_PlacementProbe" }, true)
 	local hit, rec
 	for _ = 1, 8 do
 		params.FilterDescendantsInstances = skip

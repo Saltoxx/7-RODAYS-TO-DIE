@@ -229,7 +229,7 @@ function Dig.refill(cell: Vector3): string?
 	local params = OverlapParams.new()
 	params.FilterType, params.MaxParts = Enum.RaycastFilterType.Include, 1
 	local list: { Instance } = { Base.folder() }
-	for _, name in { "Zombies", "Vehicles" } do
+	for _, name in { "Zombies", "Bandits", "Vehicles" } do
 		table.insert(list, workspace:FindFirstChild(name) :: Instance)
 	end
 	for _, player in Players:GetPlayers() do

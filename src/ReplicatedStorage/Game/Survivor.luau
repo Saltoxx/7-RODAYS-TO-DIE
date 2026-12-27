@@ -18,8 +18,8 @@ export type Look = { skin: number, face: number, hair: number, tint: number, out
 
 local SKINS = { rgb(238, 200, 172), rgb(222, 176, 142), rgb(200, 150, 114), rgb(172, 122, 88), rgb(138, 94, 66), rgb(106, 72, 52), rgb(78, 54, 42) }
 local TINTS = { rgb(38, 32, 30), rgb(78, 54, 38), rgb(122, 82, 48), rgb(176, 138, 84), rgb(138, 78, 54), rgb(150, 146, 140) }
-local DYES = { rgb(112, 114, 82), rgb(144, 106, 78), rgb(98, 110, 122), rgb(144, 90, 80), rgb(124, 121, 118), rgb(170, 148, 104) }
-local ACCENTS = { rgb(186, 148, 84), rgb(92, 126, 120), rgb(176, 108, 76), rgb(108, 122, 140), rgb(158, 84, 72), rgb(104, 122, 92) } -- the scarf and trim that go with each
+local DYES = { rgb(112, 114, 82), rgb(144, 106, 78), rgb(98, 110, 122), rgb(144, 90, 80), rgb(124, 121, 118), rgb(170, 148, 104), rgb(66, 60, 56) } -- the seventh is for bandits only
+local ACCENTS = { rgb(186, 148, 84), rgb(92, 126, 120), rgb(176, 108, 76), rgb(108, 122, 140), rgb(158, 84, 72), rgb(104, 122, 92), rgb(168, 46, 36) } -- the scarf and trim that go with each
 
 local function numbers(n: number): { any }
 	local list = {}
@@ -554,6 +554,7 @@ local function hairdo(on: On, kind: number, c: Color3, under: boolean)
 end
 
 local function headwear(on: On, kind: number, c: Color3)
+	local red = ACCENTS[7]
 	if kind == 2 then
 		on("Head", v(1.3, 0.6, 1.28), v(0, 0.52, 0.01), dark(c, 0.08), FABRIC, nil, F(0.22, 0.28, V2(0.86, 0.86)))
 		on("Head", v(1.36, 0.26, 1.34), v(0, 0.32, 0.01), dark(c, 0.26), FABRIC, tilt(-3, 0, 0), F(0.09, 0.28))
@@ -578,6 +579,24 @@ local function headwear(on: On, kind: number, c: Color3)
 			on("Head", v(0.2, 0.5, 0.48), v(0.7 * s, 0, 0.02), rgb(134, 62, 44), LEATHER, nil, F(0.07, 0.07))
 			on("Head", v(0.07, 0.3, 0.28), v(0.81 * s, 0, 0.02), rgb(52, 52, 54), M.SmoothPlastic, nil, F(0.03))
 		end
+	elseif kind == 7 then -- bandits, never offered to players: a red scarf over nose and mouth, and a beanie
+		on("Head", v(1.4, 0.66, 1.48), v(0, -0.3, -0.01), red, FABRIC, nil, F(0.1, 0.24, nil, V2(0.9, 1)))
+		on("Head", v(0.3, 0.24, 0.2), v(0.1, -0.16, 0.78), dark(red, 0.2), FABRIC, nil, F(0.07))
+		on("Head", v(0.22, 0.5, 0.09), v(0.16, -0.44, 0.8), dark(red, 0.1), FABRIC, tilt(-8, 0, 10), F(0.03))
+		on("Head", v(1.36, 0.5, 1.34), v(0, 0.5, 0.01), dark(c, 0.1), FABRIC, nil, F(0.16, 0.26, V2(0.86, 0.86)))
+	elseif kind == 8 then -- a sack with eye holes
+		on("Head", v(1.5, 1.44, 1.5), v(0, 0.04, 0), rgb(150, 126, 88), FABRIC, nil, F(0.2, 0.28, V2(0.84, 1)))
+		on("Head", v(1.56, 0.14, 1.56), v(0, -0.5, 0), red, FABRIC, tilt(2, 0, 2), F(0.05, 0.3))
+		for _, s in { -1, 1 } do
+			on("Head", v(0.28, 0.2, 0.05), v(0.26 * s, 0.08, -0.76), rgb(26, 24, 22), FABRIC, tilt(0, 0, -8 * s))
+		end
+		on("Head", v(0.05, 0.62, 0.05), v(0, 0.02, -0.755), rgb(88, 70, 48), FABRIC)
+	elseif kind == 9 then -- a mask cut from a car door, under a hood
+		on("Head", v(1.38, 0.86, 1.3), v(0, 0.32, 0.08), dark(c, 0.15), FABRIC, nil, F(0.18, 0.26, V2(0.84, 0.88)))
+		on("Head", v(1.34, 0.6, 1), v(0, -0.32, 0.16), dark(c, 0.24), FABRIC, nil, F(0.1, 0.22, nil, V2(0.9, 1)))
+		on("Head", v(1.14, 1.08, 0.18), v(0, -0.02, -0.74), rgb(112, 106, 98), METAL, nil, F(0.07, 0.07, nil, V2(0.72, 1)))
+		on("Head", v(0.84, 0.13, 0.05), v(0, 0.12, -0.83), rgb(24, 22, 22), METAL)
+		on("Head", v(0.18, 0.44, 0.05), v(-0.2, -0.24, -0.83), red, M.SmoothPlastic, tilt(0, 0, 12))
 	end
 end
 
@@ -713,9 +732,12 @@ local function dressWith(on: On, look: Look, worn: { [string]: Items.Stack })
 	outfit.wear(on, dye, bare)
 	outfit.trim(on, accent, bare)
 	face(on, look, skin, hair)
-	hairdo(on, look.hair, hair, worn.head ~= nil or look.hat >= 2 and look.hat <= 5)
+	hairdo(on, look.hair, hair, worn.head ~= nil or look.hat >= 2 and look.hat ~= 6)
 	if not worn.head then
 		headwear(on, look.hat, dye)
+	end
+	if look.hat >= 7 then -- so that a pack is known from far off
+		both(on, "UpperArm", v(0.9, 0.24, 0.94), v(0, -0.02, 0), accent, FABRIC, tilt(0, 0, 4), F(0.06, 0.22))
 	end
 	for slot, shape in ARMOR do
 		local stack = worn[slot]
@@ -756,6 +778,14 @@ function Survivor.dress(model: Model, look: Look, armor: { [string]: Items.Stack
 	model:SetAttribute("Dressed", (model:GetAttribute("Dressed") or 0) + 1) -- the first-person arms copy the sleeves again
 end
 
+-- Rough dark clothes, red on both arms and a covered face
+function Survivor.dressBandit(model: Model, r: Random)
+	local outfits = { 1, 3, 4, 5 }
+	Survivor.dress(model, {
+		skin = r:NextInteger(1, #SKINS), face = r:NextInteger(1, 3), hair = 6, tint = 1, outfit = outfits[r:NextInteger(1, 4)], dye = 7, hat = r:NextInteger(7, 9),
+	})
+end
+
 -- Every shape there is, found by dressing nobody in everything
 local function everyShape(): { [string]: { any } }
 	local all: { [string]: { any } } = {}
@@ -781,6 +811,9 @@ local function everyShape(): { [string]: { any } }
 	end
 	for hair = 1, 6 do
 		dressWith(note, Survivor.clean({ hair = hair, hat = 1 }), {})
+	end
+	for hat = 7, 9 do
+		dressWith(note, { skin = 1, face = 1, hair = 6, tint = 1, outfit = 1, dye = 7, hat = hat }, {})
 	end
 	return all
 end

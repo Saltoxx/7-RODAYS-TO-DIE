@@ -127,6 +127,8 @@ type Agent = {
 }
 
 local hooks: Hooks? = nil
+local foeNear: ((at: Vector3, radius: number) -> (Model?, BasePart?))? = nil -- the living besides players: bandits
+local hurtFoe: ((model: Model, damage: number) -> ())? = nil
 local agents: { [Model]: Agent } = {}
 local templates: { [string]: Model } = {}
 local warnedMissing = false
@@ -493,6 +495,8 @@ local function crumble(model: Model)
 	end
 end
 
+Zombies.ragdoll, Zombies.crumble = ragdoll, crumble -- bandits go down the same way
+
 local function killAgent(agent: Agent, killer: Player?, dir: Vector3?)
 	if agent.state == "dead" then
 		return
@@ -771,6 +775,24 @@ end
 -- DAMAGE & SENSES -----------------------------------------------------------------------------------------
 function Zombies.isZombie(model: Instance?): boolean
 	return model ~= nil and agents[model :: Model] ~= nil
+end
+
+function Zombies.setFoes(near: (at: Vector3, radius: number) -> (Model?, BasePart?), hurt: (model: Model, damage: number) -> ())
+	foeNear, hurtFoe = near, hurt
+end
+
+function Zombies.nearest(at: Vector3, radius: number): (Model?, BasePart?)
+	local best, found = radius, nil :: Agent?
+	for _, agent in agents do
+		local gap = if agent.state ~= "dead" and agent.root.Parent then (agent.root.Position - at).Magnitude else math.huge
+		if gap < best then
+			best, found = gap, agent
+		end
+	end
+	if found then
+		return found.model, found.root
+	end
+	return nil, nil
 end
 
 function Zombies.near(at: Vector3, radius: number): boolean
@@ -1642,6 +1664,27 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 			agent.stuckTime = 0
 		end
 		agent.lastPos = pos
+		return
+	end
+
+	-- No survivor about, but a bandit is
+	local foe, foeRoot = nil :: Model?, nil :: BasePart?
+	if foeNear then
+		foe, foeRoot = foeNear(pos, 40)
+	end
+	if foe and foeRoot then
+		agent.humanoid.WalkSpeed = agent.spec.run * 0.9
+		agent.humanoid:MoveTo(foeRoot.Position)
+		if (foeRoot.Position - pos).Magnitude <= agent.spec.attackRange and now >= agent.nextAttack then
+			agent.nextAttack = now + agent.spec.attackRate
+			agent.model:SetAttribute("State", "chase")
+			agent.model:SetAttribute("AttackAt", workspace:GetServerTimeNow())
+			task.delay(agent.spec.windup, function()
+				if agent.state ~= "dead" and foeRoot.Parent and hurtFoe and (foeRoot.Position - agent.root.Position).Magnitude <= agent.spec.attackRange + 1.8 then
+					hurtFoe(foe, agent.damage)
+				end
+			end)
+		end
 		return
 	end
 
