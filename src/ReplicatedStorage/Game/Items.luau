@@ -2,7 +2,8 @@
 -- Every item, recipe and searchable thing in the world, shared by server and client. Change numbers here.
 local Items = {}
 
-export type Stack = { id: string, n: number, grade: number?, wear: number?, clip: number?, mods: { string }?, fuel: number? }
+export type Stack = { id: string, n: number, grade: number?, wear: number?, clip: number?, mods: { string }?, fuel: number?,
+	uid: string?, skin: string? } -- uid: only things that can have a skin; skin: an id from Cosmetics.Registry, nothing for Default
 export type Store = { [number]: Stack }
 export type Recipe = {
 	id: string,
@@ -55,29 +56,29 @@ export type Thing = {
 
 Items.ALL = {
 	-- melee and tools (each individually posed for first-person clarity, blade angle, and grip seat)
-	stoneaxe = { name = "Stone Axe", text = "A sharp rock tied to a stick. Chops, digs, and upgrades frames.", model = "StoneAxe", uses = 120, damage = 14, wood = 22, stone = 20, metal = 9, dig = 25, rock = 20, upgradePower = 1, seconds = 0.85, reach = 7, effort = 7 },
-	woodclub = { name = "Wooden Club", text = "A heavy branch with the bark still on it.", model = "WoodenClub", uses = 110, damage = 20, wood = 7, stone = 4, metal = 3, seconds = 0.9, reach = 7.5, effort = 8 },
-	club = { name = "Nailed Bat", text = "Slow swing, heavy hit. Best aimed at the head.", model = "NailBat", uses = 140, damage = 32, wood = 9, stone = 4, metal = 4, seconds = 1, reach = 7.5, effort = 11 },
-	axe = { name = "Fire Axe", text = "Cuts wood fast. Cuts other things too.", model = "FireAxe", uses = 260, damage = 36, wood = 46, stone = 12, metal = 12, dig = 12, rock = 6, seconds = 1.05, reach = 7.5, effort = 11 },
-	sledge = { name = "Sledgehammer", text = "Breaks stone, doors and rock.", model = "Sledgehammer", uses = 260, damage = 46, wood = 18, stone = 50, metal = 20, dig = 18, rock = 36, seconds = 1.35, reach = 7.5, effort = 16 },
-	shovel = { name = "Shovel", text = "Digs soil, sand and snow fast. Rock needs a pickaxe.", model = "Shovel", uses = 260, damage = 22, wood = 6, stone = 6, metal = 4, dig = 40, rock = 8, seconds = 0.8, reach = 8.5, effort = 6, thrust = true },
-	pickaxe = { name = "Pickaxe", text = "Breaks rock in the ground and out of it. Slow in soil.", model = "Pickaxe", uses = 260, damage = 26, wood = 12, stone = 46, metal = 18, dig = 20, rock = 55, seconds = 1, reach = 8.5, effort = 9 },
-	auger = { name = "Auger", text = "Drills soil and rock while you hold attack. Runs on gas: press R to fill it. Loud.", model = "Auger", uses = 1600, damage = 11, wood = 18, stone = 24, metal = 14, dig = 30, rock = 34, seconds = 0.25, reach = 8.5, effort = 0.5, tank = 300, value = 400 },
-	hammer = { name = "Claw Hammer", text = "Aim it at any base block to repair or upgrade it fast.", model = "ClawHammer", scale = 1.24, uses = 200, damage = 15, wood = 16, stone = 10, metal = 12, upgradePower = 2, seconds = 0.65, reach = 6.5, effort = 5 },
-	wrench = { name = "Wrench", text = "Takes cars and machines apart for more than a hammer will.", model = "Wrench", scale = 1.26, uses = 260, damage = 14, wood = 6, stone = 4, metal = 42, upgradePower = 1, seconds = 0.8, reach = 6.5, effort = 6 },
-	crowbar = { name = "Crowbar", text = "Pries open doors and digs stubborn dirt.", model = "Crowbar", uses = 300, damage = 24, wood = 20, stone = 8, metal = 24, dig = 18, rock = 8, seconds = 0.85, reach = 7, effort = 8 },
-	knife = { name = "Hunting Knife", text = "Quick and quiet. You have to be close.", model = "HuntingKnife", scale = 1.22, uses = 160, damage = 18, wood = 4, stone = 2, metal = 2, seconds = 0.5, reach = 6, effort = 4, thrust = true },
-	machete = { name = "Machete", text = "Clears brush, clears a doorway.", model = "Machete", uses = 200, damage = 28, wood = 14, stone = 3, metal = 3, seconds = 0.7, reach = 7, effort = 7 },
-	spear = { name = "Spear", text = "Keeps them a body length away.", model = "Spear", uses = 120, damage = 27, wood = 6, stone = 3, metal = 3, seconds = 0.95, reach = 10, effort = 9, thrust = true },
-	torch = { name = "Torch", text = "Light, heat, and a bad idea indoors.", model = "Torch", uses = 90, damage = 11, wood = 4, stone = 2, metal = 2, seconds = 0.85, reach = 6.5, effort = 6, light = Color3.fromRGB(255, 196, 132) },
-	lantern = { name = "Oil Lantern", text = "Light for one room. Carry it, set it down or hang it on a wall.", model = "OilLantern", stack = 5, place = "lantern", light = Color3.fromRGB(255, 190, 110) },
+	stoneaxe = { name = "Stone Axe", text = "A sharp rock tied to a stick. Chops, digs, and upgrades frames.", model = "StoneAxe", uses = 120, damage = 14, wood = 22, stone = 20, metal = 9, dig = 25, rock = 20, upgradePower = 1, seconds = 0.85, reach = 7, effort = 7, value = 18 },
+	woodclub = { name = "Wooden Club", text = "A heavy branch with the bark still on it.", model = "WoodenClub", uses = 110, damage = 22, wood = 7, stone = 4, metal = 3, seconds = 0.88, reach = 7.5, effort = 8, value = 25 },
+	club = { name = "Nailed Bat", text = "Heavy melee club. Hits hard and staggers cleanly.", model = "NailBat", uses = 180, damage = 36, wood = 9, stone = 4, metal = 4, seconds = 0.92, reach = 7.5, effort = 10, value = 110 },
+	axe = { name = "Fire Axe", text = "Cuts wood fast. Reliable backup in a pinch.", model = "FireAxe", uses = 260, damage = 30, wood = 48, stone = 12, metal = 12, dig = 12, rock = 6, seconds = 1.05, reach = 7.5, effort = 12, value = 140 },
+	sledge = { name = "Sledgehammer", text = "Slow, crushing blows that shatter skulls, stone, and doors.", model = "Sledgehammer", uses = 280, damage = 64, wood = 20, stone = 55, metal = 24, dig = 18, rock = 40, seconds = 1.3, reach = 7.5, effort = 16, value = 280 },
+	shovel = { name = "Shovel", text = "Digs soil, sand and snow fast. Rock needs a pickaxe.", model = "Shovel", uses = 260, damage = 22, wood = 6, stone = 6, metal = 4, dig = 40, rock = 8, seconds = 0.8, reach = 8.5, effort = 6, thrust = true, value = 110 },
+	pickaxe = { name = "Pickaxe", text = "Breaks rock in the ground and out of it. Slow in soil.", model = "Pickaxe", uses = 260, damage = 26, wood = 12, stone = 46, metal = 18, dig = 20, rock = 55, seconds = 1, reach = 8.5, effort = 9, value = 135 },
+	auger = { name = "Auger", text = "Drills soil and rock while you hold attack. Runs on gas: press R to fill it. Loud.", model = "Auger", uses = 1600, damage = 11, wood = 18, stone = 24, metal = 14, dig = 30, rock = 34, seconds = 0.25, reach = 8.5, effort = 0.5, tank = 300, value = 480 },
+	hammer = { name = "Claw Hammer", text = "Aim it at any base block to repair or upgrade it fast.", model = "ClawHammer", scale = 1.24, uses = 200, damage = 15, wood = 16, stone = 10, metal = 12, upgradePower = 2, seconds = 0.65, reach = 6.5, effort = 5, value = 95 },
+	wrench = { name = "Wrench", text = "Takes cars and machines apart for more than a hammer will.", model = "Wrench", scale = 1.26, uses = 260, damage = 14, wood = 6, stone = 4, metal = 42, upgradePower = 1, seconds = 0.8, reach = 6.5, effort = 6, value = 125 },
+	crowbar = { name = "Crowbar", text = "Pries open doors and digs stubborn dirt.", model = "Crowbar", uses = 300, damage = 24, wood = 20, stone = 8, metal = 24, dig = 18, rock = 8, seconds = 0.85, reach = 7, effort = 8, value = 105 },
+	knife = { name = "Hunting Knife", text = "Quick and quiet. You have to be close.", model = "HuntingKnife", scale = 1.22, uses = 160, damage = 16, wood = 4, stone = 2, metal = 2, seconds = 0.52, reach = 6, effort = 5, thrust = true, value = 55 },
+	machete = { name = "Machete", text = "Clears brush, clears a doorway.", model = "Machete", uses = 220, damage = 32, wood = 14, stone = 3, metal = 3, seconds = 0.68, reach = 7, effort = 7, value = 175 },
+	spear = { name = "Spear", text = "Keeps them a body length away.", model = "Spear", uses = 140, damage = 30, wood = 6, stone = 3, metal = 3, seconds = 0.9, reach = 10.5, effort = 8, thrust = true, value = 48 },
+	torch = { name = "Torch", text = "Light, heat, and a bad idea indoors.", model = "Torch", uses = 90, damage = 11, wood = 4, stone = 2, metal = 2, seconds = 0.85, reach = 6.5, effort = 6, light = Color3.fromRGB(255, 196, 132), value = 12 },
+	lantern = { name = "Oil Lantern", text = "Light for one room. Carry it, set it down or hang it on a wall.", model = "OilLantern", stack = 5, place = "lantern", light = Color3.fromRGB(255, 190, 110), value = 65 },
 	-- guns (pistol untouched; long guns tucked into right shoulder pocket at chest-ready height)
-	pistol = { name = "Old Pistol", text = "Loud. Every shot tells them where you are.", model = "Pistol", scale = 1.24, uses = 300, damage = 26, wood = 3, stone = 2, metal = 3, seconds = 0.2, reach = 260, ammo = "bullets", clip = 12, pellets = 1, spread = 0.9, reload = 1.7, sound = "pistol", muzzle = Vector3.new(0, 0.32, -0.68), aimFov = 0.82 },
-	rifle = { name = "Hunting Rifle", text = "One round at a time. Make it count.", model = "HuntingRifle", uses = 300, damage = 85, wood = 8, stone = 5, metal = 8, seconds = 1.15, reach = 700, ammo = "rounds", clip = 5, pellets = 1, spread = 0.25, reload = 2.6, sound = "rifle", muzzle = Vector3.new(0, 0.2, -3.05), optic = "scope", aimFov = 0.3 },
-	ar = { name = "Assault Rifle", text = "Eats rounds faster than you can find them.", model = "AssaultRifle", uses = 500, damage = 32, wood = 4, stone = 3, metal = 5, seconds = 0.11, reach = 450, ammo = "rounds", clip = 30, pellets = 1, spread = 1.1, reload = 2.3, auto = true, sound = "ar", muzzle = Vector3.new(0, 0.22, -2.14), optic = "holo", aimFov = 0.66 },
-	shotgun = { name = "Shotgun", text = "Clears a hallway. Then you had better be moving.", model = "Shotgun", uses = 260, damage = 17, wood = 3, stone = 2, metal = 3, seconds = 0.95, reach = 110, ammo = "shells", clip = 6, pellets = 9, spread = 4, reload = 2.8, sound = "shotgun", muzzle = Vector3.new(0, 0.16, -2.78), aimFov = 0.8 },
-	bow = { name = "Wooden Bow", text = "Silent stealth weapon. Crouch for 2.5x sneak headshots.", model = "Bow", scale = 0.72, uses = 180, damage = 40, wood = 2, stone = 1, metal = 1, seconds = 0.85, reach = 220, ammo = "arrows", clip = 1, pellets = 1, spread = 0.45, reload = 0.8, sound = "swing", silent = true, aimFov = 0.82, value = 48 },
-	crossbow = { name = "Heavy Crossbow", text = "Heavy silent bolt launcher. Devastating sneak damage.", model = "Crossbow", scale = 0.78, uses = 280, damage = 78, wood = 4, stone = 2, metal = 3, seconds = 1.05, reach = 360, ammo = "bolts", clip = 1, pellets = 1, spread = 0.2, reload = 1.35, sound = "swing", silent = true, aimFov = 0.68, value = 185 },
+	pistol = { name = "Old Pistol", text = "Loud. Every shot tells them where you are.", model = "Pistol", scale = 1.24, uses = 320, damage = 34, wood = 3, stone = 2, metal = 3, seconds = 0.28, reach = 260, ammo = "bullets", clip = 15, pellets = 1, spread = 0.9, reload = 1.7, sound = "pistol", muzzle = Vector3.new(0, 0.32, -0.68), aimFov = 0.82, value = 240 },
+	rifle = { name = "Hunting Rifle", text = "One heavy round at a time. Make headshots count.", model = "HuntingRifle", uses = 300, damage = 115, wood = 8, stone = 5, metal = 8, seconds = 1.15, reach = 700, ammo = "rounds", clip = 5, pellets = 1, spread = 0.25, reload = 2.4, sound = "rifle", muzzle = Vector3.new(0, 0.2, -3.05), optic = "scope", aimFov = 0.3, value = 580 },
+	ar = { name = "Assault Rifle", text = "Eats rounds faster than you can find them.", model = "AssaultRifle", uses = 500, damage = 34, wood = 4, stone = 3, metal = 5, seconds = 0.19, reach = 450, ammo = "rounds", clip = 30, pellets = 1, spread = 1.35, reload = 2.5, auto = true, sound = "ar", muzzle = Vector3.new(0, 0.22, -2.14), optic = "holo", aimFov = 0.66, value = 840 },
+	shotgun = { name = "Shotgun", text = "Clears a hallway. Then you had better be moving.", model = "Shotgun", uses = 280, damage = 18, wood = 3, stone = 2, metal = 3, seconds = 0.95, reach = 110, ammo = "shells", clip = 8, pellets = 9, spread = 4.2, reload = 2.6, sound = "shotgun", muzzle = Vector3.new(0, 0.16, -2.78), aimFov = 0.8, value = 420 },
+	bow = { name = "Wooden Bow", text = "Silent stealth weapon. Crouch for 2.5x sneak headshots.", model = "Bow", scale = 0.72, uses = 180, damage = 44, wood = 2, stone = 1, metal = 1, seconds = 0.82, reach = 220, ammo = "arrows", clip = 1, pellets = 1, spread = 0.45, reload = 0.7, sound = "swing", silent = true, aimFov = 0.82, value = 55 },
+	crossbow = { name = "Heavy Crossbow", text = "Heavy silent bolt launcher. Devastating sneak damage.", model = "Crossbow", scale = 0.78, uses = 280, damage = 88, wood = 4, stone = 2, metal = 3, seconds = 1.0, reach = 360, ammo = "bolts", clip = 1, pellets = 1, spread = 0.2, reload = 1.25, sound = "swing", silent = true, aimFov = 0.68, value = 195 },
 	bullets = { name = "9mm Rounds", text = "Count them twice.", model = "AmmoBox", scale = 0.34, stack = 150, value = 4 },
 	rounds = { name = "Rifle Rounds", text = "For the hunting rifle and the assault rifle.", model = "AmmoBox", scale = 0.42, tint = Color3.fromRGB(196, 206, 170), stack = 150, value = 7 },
 	shells = { name = "Shotgun Shells", text = "Buckshot. Two still have price tags on.", model = "AmmoBox", scale = 0.38, tint = Color3.fromRGB(236, 150, 128), stack = 100, value = 6 },
@@ -90,13 +91,13 @@ Items.ALL = {
 	-- food, drinks and first aid
 	can = { name = "Canned Stew", text = "The label is gone. Smells fine. Probably fine.", model = "FoodCan", stack = 10, food = 30, water = 4, said = "You ate cold stew", value = 18 },
 	stew = { name = "Meat Stew", text = "Hot campfire stew. Restores heavy hunger and health.", model = "FoodCan", tint = Color3.fromRGB(224, 152, 92), stack = 10, food = 65, water = 18, health = 25, said = "Ate hearty Meat Stew", value = 55 },
-	water = { name = "Boiled Water", text = "Boiled clean over a campfire.", model = "WaterJar", stack = 10, water = 38, said = "You drank clean water", value = 14 },
+	water = { name = "Boiled Water", text = "Boiled clean over a campfire.", model = "WaterJar", stack = 10, water = 38, said = "You drank clean water", value = 10 },
 	bandage = { name = "Bandage", text = "Treats an injury straight away and restores a little health.", model = "BandageRoll", stack = 10, health = 20, cureBleed = true, said = "Bandaged up", value = 16 },
 	firstaid = { name = "First Aid Kit", text = "Treats an injury and restores most of your health.", model = "BandageRoll", tint = Color3.fromRGB(236, 92, 84), stack = 5, health = 75, cureBleed = true, said = "Applied First Aid Kit", value = 95 },
 	wrap = { name = "Cloth Bandage", text = "Clean cloth strips, wound tight. Restores a good amount of health.", model = "BandageRoll", tint = Color3.fromRGB(206, 190, 150), stack = 5, health = 45, said = "Wrapped up tight", value = 32 },
-	honey = { name = "Jar of Honey", text = "Harvested from stumps & kitchens. Lowers Zombie Infection by 5%.", model = "WaterJar", tint = Color3.fromRGB(246, 194, 62), stack = 10, food = 12, cureInfect = 5, said = "Ate Honey (-5% Infection)", value = 40 },
-	broth = { name = "Hot Broth", text = "Slow-cooked over a campfire. Lowers Zombie Infection by 12%.", model = "FoodCan", tint = Color3.fromRGB(196, 160, 96), stack = 5, food = 10, water = 10, cureInfect = 12, said = "Drank Hot Broth (-12% Infection)", value = 75 },
-	honeysoup = { name = "Honey Soup", text = "Thick, sweet and scalding. Lowers Zombie Infection by 28%.", model = "FoodCan", tint = Color3.fromRGB(236, 180, 72), stack = 5, food = 20, water = 10, cureInfect = 28, said = "Ate Honey Soup (-28% Infection)", value = 160 },
+	honey = { name = "Jar of Honey", text = "Harvested from stumps & kitchens. Lowers Zombie Infection by 6%.", model = "WaterJar", tint = Color3.fromRGB(246, 194, 62), stack = 10, food = 12, cureInfect = 6, said = "Ate Honey (-6% Infection)", value = 40 },
+	broth = { name = "Hot Broth", text = "Slow-cooked over a campfire. Lowers Zombie Infection by 15%.", model = "FoodCan", tint = Color3.fromRGB(196, 160, 96), stack = 5, food = 10, water = 10, cureInfect = 15, said = "Drank Hot Broth (-15% Infection)", value = 75 },
+	honeysoup = { name = "Honey Soup", text = "Thick, sweet and scalding. Lowers Zombie Infection by 35%.", model = "FoodCan", tint = Color3.fromRGB(236, 180, 72), stack = 5, food = 20, water = 10, cureInfect = 35, said = "Ate Honey Soup (-35% Infection)", value = 160 },
 	splint = { name = "Splint", text = "Stabilizes a Sprained or Broken Leg so you can move again.", model = "PlankBundle", scale = 0.35, tint = Color3.fromRGB(218, 212, 196), stack = 5, cureLeg = true, said = "Applied Splint to injured leg", value = 28 },
 	dustmask = { name = "Dust Mask", text = "Wear it to keep Zombie Infection out. The filter lasts 3 minutes.", model = "BandageRoll", tint = Color3.fromRGB(150, 160, 164), stack = 5, buff = "mask", buffDur = 180, said = "Dust Mask on (Infection blocked)", value = 65 },
 	trailmix = { name = "Trail Mix", text = "Nuts, oats and dried fruit. Run faster and carry a full bag easily for 2 minutes.", model = "ClothPile", scale = 0.5, tint = Color3.fromRGB(186, 140, 88), stack = 5, food = 8, buff = "snack", buffDur = 120, said = "Ate Trail Mix (+Speed & Carry)", value = 85 },
@@ -109,7 +110,7 @@ Items.ALL = {
 	scrap = { name = "Scrap Metal", text = "Bent pipe and plate. Smelt in a Forge into Forged Iron.", model = "ScrapMetalPile", scale = 0.5, stack = 500, value = 4 },
 	forgediron = { name = "Forged Iron", text = "Smelted in a Forge. Used for workbenches, vehicles, and heavy gear.", model = "ScrapMetalPile", scale = 0.45, tint = Color3.fromRGB(146, 152, 162), stack = 250, value = 14 },
 	forgedsteel = { name = "Forged Steel", text = "High-grade alloy forged from iron and coal/stone. Endgame gear & steel walls.", model = "SteelBlock", scale = 0.14, tint = Color3.fromRGB(168, 178, 192), stack = 250, value = 36 },
-	gunpowder = { name = "Gunpowder", text = "Volatile propellant for crafting bullets, shells, and explosives.", model = "StonePile", scale = 0.45, tint = Color3.fromRGB(64, 64, 68), stack = 250, value = 10 },
+	gunpowder = { name = "Gunpowder", text = "Volatile propellant for crafting bullets, shells, and explosives.", model = "StonePile", scale = 0.45, tint = Color3.fromRGB(64, 64, 68), stack = 250, value = 5 },
 	cloth = { name = "Rags", text = "Torn shirts and curtains, cut into strips.", model = "ClothPile", stack = 100, value = 3 },
 	nails = { name = "Nails", text = "Straightened by hand.", model = "NailPile", scale = 0.6, stack = 250, value = 3 },
 	gas = { name = "Gas Can", text = "Fuels vehicles, generators, and Fire Jars.", model = "FuelCan", scale = 0.7, stack = 20, value = 45 },
@@ -135,7 +136,7 @@ Items.ALL = {
 	shutters = { name = "Window Shutters", text = "Fits a window frame or a window in town. Opens and shuts.", model = "Shutters", scale = 0.2, stack = 25, place = "shutters" },
 	walltorch = { name = "Wall Torch", text = "Burns on a wall and never goes out. Good in tunnels.", model = "WallTorch", scale = 0.5, stack = 25, place = "walltorch" },
 	ladder = { name = "Wood Ladder", text = "Climb straight up walls and watchtowers.", model = "Ladder", scale = 0.2, stack = 20, place = "ladder" },
-	spikes = { name = "Wood Spikes", text = "Anything that walks into them gets hurt. Lasts about 4 hits.", model = "SpikeTrap", scale = 0.2, stack = 50, place = "spikes" },
+	spikes = { name = "Wood Spikes", text = "Anything that walks into them gets hurt. Lasts about 6 hits.", model = "SpikeTrap", scale = 0.2, stack = 50, place = "spikes" },
 	wire = { name = "Barbed Wire", text = "Snags and slows the horde inside your kill lane.", model = "BarbedWire", scale = 0.14, stack = 20, place = "wire" },
 	sandbag = { name = "Sandbag Wall", text = "Low heavy firing cover.", model = "SandbagWall", scale = 0.14, stack = 15, place = "sandbag" },
 	palisade = { name = "Wood Palisade", text = "Tall spiked log perimeter wall.", model = "Palisade", scale = 0.12, stack = 15, place = "palisade" },
@@ -150,7 +151,7 @@ Items.ALL = {
 	efence = { name = "Shock Fence Post", text = "Wire two powered posts together to create a shocking stun-arc fence!", model = "IronBars", scale = 0.2, tint = Color3.fromRGB(96, 178, 236), stack = 10, place = "efence", value = 160 },
 	bladetrap = { name = "Floor Saw", text = "Powered rotary steel blades that shred zombies stepping over it.", model = "SpikeTrap", scale = 0.2, tint = Color3.fromRGB(174, 182, 194), stack = 10, place = "bladetrap", value = 280 },
 	darttrap = { name = "Wall Darts", text = "Powered corridor trap firing high-damage darts down its facing lane.", model = "StorageCrate", scale = 0.2, tint = Color3.fromRGB(132, 140, 152), stack = 10, place = "darttrap", value = 260 },
-	turret = { name = "Sentry Gun", text = "Powered automated defense turret that tracks & shoots zombies within 72 studs.", model = "Floodlight", scale = 0.14, tint = Color3.fromRGB(118, 134, 114), stack = 4, place = "turret", value = 520 },
+	turret = { name = "Sentry Gun", text = "Powered automated defense turret that tracks & shoots zombies within 56 studs.", model = "Floodlight", scale = 0.14, tint = Color3.fromRGB(118, 134, 114), stack = 4, place = "turret", value = 520 },
 	-- deployable drivable vehicles (Left-click while held to deploy in front of you!)
 	bicycle = { name = "Bicycle", text = "Hold it and attack to set it down. Silent human-powered ride with 9-slot basket.", model = "CarBattery", scale = 0.75, tint = Color3.fromRGB(108, 146, 98), stack = 1, vehicle = "bicycle", value = 320 },
 	minibike = { name = "Minibike", text = "Hold it and attack to set it down. Fast gas-powered scooter with headlight & 15-slot basket.", model = "CarBattery", scale = 0.85, tint = Color3.fromRGB(224, 126, 48), stack = 1, vehicle = "minibike", value = 720 },
@@ -203,7 +204,7 @@ Items.RECIPES = {
 	{ id = "firstaid", makes = 1, seconds = 5, kind = "Medical", needs = { { "bandage", 2 }, { "wrap", 1 }, { "tape", 1 } }, magReq = { "medical", 3 } },
 	{ id = "broth", makes = 1, seconds = 6, kind = "Food", needs = { { "can", 1 }, { "water", 1 }, { "wood", 4 } }, station = "campfire", magReq = { "medical", 2 } },
 	{ id = "honeysoup", makes = 1, seconds = 8, kind = "Food", needs = { { "broth", 2 }, { "honey", 1 } }, station = "campfire", magReq = { "medical", 4 } },
-	{ id = "water", makes = 1, seconds = 3, kind = "Food", needs = { { "wood", 2 } }, station = "campfire" },
+	{ id = "water", makes = 1, seconds = 4, kind = "Food", needs = { { "wood", 4 }, { "stone", 1 } }, station = "campfire" },
 	{ id = "coffee", makes = 1, seconds = 4, kind = "Food", needs = { { "water", 1 }, { "wood", 2 } }, station = "campfire", magReq = { "cooking", 1 } },
 	{ id = "yucca", makes = 1, seconds = 4, kind = "Food", needs = { { "water", 1 }, { "cloth", 2 } }, station = "campfire", magReq = { "cooking", 2 } },
 	{ id = "stew", makes = 1, seconds = 6, kind = "Food", needs = { { "can", 2 }, { "water", 1 } }, station = "campfire", magReq = { "cooking", 4 } },
@@ -222,6 +223,7 @@ Items.RECIPES = {
 	{ id = "axe", makes = 1, seconds = 6, kind = "Basics", needs = { { "wood", 10 }, { "scrap", 45 }, { "tape", 1 } } },
 	{ id = "wrench", makes = 1, seconds = 6, kind = "Basics", needs = { { "scrap", 40 } } },
 	{ id = "machete", makes = 1, seconds = 6, kind = "Weapons", needs = { { "wood", 4 }, { "scrap", 38 }, { "tape", 1 } } },
+	{ id = "sledge", makes = 1, seconds = 9, kind = "Weapons", needs = { { "forgedsteel", 8 }, { "forgediron", 12 }, { "wood", 10 }, { "tape", 3 } }, station = "workbench", magReq = { "forge", 5 } },
 	{ id = "frame", makes = 2, seconds = 2, kind = "Building", needs = { { "wood", 6 } } },
 	{ id = "panel", makes = 2, seconds = 2, kind = "Building", needs = { { "wood", 6 } } },
 	{ id = "stairs", makes = 1, seconds = 3, kind = "Building", needs = { { "wood", 8 } } },
@@ -471,6 +473,7 @@ function Items.load(sent: any, places: number): Store
 			stack.id = Items.RENAMED[stack.id] or stack.id
 		end
 		if at and at <= places and type(stack) == "table" and Items.ALL[stack.id] then
+			stack.skin = if type(stack.skin) == "string" then stack.skin else nil
 			store[at] = stack
 		end
 	end

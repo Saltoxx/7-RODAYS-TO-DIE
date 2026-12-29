@@ -2,6 +2,7 @@
 -- Puts a thing in a character's hands: the model is welded to the root, each client moves the weld, and IK brings the arms to it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Items = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Items"))
+local Registry = require(ReplicatedStorage:WaitForChild("Cosmetics"):WaitForChild("Registry"))
 local World = require(script.Parent.World)
 
 local Holding = {}
@@ -144,6 +145,9 @@ function Holding.set(character: Model, id: string?)
 			smoke.Acceleration = Vector3.new(0, 3, 0)
 			smoke.Parent = glowSpot
 		end
+	end
+	if Registry.supports(id) then
+		held:AddTag("Skinnable") -- clients paint it as its Skin attribute says
 	end
 	held:SetAttribute("Since", workspace:GetServerTimeNow())
 	held.Parent = character

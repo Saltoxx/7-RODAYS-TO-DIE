@@ -22,6 +22,7 @@ local BuildPreview = require(Game:WaitForChild("BuildPreview"))
 local DigPreview = require(Game:WaitForChild("DigPreview"))
 local Hands = require(Game:WaitForChild("Hands"))
 local Rolling = require(Game:WaitForChild("Rolling"))
+local Painter = require(ReplicatedStorage:WaitForChild("Cosmetics"):WaitForChild("Painter"))
 local Sounds = require(Game:WaitForChild("Sounds"))
 local ZombieFX = require(Game:WaitForChild("ZombieFX"))
 local LobbyZombies = require(Game:WaitForChild("LobbyZombies"))
@@ -42,6 +43,7 @@ local camera = workspace.CurrentCamera
 
 local state = {
 	belt = {}, bag = {}, armor = {}, loot = {}, lootName = nil, queue = {}, -- the server's, copied here
+	skins = {} :: { [string]: boolean }, -- the ones they own, also the server's
 	held = 1, horde = false, hordeWave = 0, hordeWaves = 5, hordeLeft = 0,
 	zombieCount = 0, kills = 0, baseBlocks = 0, baseSpikes = 0,
 	menuOpen = false, adminOpen = false, mapOpen = false, traderOpen = false, trader = nil :: any, waypoint = nil :: Vector3?, town = nil :: any, face = nil :: Vector3?,
@@ -1026,7 +1028,7 @@ bind("Back", { Enum.KeyCode.ButtonB }, function()
 		setAdmin(false)
 	elseif state.traderOpen then
 		setTrader(nil)
-	else
+	elseif not menus.back() then
 		setMenu(nil)
 	end
 end, function()
@@ -1243,6 +1245,14 @@ local HEAR: { [string]: (...any) -> () } = {
 			end
 		end
 	end,
+	skins = function(owned: { string })
+		table.clear(state.skins)
+		for _, id in owned do
+			state.skins[id] = true
+		end
+		menus.refresh()
+		admin.refresh()
+	end,
 	trader = function(payload: any)
 		if payload then
 			setTrader(payload)
@@ -1389,6 +1399,7 @@ for _, attr in { "Day", "ClockHour", "HordeEvery", "Horde", "HordeWave", "HordeW
 end
 readWorldAttrs()
 ZombieFX.start()
+Painter.watch()
 LobbyZombies.setActive(state.lobby)
 task.spawn(AirdropFlight.start)
 task.delay(1.5, dim, 1, 1.2)

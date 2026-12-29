@@ -35,6 +35,7 @@ type Entry = {
 	linVel: LinearVelocity,
 	alignOri: AlignOrientation,
 	nextRoadkill: number,
+	uid: string?, skin: string?, -- of the item it was set down from; both go back into it
 }
 
 local DRIVE_FORCE = 180000
@@ -367,7 +368,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 end
 
 -- With no player it is one out of a save: it goes back exactly where it stood.
-function Vehicles.spawn(player: Player?, kind: string, atPos: Vector3, yawRad: number, ownerId: number, fuel: number?): (Model?, string?)
+function Vehicles.spawn(player: Player?, kind: string, atPos: Vector3, yawRad: number, ownerId: number, fuel: number?, uid: string?, skin: string?): (Model?, string?)
 	local spec = VSpecs.SPECS[kind]
 	if not spec then
 		return nil, "Unknown vehicle"
@@ -387,6 +388,7 @@ function Vehicles.spawn(player: Player?, kind: string, atPos: Vector3, yawRad: n
 	model:SetAttribute("Lights", true)
 	model:SetAttribute("Speed", 0)
 	model:SetAttribute("OwnerId", ownerId)
+	model:SetAttribute("Skin", skin)
 	model.Parent = folder
 	pcall(function()
 		chassis:SetNetworkOwner(nil)
@@ -413,6 +415,8 @@ function Vehicles.spawn(player: Player?, kind: string, atPos: Vector3, yawRad: n
 		linVel = lv,
 		alignOri = ao,
 		nextRoadkill = 0,
+		uid = uid,
+		skin = skin,
 	}
 	publishMap()
 	return model, nil
@@ -422,14 +426,15 @@ function Vehicles.snapshot(): { any }
 	local list = {}
 	for model, e in active do
 		local p = e.chassis.Position
-		table.insert(list, { kind = e.kind, x = p.X, y = p.Y, z = p.Z, yaw = e.yaw, fuel = e.fuel, owner = e.ownerId, trunk = Items.pack(World.makeContainer(model)) })
+		table.insert(list, { kind = e.kind, x = p.X, y = p.Y, z = p.Z, yaw = e.yaw, fuel = e.fuel, owner = e.ownerId, uid = e.uid, skin = e.skin, trunk = Items.pack(World.makeContainer(model)) })
 	end
 	return list
 end
 
 function Vehicles.restore(list: { any })
 	for _, v in list do
-		local model = Vehicles.spawn(nil, v.kind, Vector3.new(v.x, v.y + 0.5, v.z), v.yaw, v.owner, v.fuel)
+		local model = Vehicles.spawn(nil, v.kind, Vector3.new(v.x, v.y + 0.5, v.z), v.yaw, v.owner, v.fuel,
+			if type(v.uid) == "string" then v.uid else nil, if type(v.skin) == "string" then v.skin else nil)
 		if model then
 			local trunk = World.makeContainer(model)
 			for place, stack in Items.load(v.trunk, Items.LOOT) do
@@ -517,7 +522,14 @@ function Vehicles.toggleLights(player: Player)
 	end
 end
 
-function Vehicles.packUp(model: Model): (string?, string?, number?)
+-- The caller has checked that it is allowed. Nil is Default. Only the look: clients paint what the attribute says.
+function Vehicles.setSkin(entry: Entry, skin: string?)
+	entry.skin = skin
+	entry.model:SetAttribute("Skin", skin)
+end
+
+-- Answers what it was, why not, and what the item keeps: fuel, uid and skin.
+function Vehicles.packUp(model: Model): (string?, string?, number?, string?, string?)
 	local e = active[model]
 	if not e then
 		return nil, "Not a vehicle"
@@ -534,7 +546,7 @@ function Vehicles.packUp(model: Model): (string?, string?, number?)
 	active[model] = nil
 	model:Destroy()
 	publishMap()
-	return kind, nil, e.fuel
+	return kind, nil, e.fuel, e.uid, e.skin
 end
 
 function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, driver: Player?) -> ())

@@ -50,8 +50,8 @@ Traders.ALL = {
 			{ id = "tape", n = 4, price = 70 },
 			{ id = "nails", n = 40, price = 95 },
 			{ id = "forge", n = 1, price = 320 },
-			{ id = "mag_cooking", n = 1, price = 120 },
-			{ id = "mag_forge", n = 1, price = 140 },
+			{ id = "mag_cooking", n = 1, price = 180 },
+			{ id = "mag_forge", n = 1, price = 200 },
 		},
 	},
 	jen = {
@@ -70,11 +70,11 @@ Traders.ALL = {
 			{ id = "dustmask", n = 2, price = 110 },
 			{ id = "trailmix", n = 2, price = 145 },
 			{ id = "bandage", n = 6, price = 80 },
-			{ id = "mag_medical", n = 1, price = 135 },
-			{ id = "mag_forge", n = 1, price = 145 },
-			{ id = "mag_guns", n = 1, price = 165 },
-			{ id = "mag_vehicles", n = 1, price = 175 },
-			{ id = "mag_traps", n = 1, price = 165 },
+			{ id = "mag_medical", n = 1, price = 190 },
+			{ id = "mag_forge", n = 1, price = 205 },
+			{ id = "mag_guns", n = 1, price = 225 },
+			{ id = "mag_vehicles", n = 1, price = 235 },
+			{ id = "mag_traps", n = 1, price = 225 },
 		},
 	},
 	bob = {
@@ -97,8 +97,8 @@ Traders.ALL = {
 			{ id = "workbench", n = 1, price = 420 },
 			{ id = "wrench", n = 1, price = 210, grade = 3 },
 			{ id = "auger", n = 1, price = 1450, grade = 3 },
-			{ id = "mag_vehicles", n = 1, price = 170 },
-			{ id = "mag_forge", n = 1, price = 150 },
+			{ id = "mag_vehicles", n = 1, price = 230 },
+			{ id = "mag_forge", n = 1, price = 210 },
 		},
 	},
 	hugh = {
@@ -122,7 +122,7 @@ Traders.ALL = {
 			{ id = "molotov", n = 3, price = 145 },
 			{ id = "pipebomb", n = 3, price = 165 },
 			{ id = "grenade", n = 3, price = 280 },
-			{ id = "mag_guns", n = 1, price = 165 },
+			{ id = "mag_guns", n = 1, price = 225 },
 		},
 	},
 	joel = {
@@ -146,14 +146,14 @@ Traders.ALL = {
 			{ id = "mod_grip", n = 1, price = 310 },
 			{ id = "mod_radremover", n = 1, price = 480 },
 			{ id = "forgedsteel", n = 25, price = 580 },
-			{ id = "gunpowder", n = 50, price = 320 },
+			{ id = "gunpowder", n = 50, price = 220 },
 			{ id = "firstaid", n = 4, price = 280 },
 			{ id = "honeysoup", n = 3, price = 320 },
 			{ id = "trailmix", n = 3, price = 195 },
 			{ id = "grenade", n = 5, price = 420 },
-			{ id = "mag_guns", n = 2, price = 310 },
-			{ id = "mag_traps", n = 2, price = 310 },
-			{ id = "mag_vehicles", n = 2, price = 320 },
+			{ id = "mag_guns", n = 2, price = 420 },
+			{ id = "mag_traps", n = 2, price = 420 },
+			{ id = "mag_vehicles", n = 2, price = 440 },
 		},
 	},
 } :: { [string]: TraderDef }
@@ -268,18 +268,18 @@ function Traders.payload(player: Player, traderId: string): any?
 			tier = tier,
 			title = `Clear Infected ({4 + tier * 2})`,
 			cityName = city.displayName,
-			dukes = 180 * tier,
-			xp = 150 * tier,
-			bonus = if tier == 1 and pq.completedInTier == 1 then "FREE BICYCLE!" elseif tier >= 4 then "Forged Steel, First Aid + Mag" else "First Aid, Ammo + Mag",
+			dukes = 220 * tier,
+			xp = 220 * tier,
+			bonus = if tier == 1 and pq.completedInTier == 2 then "FREE BICYCLE!" elseif tier >= 4 then "Forged Steel, First Aid + Mag" else "First Aid, Ammo + Mag",
 		},
 		{
 			kind = "fetch",
 			tier = tier,
 			title = "Fetch Courier Satchel",
 			cityName = city.displayName,
-			dukes = 160 * tier,
-			xp = 135 * tier,
-			bonus = if tier == 1 and pq.completedInTier == 1 then "FREE BICYCLE!" elseif tier >= 4 then "Forged Steel, First Aid + Mag" else "First Aid, Ammo + Mag",
+			dukes = 150 * tier,
+			xp = 130 * tier,
+			bonus = if tier == 1 and pq.completedInTier == 2 then "FREE BICYCLE!" elseif tier >= 4 then "Forged Steel, First Aid + Mag" else "First Aid, Ammo + Mag",
 		},
 	}
 	-- Filter stock so items added in later phases (e.g. armor/mods) never crash if absent
@@ -535,8 +535,8 @@ function Traders.turnIn(player: Player, read: { [string]: number }): (boolean, s
 		return false, "Complete your quest objective first", 0, 0, {}
 	end
 	local tier = q.tier
-	local dukes = (if q.kind == "clear" then 180 else 160) * tier
-	local xp = (if q.kind == "clear" then 150 else 135) * tier
+	local dukes = (if q.kind == "clear" then 220 else 150) * tier
+	local xp = (if q.kind == "clear" then 220 else 130) * tier
 	local rewards: { Items.Stack } = {}
 	-- the series they have read least, forge first: bad luck in boxes never keeps anyone from metal
 	local least = Progression.MAG_ORDER[1]
@@ -550,7 +550,7 @@ function Traders.turnIn(player: Player, read: { [string]: number }): (boolean, s
 	pq.completedInTier += 1
 	pq.totalCompleted += 1
 	local msg = `Quest Complete! +{dukes} Scrip, +{xp} XP`
-	if tier == 1 and pq.completedInTier >= 2 then
+	if tier == 1 and pq.completedInTier >= 3 then
 		table.insert(rewards, Items.new("bicycle", 1))
 		msg ..= " + FREE BICYCLE!"
 	elseif tier >= 4 then
@@ -560,7 +560,7 @@ function Traders.turnIn(player: Player, read: { [string]: number }): (boolean, s
 		table.insert(rewards, Items.new("firstaid", 1))
 		table.insert(rewards, Items.new("bullets", 20 * tier))
 	end
-	if pq.completedInTier >= 2 and pq.tier < 5 then
+	if pq.completedInTier >= 3 and pq.tier < 5 then
 		pq.tier += 1
 		pq.completedInTier = 0
 		msg ..= ` (Promoted to Tier {pq.tier}!)`

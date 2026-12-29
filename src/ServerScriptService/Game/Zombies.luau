@@ -270,7 +270,7 @@ local function buildPlainBody(spec: ZData.Spec): Model
 	return model
 end
 
--- The blocky set is the game's own. Setting ServerStorage's BlockyZombies attribute to false brings back the imported models.
+-- ServerStorage's BlockyZombies attribute is false: the blocky models in ServerStorage.Zombies are used. Set it to true for the ones built from parts.
 local function isBlocky(): boolean
 	return ServerStorage:GetAttribute("BlockyZombies") ~= false
 end
@@ -378,7 +378,7 @@ local function prepareRig(model: Model, spec: ZData.Spec)
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.Anchored = false
-			d.CanQuery = d ~= root and d.Name ~= "Wear" -- a hit on clothing is a hit on the limb under it
+			d.CanQuery = if model:GetAttribute("Rigged") then d.Name:find("Box$") ~= nil else d ~= root and d.Name ~= "Wear" -- a hit on clothing is a hit on the limb under it
 			d.CollisionGroup = "Zombies"
 			if d == root then
 				d.CanCollide = true
@@ -419,6 +419,22 @@ end
 local function ragdoll(model: Model, impulseDir: Vector3?)
 	local hum = model:FindFirstChildOfClass("Humanoid")
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root and hum and model:GetAttribute("Rigged") then -- it has a clip for this (ZombieClips): stays where it is, on the ground
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = { folder }
+		params.RespectCanCollide = true
+		local hit = workspace:Raycast(root.Position, Vector3.new(0, -60, 0), params)
+		local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+		local at = if hit then hit.Position + Vector3.new(0, hum.HipHeight + root.Size.Y / 2, 0) else root.Position
+		root.Anchored = true
+		root.CFrame = if look.Magnitude > 0.05 then CFrame.lookAlong(at, look) else CFrame.new(at)
+		for _, d in model:GetChildren() do
+			if d:IsA("BasePart") then
+				d.CanQuery, d.CanCollide = false, false
+			end
+		end
+		return
+	end
 	if hum then
 		hum.WalkSpeed = 0
 		hum.AutoRotate = false
@@ -480,7 +496,7 @@ local function crumble(model: Model)
 			d.Enabled = false
 		end
 	end
-	local torso = model:FindFirstChild("UpperTorso")
+	local torso = model:FindFirstChild("UpperTorso") or model:FindFirstChild("TorsoBox")
 	if torso then
 		local dust = Instance.new("ParticleEmitter")
 		dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
@@ -519,8 +535,9 @@ local function killAgent(agent: Agent, killer: Player?, dir: Vector3?)
 	ragdoll(agent.model, dir)
 	syncAttrs()
 	local model = agent.model
-	task.delay(2, crumble, model)
-	task.delay(3.4, function()
+	local lie = math.max(2, (model:GetAttribute("DeathSeconds") or 0) + 0.4) -- the big ones take longer to go down
+	task.delay(lie, crumble, model)
+	task.delay(lie + 1.4, function()
 		if model.Parent then
 			agents[model] = nil
 			model:Destroy()
@@ -587,6 +604,17 @@ local function attachVariantFX(model: Model, variant: string)
 				wc.Parent = eye
 			end
 		end
+		if model:GetAttribute("Rigged") then -- its own eyes light up
+			for _, d in model:GetChildren() do
+				if d:IsA("MeshPart") and (d.Name:find("^Eyes?$") or d.Name:find("EyeMesh$") or d.Name == "EyeWhites") then
+					local skin = d:FindFirstChildOfClass("SurfaceAppearance")
+					if skin then
+						skin:Destroy()
+					end
+					d.TextureID, d.Material, d.Color = "", Enum.Material.Neon, eyeColor
+				end
+			end
+		end
 		if variant == "radiated" and torso then
 			local pl = Instance.new("PointLight")
 			pl.Color = Color3.fromRGB(84, 255, 72)
@@ -651,8 +679,8 @@ function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, targ
 	end
 	local spec = ZData.ALL[id]
 	local variant = if opts and opts.variant then opts.variant elseif isHorde and hordesBefore() < 1 then "normal" else rollVariant(at, isHorde) -- no Rabid or Toxic in the first horde
-	local hpMult = if variant == "radiated" then 2.15 elseif variant == "feral" then 1.55 else 1.0
-	local dmgMult = if variant == "radiated" then 1.35 elseif variant == "feral" then 1.25 else 1.0
+	local hpMult = if variant == "radiated" then 2.75 elseif variant == "feral" then 1.75 else 1.0
+	local dmgMult = if variant == "radiated" then 1.4 elseif variant == "feral" then 1.25 else 1.0
 	local maxHp = math.round(spec.health * hpMult * tough[1])
 	local dmg = math.round(spec.damage * dmgMult * tough[2])
 	local displayName = if variant == "radiated" then `Toxic {spec.name}` elseif variant == "feral" then `Rabid {spec.name}` else spec.name
@@ -822,7 +850,7 @@ function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot:
 		agent.radBlockedUntil = os.clock() + 12
 	end
 	-- Breacher C4 chest weakpoint trigger!
-	if agent.spec.id == "demolisher" and agent.c4ArmedAt == 0 and (hitPart.Name == "C4Trigger" or hitPart.Name == "UpperTorso") then
+	if agent.spec.id == "demolisher" and agent.c4ArmedAt == 0 and (hitPart.Name == "C4Trigger" or hitPart.Name == "UpperTorso" or hitPart.Name == "TorsoBox") then
 		agent.c4ArmedAt = os.clock()
 		local c4 = agent.model:FindFirstChild("C4Trigger") :: BasePart?
 		if c4 then
@@ -1327,7 +1355,7 @@ local function fireCopSpit(agent: Agent, targetPos: Vector3)
 		else
 			local blk = Base.getBlock(part)
 			if blk then
-				Base.damage(blk.model, 35)
+				Base.damage(blk.model, math.round(110 * tough[2]))
 			end
 		end
 	end)
@@ -1338,13 +1366,14 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 	if agent.state == "dead" or not agent.model.Parent or not agent.root.Parent then
 		return
 	end
-	-- Toxic passive HP regeneration (+6 HP/s unless suppressed by Neutralizer mod)
+	-- Toxic passive HP regeneration (2.5% max HP/s, min 10 HP/s, unless suppressed by Neutralizer mod)
 	if agent.variant == "radiated" and now > agent.radBlockedUntil and agent.humanoid.Health < agent.maxHealth then
-		agent.humanoid.Health = math.min(agent.maxHealth, agent.humanoid.Health + 6 * dt)
+		local regen = math.max(10, agent.maxHealth * 0.025)
+		agent.humanoid.Health = math.min(agent.maxHealth, agent.humanoid.Health + regen * dt)
 	end
 	-- Breacher C4 countdown
 	if agent.c4ArmedAt > 0 and now - agent.c4ArmedAt >= 2.5 then
-		detonateZombie(agent, 22, 72, 480, "demolisher")
+		detonateZombie(agent, 22, 78, math.round(2600 * tough[2]), "demolisher")
 		return
 	end
 	-- Patrolman low-health burst (< 28% HP)
@@ -1355,7 +1384,7 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 			hooks.onSayAll("INFECTED COP IS ABOUT TO BLOW!", "red")
 		end
 	elseif agent.copSwellAt > 0 and now - agent.copSwellAt >= 2.2 then
-		detonateZombie(agent, 16, 52, 220, "cop")
+		detonateZombie(agent, 16, 56, math.round(650 * tough[2]), "cop")
 		return
 	end
 
@@ -1395,8 +1424,9 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 					end
 				end
 			elseif blk and blk.Parent then
-				local wallDmg = if agent.spec.id == "demolisher" then 95 elseif agent.spec.id == "bloater" or agent.spec.id == "cop" then 52 elseif agent.spec.id == "farmer" then 22 else 15
-				Base.damage(blk, wallDmg)
+				local baseWall = if agent.spec.id == "demolisher" then 240 elseif agent.spec.id == "cop" then 80 elseif agent.spec.id == "bloater" then 75 elseif agent.spec.id == "farmer" then 36 else 24
+				local vWall = if agent.variant == "radiated" then 1.55 elseif agent.variant == "feral" then 1.3 else 1.0
+				Base.damage(blk, math.round(baseWall * vWall * tough[2]))
 			elseif cell then
 				local claws = if agent.spec.id == "demolisher" then 3 else 1
 				Dig.strike(cell, 18 * claws, 16 * claws)
@@ -1474,10 +1504,12 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 		if now >= agent.nextSpecial and slowMult > 0.2 then
 			if agent.spec.id == "cop" and bestDist > 12 and bestDist <= 54 then
 				agent.nextSpecial = now + 3.8
+				agent.model:SetAttribute("SpecialAt", workspace:GetServerTimeNow())
 				agent.model:SetAttribute("AttackAt", workspace:GetServerTimeNow())
 				fireCopSpit(agent, bestRoot.Position + Vector3.new(0, 1.2, 0))
 			elseif agent.spec.id == "spider" and bestDist > 8 and bestDist <= 28 then
 				agent.nextSpecial = now + 4.0
+				agent.model:SetAttribute("SpecialAt", workspace:GetServerTimeNow())
 				local leapDir = (bestRoot.Position - pos)
 				leapDir = Vector3.new(leapDir.X, 0, leapDir.Z)
 				if leapDir.Magnitude > 0.1 then
@@ -1486,6 +1518,7 @@ local function stepAgent(agent: Agent, dt: number, now: number, playersList: { {
 				end
 			elseif agent.spec.id == "screamer" and bestDist <= 58 then
 				agent.nextSpecial = now + 18.0
+				agent.model:SetAttribute("SpecialAt", workspace:GetServerTimeNow())
 				agent.model:SetAttribute("AlertAt", workspace:GetServerTimeNow())
 				if hooks then
 					hooks.onSayAll("HOWLER SHRIEK — REINFORCEMENTS INCOMING!", "red")

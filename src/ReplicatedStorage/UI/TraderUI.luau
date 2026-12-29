@@ -161,7 +161,7 @@ function TraderUI.new(root: Frame, view: any, state: any, act: any)
 				local val = sellValueClient(stack)
 				local row = new("Frame", { Position = UDim2.fromOffset(4, y), Size = UDim2.fromOffset(rowW, rowH), BackgroundColor3 = rgb(36, 35, 33), BackgroundTransparency = 0.2 }, scroll)
 				Kit.edge(row)
-				ItemModels.show(ItemModels.new(row, UDim2.fromOffset(26, rowH / 2), UDim2.fromOffset(38, 38)), stack.id)
+				ItemModels.show(ItemModels.new(row, UDim2.fromOffset(26, rowH / 2), UDim2.fromOffset(38, 38)), stack.id, stack.skin)
 				local qStr = if stack.grade then ` [Q{stack.grade}]` else ""
 				text(row, `{item.name} x{stack.n}{qStr}`, 17, { Position = UDim2.fromOffset(52, 12), Size = UDim2.fromOffset(rowW - 210, 24), TextColor3 = Kit.WHITE, TextTruncate = Enum.TextTruncate.AtEnd })
 				btn(row, rowW - 146, 7, 138, rowH - 14, if val <= currentData.purse then `SELL +{val} S` elseif stack.n > 1 and currentData.purse > 1 then "SELL SOME" else "CAN'T PAY", if val <= currentData.purse then KEY_GO else KEY, function()
@@ -175,7 +175,7 @@ function TraderUI.new(root: Frame, view: any, state: any, act: any)
 			end
 		else
 			-- QUESTS TAB
-			text(scroll, `TRADER JOB TIER {currentData.tier}/5   (Completed this tier: {currentData.completedInTier}/2)`, 15, { Position = UDim2.fromOffset(8, y), Size = UDim2.fromOffset(rowW - 16, 22), TextColor3 = GOLD })
+			text(scroll, `TRADER JOB TIER {currentData.tier}/5   (Completed this tier: {currentData.completedInTier}/3)`, 15, { Position = UDim2.fromOffset(8, y), Size = UDim2.fromOffset(rowW - 16, 22), TextColor3 = GOLD })
 			y += 26
 			local aq = currentData.activeQuest
 			if aq then

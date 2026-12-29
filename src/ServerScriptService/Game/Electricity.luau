@@ -35,7 +35,7 @@ local WATTS_COST: { [string]: number } = {
 	efence = 15,
 	bladetrap = 25,
 	darttrap = 20,
-	turret = 35,
+	turret = 45,
 }
 
 -- True once every `gap` seconds for this trap on this victim.
@@ -345,7 +345,9 @@ function Electricity.step(dt: number, liveZombies: { { model: Model, pos: Vector
 			continue
 		end
 		if g.on and g.fuel > 0 then
-			g.fuel = math.max(0, g.fuel - 0.35 * dt)
+			local load = (model:GetAttribute("GenLoad") :: number?) or 0
+			local burn = 0.18 + 0.35 * math.clamp(load / 300, 0, 1)
+			g.fuel = math.max(0, g.fuel - burn * dt)
 			model:SetAttribute("GenFuel", math.round(g.fuel))
 			if g.fuel <= 0 then
 				g.on = false
@@ -399,8 +401,8 @@ function Electricity.step(dt: number, liveZombies: { { model: Model, pos: Vector
 			local blades = model:FindFirstChild("Rotor") :: Model? or model
 			blades:PivotTo(blades:GetPivot() * CFrame.Angles(0, dt * 9.5, 0))
 			for _, z in liveZombies do
-				if (z.pos - pos).Magnitude <= 5.6 and due(model, z.model, 0.5, now) then
-					hurtZombie(z.model, 46)
+				if (z.pos - pos).Magnitude <= 5.6 and due(model, z.model, 0.45, now) then
+					hurtZombie(z.model, 52)
 				end
 			end
 		elseif kind == "darttrap" then
@@ -420,7 +422,7 @@ function Electricity.step(dt: number, liveZombies: { { model: Model, pos: Vector
 			local base = model:GetPivot().Position
 			local muzzle = base + Vector3.new(0, model:GetExtentsSize().Y * 0.8, 0)
 			local bestZ: { model: Model, pos: Vector3 }? = nil
-			local bestD = 72
+			local bestD = 56
 			for _, z in liveZombies do
 				local d = (z.pos - pos).Magnitude
 				if d < bestD and clearShot(model, muzzle, z.model, z.pos) then
@@ -428,8 +430,8 @@ function Electricity.step(dt: number, liveZombies: { { model: Model, pos: Vector
 					bestZ = z
 				end
 			end
-			if bestZ and due(model, model, 0.28, now) then
-				hurtZombie(bestZ.model, 28)
+			if bestZ and due(model, model, 0.34, now) then
+				hurtZombie(bestZ.model, 22)
 				model:PivotTo(CFrame.lookAt(base, Vector3.new(bestZ.pos.X, base.Y, bestZ.pos.Z)))
 				local targetPt = bestZ.pos + Vector3.new(0, 2.2, 0)
 				showTracer(muzzle, targetPt, Color3.fromRGB(255, 214, 96), 0.22)

@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local GameFolder = ReplicatedStorage:WaitForChild("Game")
 local ZData = require(GameFolder:WaitForChild("Zombies"))
 local Sounds = require(GameFolder:WaitForChild("Sounds"))
+local ZombieClips = require(GameFolder:WaitForChild("ZombieClips"))
 
 local ZombieFX = {}
 
@@ -23,6 +24,8 @@ type Entry = {
 	spec: ZData.Spec,
 	joints: JointMap,
 	bones: BoneMap,
+	rig: ZombieClips.Rig?, -- a model with clips of its own; the rest are posed joint by joint below
+	lastSpecial: number,
 	seed: number,
 	phase: number,
 	nextGroan: number,
@@ -71,7 +74,8 @@ local function track(model: Instance)
 	end
 	local id = (model:GetAttribute("Zombie") or "drifter") :: string
 	local spec = ZData.ALL[id] or ZData.ALL.drifter
-	local head = (model:FindFirstChild("Head") or model:FindFirstChild("Head_Geo") or root) :: BasePart
+	local head = (model:FindFirstChild("Head") or model:FindFirstChild("Head_Geo") or model:FindFirstChild("HeadBox") or root) :: BasePart
+	local rig = ZombieClips.rig(model, id)
 	local joints, bones = collectRig(model)
 	local seed = (model:GetAttribute("Seed") or math.random() * 100) :: number
 	local now = os.clock()
@@ -83,6 +87,8 @@ local function track(model: Instance)
 		spec = spec,
 		joints = joints,
 		bones = bones,
+		rig = rig,
+		lastSpecial = (model:GetAttribute("SpecialAt") or 0) :: number,
 		seed = seed,
 		phase = seed,
 		nextGroan = now + 4 + (seed % 10),
@@ -158,7 +164,11 @@ function ZombieFX.start()
 			local dist = (entry.root.Position - camPos).Magnitude
 
 			-- Death sound once; let ragdoll physics own joints once dead
+			local rig = entry.rig
 			if state == "dead" then
+				if rig then
+					rig:fall()
+				end
 				if not entry.deadPlayed then
 					entry.deadPlayed = true
 					if dist < 130 then
@@ -178,9 +188,21 @@ function ZombieFX.start()
 				end
 			end
 
+			local specialAt = (model:GetAttribute("SpecialAt") or 0) :: number
+			local special = specialAt > entry.lastSpecial
+			if special then
+				entry.lastSpecial = specialAt
+				if rig then
+					rig:special()
+				end
+			end
+
 			local attackAt = (model:GetAttribute("AttackAt") or 0) :: number
 			if attackAt > entry.lastAttack then
 				entry.lastAttack = attackAt
+				if rig and not special then
+					rig:swing(entry.spec.windup)
+				end
 				if dist < 85 then
 					speak(entry, "zAttack")
 				end
@@ -189,6 +211,9 @@ function ZombieFX.start()
 			local hitAt = (model:GetAttribute("HitAt") or 0) :: number
 			if hitAt > entry.lastHit then
 				entry.lastHit = hitAt
+				if rig then
+					rig:flinch()
+				end
 				if dist < 85 and now >= entry.nextHurtSfx then
 					entry.nextHurtSfx = now + 0.95
 					speak(entry, "zHurt")
@@ -210,6 +235,11 @@ function ZombieFX.start()
 
 			local vel = entry.root.AssemblyLinearVelocity
 			local speed = Vector3.new(vel.X, 0, vel.Z).Magnitude
+			if rig then
+				rig:move(speed)
+				rig:step()
+				continue
+			end
 			local moveBlend = math.clamp(speed / 5, 0, 1)
 			local runBlend = math.clamp((speed - 8) / 8, 0, 1)
 			local chase = state == "chase" or state == "attack" or runBlend > 0.25

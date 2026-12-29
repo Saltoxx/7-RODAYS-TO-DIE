@@ -2,9 +2,11 @@
   "name": "7-RODAYS-TO-DIE",
   "tree": {
     "$className": "DataModel",
+    "$ignoreUnknownInstances": true,
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "$ignoreUnknownInstances": true,
+      "Cosmetics": { "$path": "src/ReplicatedStorage/Cosmetics" },
       "Game": { "$path": "src/ReplicatedStorage/Game" },
       "UI": { "$path": "src/ReplicatedStorage/UI" },
       "World": { "$path": "src/ReplicatedStorage/World" }
@@ -36,4 +38,3 @@
     }
   }
 }
-

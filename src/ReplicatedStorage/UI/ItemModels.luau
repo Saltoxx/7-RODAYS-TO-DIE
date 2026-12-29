@@ -2,6 +2,7 @@
 -- Item pictures: the real models, seen in small windows. The server puts one clean copy of each in ReplicatedStorage.Props.
 local ContentProvider = game:GetService("ContentProvider")
 local Items = require(game:GetService("ReplicatedStorage"):WaitForChild("Game"):WaitForChild("Items"))
+local Painter = require(game:GetService("ReplicatedStorage"):WaitForChild("Cosmetics"):WaitForChild("Painter"))
 local props = game:GetService("ReplicatedStorage"):WaitForChild("Props")
 
 -- Warm up every prop mesh and texture once so opening craft or loot never shows blank icons.
@@ -42,11 +43,16 @@ local function angleFor(id: string, item: Items.Item): CFrame
 	return STAND
 end
 
-function ItemModels.show(view: ViewportFrame, id: string?)
+function ItemModels.show(view: ViewportFrame, id: string?, skin: string?)
 	if view:GetAttribute("Item") == id then
+		if id and view:GetAttribute("Skin") ~= skin then
+			view:SetAttribute("Skin", skin)
+			Painter.paint(view, id, skin)
+		end
 		return
 	end
 	view:SetAttribute("Item", id)
+	view:SetAttribute("Skin", if id then skin else nil)
 	view:ClearAllChildren()
 	if not id then
 		return
@@ -54,6 +60,9 @@ function ItemModels.show(view: ViewportFrame, id: string?)
 	local item = Items.ALL[id]
 	local model = (props:WaitForChild(id) :: Model):Clone()
 	model:PivotTo(angleFor(id, item))
+	if skin then
+		Painter.paint(model, id, skin)
+	end
 	model.Parent = view
 
 	-- fit the camera to the model's outline, so every item fills its slot

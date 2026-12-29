@@ -2,6 +2,7 @@
 -- The look: worn grey metal, black headers, square joined slots, condensed lettering, stencil glyphs.
 local AssetService = game:GetService("AssetService")
 
+local IconShapes = require(script.Parent.IconShapes)
 local ItemModels = require(script.Parent.ItemModels)
 local Progression = require(game:GetService("ReplicatedStorage"):WaitForChild("Game"):WaitForChild("Progression"))
 local rgb = Color3.fromRGB
@@ -85,6 +86,7 @@ function Kit.grime(parent: GuiObject, material: Enum.Material, color: Color3, cl
 end
 
 -- Stencil glyphs: x, y, width, height on a 100 grid, turn, roundness 0-1, true for a cut-out
+-- Names that IconShapes also has use that artwork; their stencil here is only the fallback.
 local GLYPHS: { [string]: { { any } } } = {
 	health = { { 50, 50, 28, 84 }, { 50, 50, 84, 28 } },
 	stamina = { { 28, 38, 34, 50 }, { 34, 56, 46, 30 }, { 66, 63, 56, 24, 0, 0.8 }, { 50, 83, 92, 11 }, { 58, 50, 20, 5, 35, 0, true } },
@@ -126,8 +128,9 @@ local function picture(name: string, size: number): EditableImage | false
 	if drawn[id] == nil then
 		drawn[id] = false
 		local ok, err = pcall(function()
-			local ink = table.create(size * size, 0)
-			for _, p in GLYPHS[name] do
+			local traced = IconShapes.has(name)
+			local ink = if traced then IconShapes.ink(name, size) else table.create(size * size, 0)
+			for _, p in if traced then {} else GLYPHS[name] do
 				local unit = size / 100
 				local cx, cy, hw, hh = p[1] * unit, p[2] * unit, p[3] * unit / 2, p[4] * unit / 2
 				local cos, sin = math.cos(math.rad(p[5] or 0)), math.sin(math.rad(p[5] or 0))
@@ -273,7 +276,7 @@ function Kit.slot(parent: Instance, x: number, y: number, size: number, press: (
 	return {
 		button = button,
 		show = function(item)
-			ItemModels.show(view, if item then item.id else nil)
+			ItemModels.show(view, if item then item.id else nil, if item then item.skin else nil)
 			count.Text = if item and item.n > 1 then tostring(item.n) else ""
 			grade.Visible = item ~= nil and item.grade ~= nil
 			if item and item.grade then

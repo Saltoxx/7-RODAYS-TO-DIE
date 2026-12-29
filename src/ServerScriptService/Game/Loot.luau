@@ -27,7 +27,7 @@ local TABLES: { [string]: { { any } } } = {
 for _, list in TABLES do
 	for _, line in list do
 		if Items.ALL[line[1]].mag and line[1] ~= "mag_medical" then
-			line[2] *= 0.3
+			line[2] *= 0.5
 		end
 	end
 end

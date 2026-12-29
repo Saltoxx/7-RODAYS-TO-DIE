@@ -125,7 +125,7 @@ Building.PIECES = {
 		canSupport = true,
 		repairItem = "stone",
 		repairFull = 10,
-		upgrade = { to = "steel", cost = { { "scrap", 12 } } },
+		upgrade = { to = "steel", cost = { { "forgedsteel", 8 } } },
 	},
 	steel = {
 		size = Vector3.new(4, 4, 4),
@@ -140,8 +140,8 @@ Building.PIECES = {
 		height = 1,
 		width = 1,
 		canSupport = true,
-		repairItem = "scrap",
-		repairFull = 8,
+		repairItem = "forgedsteel",
+		repairFull = 4,
 	},
 
 	-- PANELS & STAIRS
@@ -227,7 +227,7 @@ Building.PIECES = {
 		repairItem = "wood",
 		repairFull = 5,
 		door = true,
-		upgrade = { to = "sdoor", cost = { { "scrap", 14 } } },
+		upgrade = { to = "sdoor", cost = { { "forgediron", 10 } } },
 	},
 	sdoor = {
 		size = Vector3.new(4, 7.94, 0.9),
@@ -242,8 +242,8 @@ Building.PIECES = {
 		height = 2,
 		width = 1,
 		canSupport = false,
-		repairItem = "scrap",
-		repairFull = 8,
+		repairItem = "forgediron",
+		repairFull = 5,
 		door = true,
 	},
 	bars = {
@@ -339,7 +339,7 @@ Building.PIECES = {
 		name = "Wood Spikes",
 		model = "SpikeTrap",
 		made = "wood",
-		health = 120,
+		health = 180,
 		maxSpan = 2,
 		height = 1,
 		width = 1,
@@ -355,7 +355,7 @@ Building.PIECES = {
 		name = "Barbed Wire",
 		model = "BarbedWire",
 		made = "metal",
-		health = 70,
+		health = 110,
 		maxSpan = 2,
 		height = 1,
 		width = 2,

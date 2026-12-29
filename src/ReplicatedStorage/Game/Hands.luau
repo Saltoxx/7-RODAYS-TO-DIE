@@ -11,6 +11,7 @@ local Building = require(script.Parent.Building)
 local Sounds = require(script.Parent.Sounds)
 
 local props = ReplicatedStorage:WaitForChild("Props")
+local Painter = require(ReplicatedStorage:WaitForChild("Cosmetics"):WaitForChild("Painter"))
 local me = Players.LocalPlayer
 local r = Random.new()
 local rad = math.rad
@@ -395,12 +396,13 @@ function Hands.new(state: any, act: any)
 	local vmProp: Model? = nil
 	local vmLamp: PointLight? = nil
 	local vmItemId: string? = nil
+	local vmSkin: string? = nil
 
 	local function destroyViewmodel()
 		if vmModel then
 			vmModel:Destroy()
 		end
-		vmModel, vmChar, vmRight, vmLeft, vmProp, vmLamp, vmItemId = nil, nil, nil, nil, nil, nil, nil
+		vmModel, vmChar, vmRight, vmLeft, vmProp, vmLamp, vmItemId, vmSkin = nil, nil, nil, nil, nil, nil, nil, nil
 	end
 
 	local function ensureViewmodel(character: Model): boolean
@@ -438,11 +440,15 @@ function Hands.new(state: any, act: any)
 		return true
 	end
 
-	local function setViewProp(id: string?)
+	local function setViewProp(id: string?, skin: string?)
 		if vmItemId == id then
+			if vmSkin ~= skin and vmProp and id then
+				vmSkin = skin
+				Painter.paint(vmProp, id, skin)
+			end
 			return
 		end
-		vmItemId = id
+		vmItemId, vmSkin = id, skin
 		if vmProp then
 			vmProp:Destroy()
 			vmProp = nil
@@ -465,6 +471,9 @@ function Hands.new(state: any, act: any)
 			end
 		end
 		addLightFX(clone, id, item)
+		if skin then
+			Painter.paint(clone, id, skin)
+		end
 		clone.Parent = vmModel
 		vmProp = clone
 		vmLamp = clone:FindFirstChildOfClass("PointLight", true)
@@ -498,6 +507,13 @@ function Hands.new(state: any, act: any)
 		local bp = workspace:FindFirstChild("_BuildPreview")
 		if bp then
 			table.insert(ignore, bp)
+		end
+		local zombies = workspace:FindFirstChild("Zombies")
+		for _, z in if zombies then zombies:GetChildren() else {} do -- the block they walk with is solid, so CanQuery cannot keep it from hiding the head
+			local root = z:FindFirstChild("HumanoidRootPart")
+			if root then
+				table.insert(ignore, root)
+			end
 		end
 		params.FilterDescendantsInstances = ignore
 		local way = camera.CFrame * CFrame.Angles(0, 0, r:NextNumber(0, 2 * math.pi)) * CFrame.Angles(rad(wander * math.sqrt(r:NextNumber())), 0, 0)
@@ -800,7 +816,7 @@ function Hands.new(state: any, act: any)
 			local scopedIn = item.optic == "scope" and aim > 0.78
 			local gripWorld = camera.CFrame * offset * AWAY:Lerp(CFrame.identity, rise) * pose * act2
 			if ensureViewmodel(character) then
-				setViewProp(id)
+				setViewProp(id, held:GetAttribute("Skin") :: string?)
 				if vmProp then
 					vmProp:PivotTo(gripWorld)
 					for _, d in vmProp:GetDescendants() do

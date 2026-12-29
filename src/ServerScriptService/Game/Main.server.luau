@@ -28,6 +28,7 @@ local Traders = require(script.Parent.Traders)
 local Electricity = require(script.Parent.Electricity)
 local Starts = require(script.Parent.Starts)
 local Bandits = require(script.Parent.Bandits)
+local Skins = require(script.Parent.Skins)
 
 local Tell = Instance.new("RemoteEvent")
 Tell.Name = "Tell"
@@ -71,6 +72,7 @@ type Data = {
 	was: any, spot: Vector3?, health: number?,
 	spared: number, -- until then no horde comes for them
 	friends: { [number]: boolean }, -- on Roblox, as they were when they came in
+	cosmetics: Skins.Collection, skinAt: number, -- skins they own, and when they last asked to change one
 	look: Survivor.Look, settings: { [string]: any }, changed: boolean, -- changed: on the menu, so it has to be saved from there
 }
 local all: { [Player]: Data } = {}
@@ -108,6 +110,16 @@ local function say(player: Player, words: string, color: string?)
 	Tell:FireClient(player, "say", words, color)
 end
 
+-- What is in their hands shows the skin of the stack it is.
+local function showSkin(player: Player)
+	local data = all[player]
+	local held = player.Character and player.Character:FindFirstChild("Held")
+	local stack = data and data.belt[data.held]
+	if held and stack and held:GetAttribute("Item") == stack.id then
+		held:SetAttribute("Skin", stack.skin)
+	end
+end
+
 local function sync(player: Player)
 	local data = all[player]
 	if not data or data.dirty then
@@ -116,7 +128,9 @@ local function sync(player: Player)
 	data.dirty = true
 	task.defer(function() -- one message however many things changed
 		data.dirty = false
+		Skins.stamp({ data.belt, data.bag })
 		if player.Parent then
+			showSkin(player)
 			Tell:FireClient(player, "bag", Items.pack(data.belt), Items.pack(data.bag), data.queue)
 		end
 	end)
@@ -129,6 +143,25 @@ local function syncProg(player: Player)
 		player:SetAttribute("Dukes", data.prog.dukes)
 		Tell:FireClient(player, "prog", data.prog)
 	end
+end
+
+local function syncSkins(player: Player)
+	local data = all[player]
+	if data and player.Parent then
+		Tell:FireClient(player, "skins", Skins.list(data.cosmetics))
+	end
+end
+
+-- The one way to give somebody a skin for good, whatever it is for: from is "admin", "quest", "achievement" and so on.
+-- False if they had it, if there is no such skin, or if it could not be saved.
+local function unlockSkin(player: Player, id: string, from: string): boolean
+	local data = all[player]
+	if not data or data.save ~= "ready" or not Skins.unlock(data.cosmetics, id, from, DateTime.now().UnixTimestampMillis) then
+		return false
+	end
+	data.changed = true
+	syncSkins(player)
+	return true
 end
 
 local function syncStatus(player: Player, data: Data)
@@ -290,10 +323,11 @@ local function equip(player: Player)
 	local stack = if atWheel(player) then nil else data.belt[data.held]
 	local old = character:FindFirstChild("Held")
 	if old and stack and old:GetAttribute("Item") == stack.id then
-		return
+		return showSkin(player)
 	end
 	data.reloading, data.swing, data.aim = 0, nil, false
 	Holding.set(character, stack and stack.id)
+	showSkin(player)
 end
 
 -- Belt first for things you hold, bag for the rest. Whatever does not fit is returned.
@@ -442,13 +476,15 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any, ce
 			local isB = Bandits.isBandit(body)
 			local sneak = data ~= nil and data.crouch and (isZ and Zombies.isUnaware(body, player) or isB and Bandits.isUnaware(body))
 			local sneakMult = if sneak then (if fullSet == "rogue" then 3.1 else 2.5) else 1
-			local dmg = math.round((item.damage :: number) * qMult * perkMult * sneakMult * (if headshot then 2.5 else 1))
+			local dmg = math.round((item.damage :: number) * qMult * perkMult * sneakMult * (if headshot then 2.0 else 1))
 			if isZ then
 				local radRem = hasMod(stack, "mod_radremover")
 				local killed, hp, maxHp, zName = Zombies.hurt(body, player, dmg, headshot, part, at, gap, radRem)
 				Tell:FireClient(player, "zHit", zName, hp, maxHp, headshot, killed, sneak)
 				if killed then
-					addXp(player, if headshot then 65 elseif sneak then 60 else 45)
+					local baseXp = math.max(40, math.round(maxHp * 0.45))
+					local mult = if headshot then 1.25 elseif sneak then 1.2 else 1.0
+					addXp(player, math.round(baseXp * mult))
 				end
 			elseif isB then
 				local killed, hp, maxHp, name = Bandits.hurt(body, player, dmg, headshot, gap)
@@ -553,6 +589,7 @@ function DO.sync(player)
 	sync(player)
 	syncProg(player)
 	syncArmor(player)
+	syncSkins(player)
 	equip(player)
 end
 
@@ -581,12 +618,14 @@ local function packSurvivor(player: Player, data: Data): any
 		health = data.health, food = player:GetAttribute("Food"), water = player:GetAttribute("Water"),
 		bleed = data.bleed, infection = data.infection, brokenLeg = data.brokenLeg,
 		mask = data.buffMask, snack = data.buffSnack, coffee = data.buffCoffee,
-		look = data.look, settings = data.settings,
+		look = data.look, settings = data.settings, cosmetics = data.cosmetics,
 		at = if at then { x = at.X, y = at.Y, z = at.Z, world = world.id } else nil,
 	}
 end
 
 local function unpackSurvivor(player: Player, data: Data, saved: any)
+	-- Added to what is there and never put in its place: the world's copy and their own may each know of a skin the other does not
+	data.cosmetics = Skins.merge(data.cosmetics, Skins.clean(saved.cosmetics))
 	data.belt, data.bag = Items.load(saved.belt, Items.BELT), Items.load(saved.bag, Items.BAG)
 	data.held, data.home, data.was, data.stamp = saved.held, saved.home, saved, saved.stamp or 0
 	data.armor, data.queue = {}, {}
@@ -928,7 +967,7 @@ local function survivorRecord(player: Player, data: Data): any
 		return packSurvivor(player, data)
 	elseif data.changed then
 		if data.was then -- where and how they were stays as it was saved
-			data.was.look, data.was.settings = data.look, data.settings
+			data.was.look, data.was.settings, data.was.cosmetics = data.look, data.settings, data.cosmetics
 		end
 		return data.was or packSurvivor(player, data)
 	end
@@ -1263,7 +1302,7 @@ function DO.use(player, data, which, place)
 		say(player, `Installed {item.name} onto {tItem.name}`, "green")
 		return
 	end
-	if item.mag then
+	if type(item.mag) == "string" then -- on a gun, mag is where the hand goes to reload
 		local magId = item.mag
 		stack.n -= 1
 		if stack.n <= 0 then
@@ -1930,7 +1969,8 @@ function DO.deployVehicle(player, data)
 	fwd = if fwd.Magnitude > 0.05 then fwd.Unit else Vector3.new(0, 0, -1)
 	local spawnPos = root.Position + fwd * 12
 	local yaw = math.atan2(-fwd.X, -fwd.Z) + math.pi * 0.5
-	local m, err = Vehicles.spawn(player, item.vehicle, spawnPos, yaw, player.UserId, stack.fuel)
+	local m, err = Vehicles.spawn(player, item.vehicle, spawnPos, yaw, player.UserId, stack.fuel,
+		if data.infAmmo then nil else stack.uid, stack.skin) -- with infinite items the one in hand stays, and keeps its mark
 	if not m then
 		return say(player, err or "Could not deploy vehicle", "red")
 	end
@@ -1996,17 +2036,60 @@ function DO.vehicle(player, data, action, target)
 		local ok, msg = Vehicles.refuel(entry.model, 65)
 		say(player, msg, if ok then "green" else "red")
 	elseif action == "pack" then
-		local kind, err, fuel = Vehicles.packUp(entry.model)
+		local kind, err, fuel, uid, skin = Vehicles.packUp(entry.model)
 		if not kind then
 			return say(player, err or "Cannot pack vehicle", "red")
 		end
 		local packed = Items.new(kind, 1)
 		packed.fuel = fuel -- so packing it up is not a free refill
+		packed.uid, packed.skin = uid, skin
 		if give(player, packed) > 0 then
 			World.drop(packed, World.ground(root.Position + Vector3.new(0, 2, 0), { player.Character :: Instance }))
 		end
 		say(player, `Packed {Items.ALL[kind].name} into inventory`, "green")
 	end
+end
+
+-- SKINS: looks only. The client says which thing and which skin id, and nothing else it sends is used.
+-- kind: "belt" or "bag", with a place and the item's uid; or "vehicle", with its model and VehicleId.
+function DO.skin(player, data, kind, at, mark, id)
+	local now = os.clock()
+	if not Skins.rested(data.skinAt, now) then
+		return
+	end
+	data.skinAt = now
+	if type(id) ~= "string" then
+		return
+	end
+	local dev = RunService:IsStudio() or player:GetAttribute("IsAdmin") == true
+	local new = if id == "default" then nil else id
+	if kind == "vehicle" then
+		local entry = if typeof(at) == "Instance" then Vehicles.getEntry(at) else nil
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not entry or not root or entry.id ~= mark or (entry.chassis.Position - root.Position).Magnitude > 18 then
+			return
+		elseif entry.ownerId ~= player.UserId then -- friends may drive it, but not repaint it
+			return say(player, "Only its owner can change the skin", "red")
+		elseif entry.skin == new then
+			return
+		end
+		local ok, why = Skins.check(data.cosmetics, id, entry.kind, dev)
+		if not ok then
+			return say(player, why :: string, "red")
+		end
+		Vehicles.setSkin(entry, new)
+		return
+	end
+	local list, stack = store(data, kind, at)
+	if not list or not stack or type(mark) ~= "string" or stack.uid ~= mark or stack.skin == new then
+		return
+	end
+	local ok, why = Skins.check(data.cosmetics, id, stack.id, dev)
+	if not ok then
+		return say(player, why :: string, "red")
+	end
+	stack.skin = new
+	sync(player)
 end
 
 -- TRADER OUTPOST & QUEST ACTIONS ------------------------------------------------------------------------
@@ -2145,6 +2228,18 @@ function DO.admin(player, data, cmd, a, b)
 			say(player, "Inventory full", "red")
 		else
 			say(player, `Spawned {item.name}`, "green")
+		end
+	elseif cmd == "skin" and type(a) == "string" then -- b: true takes it back
+		if b == true then
+			if data.save == "ready" and Skins.revoke(data.cosmetics, a, DateTime.now().UnixTimestampMillis) then
+				data.changed = true
+				syncSkins(player)
+				say(player, `Skin {a} taken back`)
+			end
+		elseif unlockSkin(player, a, "admin") then
+			say(player, `Skin {a} unlocked`, "green")
+		else
+			say(player, `Could not unlock {a}`, "red")
 		end
 	elseif cmd == "preset" and type(a) == "string" then
 		if a == "guns" then
@@ -2389,6 +2484,7 @@ local function join(player: Player)
 		god = false, infAmmo = false, speedMult = 1, fell = nil,
 		save = "new", entering = false, unsaved = false, home = nil, stamp = 0, was = nil, spot = nil, health = nil, friends = {}, spared = 0,
 		look = Survivor.clean(nil), settings = Rules.pick(Rules.SETTINGS, nil), changed = false,
+		cosmetics = Skins.fresh(), skinAt = 0,
 	}
 	starter(fresh)
 	all[player] = fresh
@@ -2543,18 +2639,18 @@ Zombies.start({
 		local d = all[player]
 		if d and not d.god then
 			local changed = false
-			if math.random() < 0.22 then
+			if math.random() < 0.16 then
 				if d.bleed <= 0 then
 					say(player, "INJURED! Use a Bandage", "red")
 				end
-				d.bleed = math.max(d.bleed, 16)
+				d.bleed = math.max(d.bleed, 14)
 				changed = true
 			end
-			if d.buffMask <= 0 and math.random() < 0.18 then
+			if d.buffMask <= 0 and math.random() < 0.12 then
 				if d.infection <= 0 then
 					say(player, "INFECTED! Have some Honey or Hot Broth", "red")
 				end
-				d.infection = math.min(100, d.infection + 4.5)
+				d.infection = math.min(100, d.infection + 4.0)
 				changed = true
 			end
 			if changed then
@@ -2635,7 +2731,7 @@ Electricity.setShotFx(function(fromPos: Vector3, _toPos: Vector3, kind: string)
 	Tell:FireAllClients("turretShot", fromPos, kind)
 end)
 
-local FOOD, WATER = 100 / (40 * 60), 100 / (28 * 60) -- a full stomach lasts 40 minutes, a full drink 28
+local FOOD, WATER = 100 / (36 * 60), 100 / (24 * 60) -- resting stomach lasts 36m, water 24m; sprinting/healing burns faster
 local clockSync = 0
 while true do
 	local dt = task.wait(0.2)
@@ -2760,10 +2856,10 @@ while true do
 		else
 			if data.bleed > 0 then
 				data.bleed = math.max(0, data.bleed - dt)
-				humanoid:TakeDamage(2.2 * dt)
+				humanoid:TakeDamage(1.8 * dt)
 			end
 			if data.infection > 0 then
-				data.infection = math.min(100, data.infection + 0.055 * dt)
+				data.infection = math.min(100, data.infection + 0.014 * dt)
 				if data.infection >= 100 then
 					humanoid.Health = 0
 					say(player, "The infection won this time", "red")
@@ -2802,12 +2898,16 @@ while true do
 			player:SetAttribute("Water", 100)
 			player:SetAttribute("Stamina", 100)
 		else
-			feed(player, "Food", -FOOD * dt)
-			feed(player, "Water", -WATER * dt)
+			local exert = if running then 1.45 else 1.0
+			local foodCur = (player:GetAttribute("Food") :: number?) or 0
+			local waterCur = (player:GetAttribute("Water") :: number?) or 0
+			local healing = foodCur > 50 and waterCur > 25 and humanoid.Health < humanoid.MaxHealth
+			feed(player, "Food", -(FOOD * exert + (if healing then 0.04 else 0)) * dt)
+			feed(player, "Water", -(WATER * exert + (if healing then 0.03 else 0)) * dt)
 			if player:GetAttribute("Food") == 0 or player:GetAttribute("Water") == 0 then
 				humanoid:TakeDamage(0.6 * dt)
-			elseif (player:GetAttribute("Food") :: number) > 50 then
-				humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + 0.15 * dt)
+			elseif healing then
+				humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + 0.18 * dt)
 			end
 		end
 	end

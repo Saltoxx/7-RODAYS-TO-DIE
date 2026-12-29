@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 
 local GameFolder = ReplicatedStorage:WaitForChild("Game")
 local ZData = require(GameFolder:WaitForChild("Zombies"))
+local ZombieClips = require(GameFolder:WaitForChild("ZombieClips"))
 
 local LobbyZombies = {}
 
@@ -58,6 +59,7 @@ type Slot = {
 	seed: number,
 	joints: { [string]: Motor6D | AnimationConstraint },
 	bones: { [string]: Bone },
+	rig: ZombieClips.Rig?,
 }
 
 local folder: Folder? = nil
@@ -107,6 +109,7 @@ local function clearSlotModel(s: Slot)
 	s.model = nil
 	s.root = nil
 	s.spec = nil
+	s.rig = nil
 	table.clear(s.joints)
 	table.clear(s.bones)
 end
@@ -174,6 +177,7 @@ local function beginPass(s: Slot, passIndex: number?, startFraction: number?)
 	s.seed = r:NextNumber(0, 20)
 	s.joints, s.bones = collectRig(model)
 	s.leg = hipOffset - root.Size.Y * 0.5
+	s.rig = ZombieClips.rig(model, kind)
 end
 
 local function clear()
@@ -255,6 +259,11 @@ local function startWalkers(gen: number)
 
 			local y = groundY(s.pos2.X, s.pos2.Y) + s.hipOffset
 			s.root.CFrame = CFrame.new(s.pos2.X, y, s.pos2.Y) * CFrame.Angles(0, s.yaw, 0)
+
+			if s.rig then
+				s.rig:move(s.speed)
+				continue
+			end
 
 			-- Slow eerie shambler gait
 			local spec = s.spec

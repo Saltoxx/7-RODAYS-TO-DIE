@@ -7,6 +7,8 @@ local Kit = require(script.Parent.Kit)
 local Data = require(game:GetService("ReplicatedStorage"):WaitForChild("Game"):WaitForChild("Items"))
 local Progression = require(game:GetService("ReplicatedStorage"):WaitForChild("Game"):WaitForChild("Progression"))
 local ItemModels = require(script.Parent.ItemModels)
+local SkinMenu = require(script.Parent.SkinMenu)
+local Registry = require(game:GetService("ReplicatedStorage"):WaitForChild("Cosmetics"):WaitForChild("Registry"))
 
 local new, text = Kit.new, Kit.text
 local rgb = Color3.fromRGB
@@ -114,6 +116,16 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 	local queue = state.queue
 	local menus = {}
 	local refresh: () -> ()
+	local screen: Frame
+	local skins: any -- the skin window
+	local function openSkins(stack: any?)
+		if stack and stack.uid and skins.open(stack.uid) then
+			screen.Visible = false -- the mouse wheel would scroll the lists behind the window
+			if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+				GuiService.SelectedObject = skins.first()
+			end
+		end
+	end
 
 	local LEFT = if compact then 296 else 336
 	local WIDE = if compact then 362 else 434
@@ -125,7 +137,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 	local X2 = X + LEFT + 6
 	local BODY = if compact then 15 else 17
 
-	local screen = new("Frame", { Name = "Menus", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false }, root)
+	screen = new("Frame", { Name = "Menus", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false }, root)
 
 	local function bigger(panel: any)
 		panel.title.TextSize = 23
@@ -212,6 +224,13 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 	picture.button.Interactable = false
 	picture.button.Selectable = false
 	local about = text(detail.body, "", BODY, { Body = true, Position = UDim2.fromOffset(PIC + 12, 8), Size = UDim2.new(1, -PIC - 24, 0, PIC - 14), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+	-- Under the description, right above the Quality row. Only for what can have a skin.
+	local SKIN_H = 32
+	local skinButton, skinWords = key(detail.body, WIDE - 134, PIC - SKIN_H - 4, 126, SKIN_H, "CHANGE SKIN", function()
+		openSkins(if inspected then state.bag[inspected] else nil)
+	end)
+	skinButton.Name, skinButton.Visible = "ChangeSkin", false
+	skinWords.TextSize = 18
 
 	local NEED = 28
 	local keyH = if compact then 50 else 44
@@ -288,6 +307,10 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 	local useKey, useText = itemKey("USE", "use")
 	local storeKey = itemKey("STORE", "put")
 	local dropKey = itemKey("DROP", "drop")
+	local skinKey = key(itemKeys, 0, 0, 10, keyH, "SKIN", function() -- on a phone, where the description is not shown
+		openSkins(if inspected then state.bag[inspected] else nil)
+	end)
+	skinKey.Name = "ChangeSkin"
 
 	-- LOOT ----------------------------------------------------------------
 	local LCOL = if compact then 5 else 7
@@ -476,6 +499,13 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 			local mods = held.mods or {}
 			text(gearScroll, `{hItem.name} (Q{held.grade or 1}) — {#mods}/{maxS} Slots`, 16, { Position = UDim2.fromOffset(10, gy), Size = UDim2.fromOffset(LEFT - 20, 22), TextColor3 = Kit.WHITE })
 			gy += 26
+			if Registry.supports(held.id) then
+				local skinName, skinColor = SkinMenu.label(held)
+				local b = key(gearScroll, LEFT - 138, gy, 126, 38, "CHANGE SKIN", function() openSkins(held) end)
+				b.Name = "ChangeSkin"
+				text(gearScroll, `Skin: <font color="#{skinColor:ToHex()}">{skinName}</font>`, 16, { Position = UDim2.fromOffset(10, gy), Size = UDim2.fromOffset(LEFT - 154, 38), TextTruncate = Enum.TextTruncate.AtEnd })
+				gy += 44
+			end
 			for idx, modId in mods do
 				local mItem = Data.ALL[modId]
 				local b = Kit.button(gearScroll, 6, gy, LEFT - 18, 38, function()
@@ -687,6 +717,9 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		picture.button.Visible = not blank
 		picture.show(if blank then nil elseif stack then stack else { id = id, n = 1 })
 		about.Text = if blank then "" else Data.ALL[id].text
+		local skinnable = stack ~= nil and stack.uid ~= nil and Registry.supports(id)
+		skinButton.Visible = skinnable
+		about.Size = UDim2.new(1, -PIC - 24, 0, PIC - 14 - (if skinnable then SKIN_H else 0))
 		needs:ClearAllChildren()
 		makeKeys.Visible = crafting
 		itemKeys.Visible = stack ~= nil or compact
@@ -740,7 +773,11 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 				local g = math.clamp(math.floor(stack.grade), 1, 6)
 				table.insert(stats, { "Quality", `Q{g} {Progression.QUALITY_NAMES[g]}`, Progression.QUALITY_COLORS[g] })
 			end
-			if info.mag then
+			if skinnable then
+				local skinName, skinColor = SkinMenu.label(stack)
+				table.insert(stats, { "Skin", skinName, skinColor })
+			end
+			if type(info.mag) == "string" then -- on a gun, mag is where the hand goes to reload
 				local m = Progression.MAGS[info.mag]
 				local cur = if state.prog and state.prog.mags then (state.prog.mags[info.mag] or 0) else 0
 				table.insert(stats, { "Series", if m then m.name else info.mag, if m then m.color else Kit.AMBER })
@@ -797,9 +834,9 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		else
 			needs.CanvasSize = UDim2.new()
 		end
-		useText.Text = if stack and Data.ALL[stack.id].armorSlot then "EQUIP" elseif stack and Data.ALL[stack.id].modEffect then "INSTALL" elseif stack and Data.ALL[stack.id].mag then "READ" elseif stack and Data.ALL[stack.id].uses then "FIX" else "USE"
+		useText.Text = if stack and Data.ALL[stack.id].armorSlot then "EQUIP" elseif stack and Data.ALL[stack.id].modEffect then "INSTALL" elseif stack and type(Data.ALL[stack.id].mag) == "string" then "READ" elseif stack and Data.ALL[stack.id].uses then "FIX" else "USE"
 		local shown = {}
-		for _, pair in { { useKey, stack ~= nil and (Data.ALL[stack.id].said ~= nil or Data.ALL[stack.id].uses ~= nil or Data.ALL[stack.id].mag ~= nil or Data.ALL[stack.id].armorSlot ~= nil or Data.ALL[stack.id].modEffect ~= nil) }, { storeKey, stack ~= nil and page == "loot" }, { dropKey, stack ~= nil } } do
+		for _, pair in { { useKey, stack ~= nil and (Data.ALL[stack.id].said ~= nil or Data.ALL[stack.id].uses ~= nil or Data.ALL[stack.id].mag ~= nil or Data.ALL[stack.id].armorSlot ~= nil or Data.ALL[stack.id].modEffect ~= nil) }, { storeKey, stack ~= nil and page == "loot" }, { dropKey, stack ~= nil }, { skinKey, compact and skinnable } } do
 			local button = pair[1] :: TextButton
 			button.Visible = pair[2] :: boolean
 			if button.Visible then
@@ -850,11 +887,32 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		showList()
 		showDetail()
 		showQueue()
+		skins.refresh()
 	end
 	menus.refresh = refresh
 
+	skins = SkinMenu.new(root, view, state, {
+		send = act.send,
+		closed = function()
+			screen.Visible = page ~= nil
+			if page and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+				GuiService.SelectedObject = tabs[page].button
+			end
+		end,
+	})
+
+	-- Closes the skin window if it is open, and says whether it was.
+	function menus.back(): boolean
+		local was = skins.isOpen()
+		skins.close()
+		return was
+	end
+
 	-- A belt place was pressed while a page is open: put the picked item there, or take what is there into the bag.
 	function menus.belt(place: number)
+		if skins.isOpen() then
+			return
+		end
 		if inspected and state.bag[inspected] then
 			act.send("move", "bag", inspected, "belt", place)
 			inspected = nil
@@ -873,6 +931,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 	end
 
 	function menus.open(to: string)
+		skins.close()
 		page, inspected = to, nil
 		if to ~= "craft" and not compact then -- never open on an empty panel
 			for place = BAG_PLACES, 1, -1 do
@@ -909,10 +968,14 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 			GuiService.SelectedObject = tabs[to].button
 		end
+		if state.skinning then -- the screen was built again under an open window
+			openSkins({ uid = state.skinning })
+		end
 	end
 
 	function menus.close()
 		page = nil
+		skins.close()
 		screen.Visible = false
 		if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(screen) then
 			GuiService.SelectedObject = nil

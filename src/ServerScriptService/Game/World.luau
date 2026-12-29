@@ -124,6 +124,10 @@ function World.drop(stack: Items.Stack, at: Vector3, parent: Instance?): Model
 	local model = World.prop(stack.id)
 	model:SetAttribute("Item", stack.id)
 	model:SetAttribute("N", stack.n)
+	if stack.skin then
+		model:SetAttribute("Skin", stack.skin)
+		model:AddTag("Skinnable") -- clients paint it
+	end
 	local flat = if Items.ALL[stack.id].uses then CFrame.Angles(0, 0, math.pi / 2) else CFrame.identity
 	model:PivotTo(CFrame.new(at) * CFrame.Angles(0, r:NextNumber(0, 2 * math.pi), 0) * flat)
 	local box, size = model:GetBoundingBox()

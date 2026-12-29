@@ -34,10 +34,10 @@ local WALK, RUN = 7, 15
 
 type Gun = { damage: number, every: number, burst: number, range: number, near: number, far: number }
 local GUNS: { [string]: Gun } = {
-	pistol = { damage = 7, every = 1.3, burst = 1, range = 95, near = 16, far = 42 },
-	shotgun = { damage = 17, every = 2.4, burst = 1, range = 48, near = 9, far = 24 },
-	rifle = { damage = 21, every = 3.4, burst = 1, range = 165, near = 38, far = 85 },
-	ar = { damage = 5, every = 2.8, burst = 4, range = 115, near = 20, far = 52 },
+	pistol = { damage = 9, every = 1.3, burst = 1, range = 95, near = 16, far = 42 },
+	shotgun = { damage = 22, every = 2.4, burst = 1, range = 48, near = 9, far = 24 },
+	rifle = { damage = 28, every = 3.4, burst = 1, range = 165, near = 38, far = 85 },
+	ar = { damage = 7, every = 2.8, burst = 4, range = 115, near = 20, far = 52 },
 }
 local CLUBS = { woodclub = 9, club = 13, machete = 12, axe = 16 } -- what a hit takes, before armour
 local AMMO = { pistol = { "bullets", 6, 14 }, shotgun = { "shells", 3, 7 }, rifle = { "rounds", 3, 8 }, ar = { "rounds", 5, 12 } }
