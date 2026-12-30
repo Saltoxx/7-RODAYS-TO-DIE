@@ -66,7 +66,15 @@ function Loot.fill(kind: string, rolls: { number }, r: Random, lootStage: number
 	local stage = lootStage or 5
 	local extraRoll = if stage >= 55 and r:NextNumber() < 0.45 then 1 else 0
 	for _ = 1, r:NextInteger(rolls[1], rolls[2]) + extraRoll do
-		Items.add(store, Loot.one(kind, r, stage), Items.LOOT)
+		local stack = Loot.one(kind, r, stage)
+		for _ = 1, 4 do -- three of the same chest plate in one crate is no find
+			local item = Items.ALL[stack.id]
+			if not (item.uses or item.armorSlot) or Items.count(store, stack.id) == 0 then
+				break
+			end
+			stack = Loot.one(kind, r, stage)
+		end
+		Items.add(store, stack, Items.LOOT)
 	end
 	return store
 end

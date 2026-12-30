@@ -266,7 +266,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	}, root)
 	Kit.edge(recapCard, rgb(216, 62, 48), 2)
 	local recapTitle = text(recapCard, "BLOOD MOON SURVIVED", 24, { Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 28), TextXAlignment = CENTER, TextColor3 = Kit.AMBER, ZIndex = 31 })
-	local recapSub = text(recapCard, "DAWN BREAKS OVER THE WASTELAND", 13, { Body = true, Position = UDim2.fromOffset(14, 38), Size = UDim2.new(1, -28, 0, 18), TextXAlignment = CENTER, TextColor3 = rgb(186, 182, 174), ZIndex = 31 })
+	local recapSub = text(recapCard, "THE WASTELAND FALLS QUIET", 13, { Body = true, Position = UDim2.fromOffset(14, 38), Size = UDim2.new(1, -28, 0, 18), TextXAlignment = CENTER, TextColor3 = rgb(186, 182, 174), ZIndex = 31 })
 	local recapBody = text(recapCard, "", 17, { Body = true, Position = UDim2.fromOffset(22, 66), Size = UDim2.new(1, -44, 0, 118), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = Kit.WHITE, ZIndex = 31 })
 	local recapClose = Kit.button(recapCard, if compact then 95 else 135, 192, 140, 34, function()
 		recapCard.Visible = false
