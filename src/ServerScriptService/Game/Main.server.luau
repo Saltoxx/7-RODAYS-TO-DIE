@@ -66,7 +66,7 @@ type Data = {
 	belt: Items.Store, bag: Items.Store, armor: { [string]: Items.Stack }, held: number, queue: { Job }, open: Instance?,
 	prog: Progression.State,
 	playing: boolean, sprint: boolean, aim: boolean, crouch: boolean, tired: number, ready: number, swing: Items.Stack?, swingPower: boolean?, reloading: number, inHand: Items.Stack?, tokens: number, dirty: boolean,
-	bleed: number, infection: number, brokenLeg: number, buffMask: number, buffSnack: number, buffCoffee: number, buffWarm: number, buffCool: number, lastFallVy: number,
+	bleed: number, infection: number, brokenLeg: number, bruise: number, buffMask: number, buffSnack: number, buffCoffee: number, buffWarm: number, buffCool: number, lastFallVy: number,
 	god: boolean, infAmmo: boolean, speedMult: number, fell: Vector3?, -- fell: where they died, until they are up again
 	save: string, -- new, loading, or what Save.load answered
 	entering: boolean, unsaved: boolean, -- unsaved: told their saves cannot be reached, and may play anyway
@@ -302,11 +302,32 @@ local function syncStatus(player: Player, data: Data)
 	player:SetAttribute("Bleed", math.ceil(math.max(0, data.bleed)))
 	player:SetAttribute("Infection", math.floor(math.clamp(data.infection, 0, 100) * 10) / 10)
 	player:SetAttribute("BrokenLeg", math.ceil(math.max(0, data.brokenLeg)))
+	player:SetAttribute("Bruise", math.ceil(data.bruise))
 	player:SetAttribute("BuffCoffee", math.ceil(math.max(0, data.buffCoffee)))
 	player:SetAttribute("BuffMask", math.ceil(math.max(0, data.buffMask)))
 	player:SetAttribute("BuffSnack", math.ceil(math.max(0, data.buffSnack)))
 	player:SetAttribute("BuffWarm", math.ceil(math.max(0, data.buffWarm)))
 	player:SetAttribute("BuffCool", math.ceil(math.max(0, data.buffCool)))
+end
+
+-- Bruises take from the top of the health bar until they are treated or fade.
+local BRUISES = 25
+local function setBruise(player: Player, data: Data, to: number)
+	data.bruise = math.clamp(to, 0, BRUISES)
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.MaxHealth = 100 - math.ceil(data.bruise)
+	end
+end
+local function knocked(player: Player, data: Data, damage: number)
+	if data.god or math.random() > 0.3 then
+		return
+	end
+	if data.bruise <= 0 then
+		say(player, "BRUISED! Less top health until you treat it or it fades", "red")
+	end
+	setBruise(player, data, data.bruise + damage * 0.35)
+	syncStatus(player, data)
 end
 
 local function syncArmor(player: Player)
@@ -704,6 +725,7 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any, ce
 		Tell:FireClient(player, "bHit", res.label, res.hp, res.maxHp)
 		if res.carved then
 			addXp(player, 8)
+			Traders.dug(player, at)
 			local found: { { any } } = if res.hard then { { "stone", 10 } } else { { "dirt", 1 }, { "stone", 2 } }
 			if res.hard and math.random() < 0.2 then
 				table.insert(found, { "scrap", math.random(4, 9) }) -- ore
@@ -806,7 +828,7 @@ local function packSurvivor(player: Player, data: Data): any
 		kills = player:GetAttribute("Kills"), trader = Traders.progress(player), home = data.home,
 		-- none of these for someone who left while dead: they start again like any other respawn
 		health = data.health, food = player:GetAttribute("Food"), water = player:GetAttribute("Water"),
-		bleed = data.bleed, infection = data.infection, brokenLeg = data.brokenLeg,
+		bleed = data.bleed, infection = data.infection, brokenLeg = data.brokenLeg, bruise = data.bruise,
 		mask = data.buffMask, snack = data.buffSnack, coffee = data.buffCoffee,
 		look = data.look, settings = data.settings, cosmetics = data.cosmetics,
 		at = if at then { x = at.X, y = at.Y, z = at.Z, world = world.id } else nil,
@@ -1116,6 +1138,7 @@ local function wake(player: Player, data: Data)
 	end
 	player:SetAttribute("Food", was.food)
 	player:SetAttribute("Water", was.water)
+	setBruise(player, data, was.bruise or 0)
 	humanoid.Health = was.health
 	data.bleed, data.infection, data.brokenLeg = was.bleed, was.infection, was.brokenLeg
 	data.buffMask, data.buffSnack, data.buffCoffee = was.mask or was.vitamins, was.snack or was.steroids, was.coffee -- the second names are from older saves
@@ -1544,7 +1567,7 @@ function DO.use(player, data, which, place)
 		say(player, `Fixed the {item.name}`, "green")
 	elseif item.said then
 		local hasEffect = (item.food ~= nil) or (item.water ~= nil) or (item.buff ~= nil)
-			or (item.cureBleed and data.bleed > 0)
+			or (item.cureBleed and (data.bleed > 0 or data.bruise > 0))
 			or (item.cureInfect ~= nil and data.infection > 0)
 			or (item.cureLeg and data.brokenLeg > 0)
 			or (item.health ~= nil and humanoid.Health < humanoid.MaxHealth)
@@ -1562,11 +1585,12 @@ function DO.use(player, data, which, place)
 		end
 		feed(player, "Food", item.food)
 		feed(player, "Water", item.water)
-		if item.health then
-			humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + item.health)
-		end
 		if item.cureBleed then
 			data.bleed = 0
+			setBruise(player, data, data.bruise - (item.health or 0) * 0.4)
+		end
+		if item.health then
+			humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + item.health)
 		end
 		if item.cureInfect then
 			data.infection = math.max(0, data.infection - item.cureInfect)
@@ -2893,6 +2917,7 @@ function DO.admin(player, data, cmd, a, b)
 		say(player, if data.infAmmo then "Infinite Ammo & Durability ON" else "Infinite Ammo & Durability OFF", "green")
 	elseif cmd == "heal" then
 		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		setBruise(player, data, 0)
 		if hum then
 			hum.Health = hum.MaxHealth
 		end
@@ -2999,7 +3024,7 @@ local function join(player: Player)
 		belt = {}, bag = {}, armor = {}, held = 1, queue = {}, open = nil,
 		prog = Progression.defaultState(),
 		playing = false, sprint = false, aim = false, crouch = false, tired = 0, ready = 0, swing = nil, swingPower = false, reloading = 0, tokens = 40, dirty = false,
-		bleed = 0, infection = 0, brokenLeg = 0, buffMask = 0, buffSnack = 0, buffCoffee = 0, buffWarm = 0, buffCool = 0, lastFallVy = 0,
+		bleed = 0, infection = 0, brokenLeg = 0, bruise = 0, buffMask = 0, buffSnack = 0, buffCoffee = 0, buffWarm = 0, buffCool = 0, lastFallVy = 0,
 		god = false, infAmmo = false, speedMult = 1, fell = nil,
 		save = "new", entering = false, unsaved = false, home = nil, stamp = 0, was = nil, spot = nil, health = nil, friends = {}, spared = 0,
 		look = Survivor.clean(nil), settings = Rules.pick(Rules.SETTINGS, nil), changed = false,
@@ -3059,6 +3084,7 @@ local function join(player: Player)
 		syncProg(player)
 		syncArmor(player)
 		data.bleed, data.infection, data.brokenLeg, data.crouch, data.lastFallVy = 0, 0, 0, false, 0
+		setBruise(player, data, 0)
 		syncStatus(player, data)
 		if data.fell then
 			task.spawn(start, player, character, data.fell)
@@ -3191,6 +3217,7 @@ Zombies.start({
 		Tell:FireClient(player, "hurt", damage, fromPos)
 		local d = all[player]
 		if d and not d.god then
+			knocked(player, d, damage)
 			local changed = false
 			if math.random() < 0.16 then
 				if d.bleed <= 0 then
@@ -3254,6 +3281,7 @@ Wildlife.start({
 		Tell:FireClient(player, "hurt", damage, fromPos)
 		local d = all[player]
 		if d and not d.god then
+			knocked(player, d, damage)
 			local changed = false
 			if bleedChance > 0 and math.random() < bleedChance then
 				if d.bleed <= 0 then
@@ -3331,6 +3359,9 @@ Bandits.start({
 	onPlayerHit = function(player: Player, damage: number, fromPos: Vector3)
 		Tell:FireClient(player, "hurt", damage, fromPos)
 		local d = all[player]
+		if d then
+			knocked(player, d, damage)
+		end
 		if d and math.random() < 0.12 then
 			if d.bleed <= 0 then
 				say(player, "INJURED! Use a Bandage", "red")
@@ -3506,10 +3537,14 @@ while true do
 		end
 
 		-- Tick status effects & active buffs
-		local hadStatus = data.bleed > 0 or data.infection > 0 or data.brokenLeg > 0 or data.buffCoffee > 0 or data.buffMask > 0 or data.buffSnack > 0 or data.buffWarm > 0 or data.buffCool > 0
+		local hadStatus = data.bleed > 0 or data.infection > 0 or data.brokenLeg > 0 or data.bruise > 0 or data.buffCoffee > 0 or data.buffMask > 0 or data.buffSnack > 0 or data.buffWarm > 0 or data.buffCool > 0
 		if data.god then
 			data.bleed, data.infection, data.brokenLeg = 0, 0, 0
+			setBruise(player, data, 0)
 		else
+			if data.bruise > 0 then
+				setBruise(player, data, data.bruise - dt / 36) -- the worst are gone in a quarter of an hour
+			end
 			if data.bleed > 0 then
 				data.bleed = math.max(0, data.bleed - dt)
 				humanoid:TakeDamage(1.8 * dt)

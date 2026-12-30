@@ -181,6 +181,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	local bleedPill, bleedLbl = makePill(2, rgb(150, 92, 30))
 	local infectPill, infectLbl = makePill(3, rgb(68, 122, 34))
 	local legPill, legLbl = makePill(4, rgb(176, 98, 28))
+	local bruisePill, bruiseLbl = makePill(4, rgb(112, 62, 104))
 	local buffPill, buffLbl = makePill(5, rgb(46, 112, 146))
 	local tempPill, tempLbl = makePill(6, rgb(56, 108, 168))
 	local heatPill, heatLbl = makePill(7, rgb(186, 92, 28))
@@ -501,7 +502,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 			slot.pick(i == state.held)
 		end
 		stamina.set(math.floor(state.stamina), 100)
-		health.set(math.ceil(state.health), 100)
+		health.set(math.ceil(state.health), state.maxHealth or 100)
 		food.set(math.ceil(state.food), 100)
 		water.set(math.ceil(state.water), 100)
 
@@ -523,6 +524,11 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		legPill.Visible = leg > 0
 		legLbl.Text = `LEG {leg}s`
 		legPill.Size = UDim2.fromOffset(68, 22)
+
+		local bruise = state.bruise or 0
+		bruisePill.Visible = bruise > 0
+		bruiseLbl.Text = `BRUISED -{bruise}`
+		bruisePill.Size = UDim2.fromOffset(92, 22)
 
 		local buffs = {}
 		if (state.buffCoffee or 0) > 0 then table.insert(buffs, `COF {state.buffCoffee}s`) end
@@ -587,7 +593,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 			qText, how = words or "", if id then howTo(view, state, id) else ""
 		end
 		goals[1].Text = if horde then "SURVIVE THE HORDE" elseif qText ~= "" then tint(qText, rgb(246, 206, 66)) elseif (state.kills or 0) > 0 then `Kills: {tint(tostring(state.kills), Kit.AMBER)}` else ""
-		goals[2].Text = if horde then `Infected alive: {tint(tostring(state.zombieCount or 0), rgb(232, 68, 56))}` elseif how ~= "" then how elseif (state.zombieCount or 0) > 0 then `Nearby: {tint(tostring(state.zombieCount), Kit.DIM)}` else ""
+		goals[2].Text = if horde then `Infected alive: {tint(tostring(state.zombieCount or 0), rgb(232, 68, 56))}` elseif how ~= "" then how elseif (state.zombieCount or 0) > 0 then `Infected alive: {tint(tostring(state.zombieCount), Kit.DIM)}` else ""
 		goals[3].Text = if horde then `Base: {tint(tostring(state.baseBlocks or 0), Kit.AMBER)}  ·  Spikes: {tint(tostring(state.baseSpikes or 0), Kit.AMBER)}` elseif (state.baseBlocks or 0) > 0 then `Base: {tint(tostring(state.baseBlocks), Kit.DIM)} blocks` else ""
 		devBtn.Visible = state.isAdmin == true
 		devText.Text = named("DEV  [F2]")

@@ -136,6 +136,7 @@ local foeNear: ((at: Vector3, radius: number) -> (Model?, BasePart?))? = nil -- 
 local hurtFoe: ((model: Model, damage: number) -> ())? = nil
 local agents: { [Model]: Agent } = {}
 local templates: { [string]: Model } = {}
+local GRIME = Color3.fromRGB(200, 190, 172) -- over the clean colours of the models, so that they belong in this world
 local warnedMissing = false
 
 -- Runtime state (replicated via ReplicatedStorage attributes)
@@ -407,6 +408,11 @@ local function getTemplate(id: string): Model
 		for _, child in tpl:GetChildren() do
 			if child:IsA("Script") or child:IsA("LocalScript") then
 				child:Destroy()
+			end
+		end
+		for _, d in tpl:GetDescendants() do
+			if d:IsA("SurfaceAppearance") then
+				d.Color = GRIME
 			end
 		end
 	else

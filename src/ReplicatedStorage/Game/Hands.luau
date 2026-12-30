@@ -22,9 +22,43 @@ local Hands = {}
 -- True-to-tool human first-person arm proportions (keeps blocky Roblox hands from swallowing realistic Blender tools
 -- while giving natural forearm length so elbows stay comfortably tucked instead of stretching forward).
 local ARM_SCALE = Vector3.new(0.44, 1.18, 0.44)
-local HAND_SCALE = Vector3.new(0.42, 0.48, 0.46)
--- Seats the tool handle deeper inside the palm rather than on the outer rim of the grip attachment.
-local GRIP_SEAT = CFrame.new(0, 0, -0.06)
+
+-- FIRST-PERSON HANDS. Drawn as a right hand round the thing it holds: +Y up the handle, +Z back to the wrist. A left hand is the mirror of it.
+-- w and d: half the width and half the depth of the handle.
+type Piece = { any } -- size, place, turn, how much darker than the skin
+local FINGER = 0.066
+local function fist(w: number, d: number, trigger: boolean, over: boolean): { Piece } -- over: closed round the other hand, so only its near side shows
+	local list: { Piece } = {
+		{ Vector3.new(0.075, 0.28, 2 * d + 0.07), Vector3.new(w + 0.038, -0.01, 0), nil, 0.03 }, -- palm
+		{ Vector3.new(0.062, 0.066, 0.17), Vector3.new(-w - 0.03, 0.125, -d * 0.45), CFrame.Angles(rad(4), 0, 0) }, -- thumb
+	}
+	if over then
+		list[2] = { Vector3.new(0.066, 0.07, 0.24), Vector3.new(w + 0.03, 0.155, -0.05), CFrame.Angles(rad(5), 0, 0), -0.03 }
+	else
+		table.insert(list, { Vector3.new(2 * w + 0.1, 0.24, 0.075), Vector3.new(0.022, -0.03, d + 0.035) }) -- back of the hand
+		table.insert(list, { Vector3.new(2 * w + 0.07, 0.07, 0.12), Vector3.new(0, 0.115, d + 0.03), CFrame.Angles(rad(18), 0, 0), 0.02 }) -- the web between thumb and finger
+	end
+	for i = 0, 3 do
+		local y, shade = 0.1 - i * 0.073, (i % 2) * 0.06
+		if i == 0 and trigger then
+			table.insert(list, { Vector3.new(0.055, 0.06, 0.22), Vector3.new(w + 0.036, y + 0.03, -d - 0.08), CFrame.Angles(0, rad(8), 0) })
+		else
+			table.insert(list, { Vector3.new(2 * w + 0.14, FINGER, 0.068), Vector3.new(0.005, y, -d - 0.034), nil, shade })
+			table.insert(list, { Vector3.new(0.056, FINGER, 0.11), Vector3.new(-w - 0.034, y, -d + 0.03), nil, shade + 0.03 })
+		end
+	end
+	return list
+end
+local function openPalm(w: number): { Piece } -- under a barrel, a magazine or a loose thing
+	local list: { Piece } = {
+		{ Vector3.new(2 * w + 0.08, 0.28, 0.07), Vector3.new(0, 0, 0.042) },
+		{ Vector3.new(0.06, 0.16, 0.13), Vector3.new(-w - 0.035, -0.02, -0.01), CFrame.Angles(rad(-12), 0, 0), 0.03 },
+	}
+	for i = 0, 3 do
+		table.insert(list, { Vector3.new(0.06, FINGER, 0.15), Vector3.new(w + 0.035, 0.1 - i * 0.073, -0.02), nil, (i % 2) * 0.06 })
+	end
+	return list
+end
 
 -- A short burst of chips or dust where something was hit.
 local PUFFS: { [string]: { any } } = {
@@ -250,8 +284,9 @@ type ArmRig = {
 	hand: BasePart,
 	uInv: CFrame,
 	lInv: CFrame,
-	hWr: Vector3,
-	hGrInv: CFrame,
+	wrists: { [string]: Vector3 },
+	side: number, -- 1 for the right, -1 for the left
+	fingers: { { part: BasePart, at: CFrame, shape: string } },
 	L1: number,
 	L2: number,
 	worn: { { part: BasePart, limb: BasePart, at: CFrame } }, -- sleeves, cuffs and bracers
@@ -276,6 +311,9 @@ local function makeLimbClone(src: BasePart, parent: Instance, scaleVec: Vector3)
 	clone.CanTouch = false
 	clone.CanQuery = false
 	clone.CastShadow = false
+	if clone.Material == Enum.Material.Fabric or clone.Material == Enum.Material.Leather then
+		clone.Material = Enum.Material.SmoothPlastic -- a weave that fits a body is a coarse smear this close to the eye
+	end
 	clone.Massless = true
 	clone.Transparency = 0
 	clone.LocalTransparencyModifier = 0
@@ -292,9 +330,12 @@ local function buildArmRig(character: Model, parent: Instance, side: string): Ar
 	end
 	local upper = makeLimbClone(uSrc, parent, ARM_SCALE)
 	local lower = makeLimbClone(lSrc, parent, ARM_SCALE)
-	local hand = makeLimbClone(hSrc, parent, HAND_SCALE)
+	local hand = Instance.new("Part") -- only a place for the fingers, and their colour
+	hand.Name, hand.Color, hand.Size, hand.Transparency = hSrc.Name, hSrc.Color, Vector3.one * 0.05, 1
+	hand.Anchored, hand.CanCollide, hand.CanTouch, hand.CanQuery, hand.CastShadow = true, false, false, false, false
+	hand.Parent = parent
 	local worn = {}
-	for _, pair in { { uSrc, upper, ARM_SCALE }, { lSrc, lower, ARM_SCALE }, { hSrc, hand, HAND_SCALE } } :: { { any } } do
+	for _, pair in { { uSrc, upper, ARM_SCALE }, { lSrc, lower, ARM_SCALE } } :: { { any } } do
 		for _, piece in pair[1]:GetChildren() do
 			local weld = piece.Name == "Wear" and piece:FindFirstChildOfClass("Weld")
 			if weld then
@@ -306,8 +347,6 @@ local function buildArmRig(character: Model, parent: Instance, side: string): Ar
 	local uEl = (upper:FindFirstChild(side .. "ElbowRigAttachment") :: Attachment).CFrame.Position
 	local lEl = (lower:FindFirstChild(side .. "ElbowRigAttachment") :: Attachment).CFrame.Position
 	local lWr = (lower:FindFirstChild(side .. "WristRigAttachment") :: Attachment).CFrame.Position
-	local hWr = (hand:FindFirstChild(side .. "WristRigAttachment") :: Attachment).CFrame.Position
-	local hGr = (hand:FindFirstChild(side .. "GripAttachment") :: Attachment).CFrame * GRIP_SEAT
 	local uVec = uEl - uSh
 	local lVec = lWr - lEl
 	local uFrame = CFrame.lookAlong(uSh, uVec.Unit, Vector3.zAxis)
@@ -318,28 +357,64 @@ local function buildArmRig(character: Model, parent: Instance, side: string): Ar
 		hand = hand,
 		uInv = uFrame:Inverse(),
 		lInv = lFrame:Inverse(),
-		hWr = hWr,
-		hGrInv = hGr:Inverse(),
+		wrists = {},
+		side = if side == "Left" then -1 else 1,
+		fingers = {},
 		L1 = uVec.Magnitude,
 		L2 = lVec.Magnitude,
 		worn = worn,
 	}
 end
 
+-- Closes a hand round this item's handle. thick, in Holds: half the width and depth of what the right hand holds, then of what the left one does.
+local function fitHand(arm: ArmRig, item: any)
+	for _, piece in arm.fingers do
+		piece.part:Destroy()
+	end
+	table.clear(arm.fingers)
+	local thick = item.thick or {}
+	local w, d = thick[1] or 0.06, thick[2] or 0.075
+	local over = arm.side < 0 and thick[3] ~= nil
+	if over then
+		w, d = thick[3], thick[4]
+	end
+	local under = thick[5] or 0.09
+	arm.wrists = { fist = Vector3.new((if over then w else 0.02) * arm.side, -0.05, d + 0.08), open = Vector3.new(0, -0.17, 0.07) }
+	for shape, list in { fist = fist(w, d, arm.side > 0 and item.muzzle ~= nil, over), open = openPalm(under) } do
+		for _, spec in list do
+			local at, turn = spec[2] :: Vector3, (spec[3] or CFrame.identity) :: CFrame
+			local rx, ry, rz = turn:ToOrientation()
+			local p = Instance.new("Part")
+			p.Size, p.Color = spec[1], arm.hand.Color:Lerp(Color3.new(), spec[4] or 0)
+			p.Material, p.TopSurface, p.BottomSurface = Enum.Material.SmoothPlastic, Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+			p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
+			p.Parent = arm.hand
+			table.insert(arm.fingers, { part = p, shape = shape, at = CFrame.new(at.X * arm.side, at.Y, at.Z) * CFrame.fromOrientation(rx, ry * arm.side, rz * arm.side) })
+		end
+	end
+end
+
 local function setArmVisible(arm: ArmRig, visible: boolean)
 	local t = if visible then 0 else 1
 	arm.upper.LocalTransparencyModifier = t
 	arm.lower.LocalTransparencyModifier = t
-	arm.hand.LocalTransparencyModifier = t
+	for _, piece in arm.fingers do
+		piece.part.LocalTransparencyModifier = t
+	end
 	for _, piece in arm.worn do
 		piece.part.LocalTransparencyModifier = t
 	end
 end
 
-local function poseArm(arm: ArmRig, shoulder: Vector3, pole: Vector3, gripTarget: CFrame)
-	local handCF = gripTarget * arm.hGrInv
-	arm.hand.CFrame = handCF
-	local wrist = handCF:PointToWorldSpace(arm.hWr)
+local function poseArm(arm: ArmRig, shoulder: Vector3, pole: Vector3, gripTarget: CFrame, shape: string)
+	arm.hand.CFrame = gripTarget
+	for _, piece in arm.fingers do
+		piece.part.CFrame = gripTarget * piece.at
+		if piece.shape ~= shape then
+			piece.part.LocalTransparencyModifier = 1
+		end
+	end
+	local wrist = gripTarget:PointToWorldSpace(arm.wrists[shape])
 	local toW = wrist - shoulder
 	local dist = toW.Magnitude
 	if dist < 0.001 then
@@ -429,13 +504,16 @@ function Hands.carried(kind: string): Model
 	return model
 end
 -- Both arms and the item, seen from an eye, for one moment. Also what the holding sheet in tools draws with.
+local function shapeOf(palm: CFrame): string -- a wrist below the thing means that it lies on the palm
+	return if palm.ZVector.Y < -0.5 then "open" else "fist"
+end
 local function drawArms(eye: CFrame, look: Moves.Look, right: ArmRig, left: ArmRig)
-	poseArm(right, eye * Vector3.new(0.72, -0.94, 0.18), eye * Vector3.new(1.65, -1.55, 0.35), eye * look.grip * look.right)
+	poseArm(right, eye * Vector3.new(0.72, -0.94, 0.18), eye * Vector3.new(1.65, -1.55, 0.35), eye * look.grip * look.right, shapeOf(look.right))
 	if look.left then
-		poseArm(left, eye * Vector3.new(-0.68, -0.94, 0.12), eye * Vector3.new(-1.65, -1.55, 0.35), eye * look.grip * look.left)
+		poseArm(left, eye * Vector3.new(-0.68, -0.94, 0.12), eye * Vector3.new(-1.65, -1.55, 0.35), eye * look.grip * look.left, shapeOf(look.left))
 	end
 end
-Hands.buildArmRig, Hands.drawArms = buildArmRig, drawArms
+Hands.buildArmRig, Hands.fitHand, Hands.drawArms = buildArmRig, fitHand, drawArms
 
 -- state: the shared client state. act.send talks to the server, act.say writes on screen, act.changed redraws the HUD.
 function Hands.new(state: any, act: any)
@@ -536,6 +614,8 @@ function Hands.new(state: any, act: any)
 			return
 		end
 		local item = Items.ALL[id]
+		fitHand(vmRight :: ArmRig, item)
+		fitHand(vmLeft :: ArmRig, item)
 		local clone = (props:WaitForChild(id) :: Model):Clone()
 		clone.Name = "ViewProp"
 		table.clear(vmRest)

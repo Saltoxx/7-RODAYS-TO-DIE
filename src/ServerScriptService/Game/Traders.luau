@@ -9,6 +9,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local GameFolder = ReplicatedStorage:WaitForChild("Game")
 local Items = require(GameFolder:WaitForChild("Items"))
 local Progression = require(GameFolder:WaitForChild("Progression"))
+local Digging = require(GameFolder:WaitForChild("Digging"))
 local Town = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Town"))
 local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
 local World = require(script.Parent.World)
@@ -189,7 +190,7 @@ Traders.ORDER = { "rekt", "jen", "bob", "hugh", "joel" }
 type QuestState = {
 	traderId: string,
 	destTraderId: string?, -- for "route" Opening Trade Routes jobs
-	kind: string, -- "clear" | "fetch" | "fetch_clear" | "infested" | "route"
+	kind: string, -- "clear" | "fetch" | "fetch_clear" | "infested" | "buried" | "route"
 	tier: number,
 	title: string,
 	cityName: string,
@@ -254,6 +255,7 @@ local function syncQuestAttrs(player: Player)
 		local prog = if q.kind == "clear" then `({q.done}/{q.total})`
 			elseif q.kind == "infested" then `INFESTED ({q.done}/{q.total} + Stash)`
 			elseif q.kind == "fetch_clear" then `({q.done}/{q.total} · {if q.satchelDone then "Satchel OK" else "Satchel"})`
+			elseif q.kind == "buried" then `({q.done}/{q.total} dug)`
 			else "(Fetch Satchel)"
 		player:SetAttribute("QuestText", `T{q.tier} {q.title} {prog} — {q.cityName}`)
 		player:SetAttribute("QuestReady", false)
@@ -342,6 +344,15 @@ function Traders.payload(player: Player, traderId: string): any?
 			dukes = math.round(380 * tier),
 			xp = math.round(360 * tier),
 			bonus = "Guaranteed Locked End-Loot Stash + Mag",
+		},
+		{
+			kind = "buried",
+			tier = tier,
+			title = "Buried Supplies (Dig)",
+			cityName = `Out in the wild near {t.name}`,
+			dukes = 260 * tier,
+			xp = 240 * tier,
+			bonus = "Strongbox to keep + Mag. Bring a shovel",
 		},
 	}
 	-- Opening Trade Routes chain: Odell -> Wren -> Axle -> Silas -> Vesper
@@ -477,11 +488,12 @@ end
 
 local function newJob(traderId: string, kind: string, tier: number, cityName: string, targetPos: Vector3, done: number, destTraderId: string?): QuestState
 	local hasKill = kind == "clear" or kind == "fetch_clear" or kind == "infested"
-	local total = if kind == "infested" then 7 + tier * 3 elseif hasKill then 4 + tier * 2 else 1
+	local total = if kind == "infested" then 7 + tier * 3 elseif kind == "buried" then 4 + tier elseif hasKill then 4 + tier * 2 else 1
 	local title = if kind == "infested" then "Infested Clear"
 		elseif kind == "fetch_clear" then "Fetch & Clear"
 		elseif kind == "clear" then "Clear Infected"
 		elseif kind == "route" then "Opening Trade Routes"
+		elseif kind == "buried" then "Buried Supplies"
 		else "Fetch Supplies"
 	return {
 		traderId = traderId,
@@ -502,6 +514,37 @@ end
 local function putSatchel(player: Player, q: QuestState)
 	local satchel = spawnCourierSatchel(player, q.targetPos)
 	q.satchel, q.targetPos = satchel, satchel:GetPivot().Position
+end
+
+-- A heap of turned earth over the spot. It goes when the strongbox comes up, or with the job.
+local function putHeap(q: QuestState)
+	local heap = World.prop("dirt")
+	heap:ScaleTo(heap:GetScale() * 2.6)
+	heap:PivotTo(CFrame.new(q.targetPos))
+	for _, part in heap:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.CanQuery = false -- the ground under it has to be dug
+		end
+	end
+	heap.Parent = workspace
+	q.satchel = heap
+end
+
+-- Open ground outside the towns that may be dug, a walk from the trader.
+local function buriedSpot(t: TraderDef): Vector3?
+	for _ = 1, 80 do
+		local a, far = math.random() * math.pi * 2, math.random(130, 340)
+		local x, z = t.x + math.cos(a) * far, t.z + math.sin(a) * far
+		local inTown = false
+		for _, town in Town.CITIES do
+			inTown = inTown or math.max(math.abs(x - town.x), math.abs(z - town.z)) < town.half + 20
+		end
+		local at = if inTown then nil else World.open(x, z)
+		if at and not Digging.kept(Digging.cellAt(at - Vector3.yAxis * 2)) then
+			return at
+		end
+	end
+	return nil
 end
 
 function Traders.acceptQuest(player: Player, traderId: string, kind: string): (boolean, string)
@@ -525,6 +568,17 @@ function Traders.acceptQuest(player: Player, traderId: string, kind: string): (b
 		pq.active = newJob(traderId, "route", curIdx, nextCity.displayName, destPos, 1, nextId)
 		syncQuestAttrs(player)
 		return true, `Opening Trade Routes accepted! Travel to {nextT.name} in {nextCity.displayName}`
+	end
+	if kind == "buried" then
+		local at = buriedSpot(t)
+		if not at then
+			return false, "Nobody has a good map to sell today"
+		end
+		local job = newJob(traderId, "buried", pq.tier, `Near {t.name}`, at, 0)
+		pq.active = job
+		putHeap(job)
+		syncQuestAttrs(player)
+		return true, `Accepted Tier {pq.tier} Buried Supplies (dig at the gold compass pin)`
 	end
 	local city = Town.BY_ID[t.cityId] or Town.CITIES[1]
 	local rng = Random.new()
@@ -568,6 +622,47 @@ function Traders.abandonQuest(player: Player): (boolean, string)
 	pq.active = nil
 	syncQuestAttrs(player)
 	return true, "Quest abandoned"
+end
+
+-- Every piece of ground dug out beside the heap counts. The noise draws the infected, and the last one brings the strongbox up.
+function Traders.dug(player: Player, at: Vector3)
+	local pq = playerQuests[player]
+	local q = pq and pq.active
+	if not q or q.kind ~= "buried" or q.ready or ((at - q.targetPos) * Vector3.new(1, 0, 1)).Magnitude > 9 then
+		return
+	end
+	q.done += 1
+	if q.done % 2 == 0 and spawnZombieFn then
+		for _ = 1, 10 do
+			local a, far = math.random() * math.pi * 2, math.random(28, 40)
+			local spot = World.open(q.targetPos.X + math.cos(a) * far, q.targetPos.Z + math.sin(a) * far)
+			if spot then
+				spawnZombieFn(nil, spot, { target = player, skulls = q.tier })
+				break
+			end
+		end
+	end
+	if q.done >= q.total then
+		q.ready = true
+		if q.satchel then
+			q.satchel:Destroy()
+		end
+		local beside = q.targetPos
+		for step = 0, 11 do -- on the grass beside the hole
+			local spot = World.open(q.targetPos.X + math.cos(step) * (11 + step), q.targetPos.Z + math.sin(step) * (11 + step))
+			if spot then
+				beside = spot
+				break
+			end
+		end
+		local box = Sleepers.spawnEndStash(beside, math.min(5, q.tier), "BURIED STRONGBOX")
+		box:SetAttribute("Locked", false)
+		q.endStash = box
+		if notifyFn then
+			notifyFn(player, "You haul a strongbox out of the ground. Search it, then see the trader", "green")
+		end
+	end
+	syncQuestAttrs(player)
 end
 
 -- The infected of a clear / fetch_clear / infested job only exist while its survivor (or squadmate) is near.
@@ -673,8 +768,8 @@ function Traders.turnIn(player: Player, traderId: string, read: { [string]: numb
 		return false, `Deliver this Trade Route to {if dest then dest.name else q.destTraderId}`, 0, 0, {}
 	end
 	local tier = q.tier
-	local dukes = if q.kind == "route" then 350 * tier elseif q.kind == "infested" then math.round(380 * tier) elseif q.kind == "fetch_clear" then math.round(310 * tier) elseif q.kind == "clear" then 220 * tier else 150 * tier
-	local xp = if q.kind == "route" then 300 * tier elseif q.kind == "infested" then math.round(360 * tier) elseif q.kind == "fetch_clear" then math.round(300 * tier) elseif q.kind == "clear" then 220 * tier else 130 * tier
+	local dukes = if q.kind == "route" then 350 * tier elseif q.kind == "infested" then math.round(380 * tier) elseif q.kind == "fetch_clear" then math.round(310 * tier) elseif q.kind == "clear" then 220 * tier elseif q.kind == "buried" then 260 * tier else 150 * tier
+	local xp = if q.kind == "route" then 300 * tier elseif q.kind == "infested" then math.round(360 * tier) elseif q.kind == "fetch_clear" then math.round(300 * tier) elseif q.kind == "clear" then 220 * tier elseif q.kind == "buried" then 240 * tier else 130 * tier
 	local rewards: { Items.Stack } = {}
 	-- the series they have read least, forge first: bad luck in boxes never keeps anyone from metal
 	local least = Progression.MAG_ORDER[1]
@@ -746,7 +841,7 @@ end
 local function loadJob(job: any): QuestState?
 	local t = Traders.ALL[job.trader]
 	local city = t and Town.BY_ID[t.cityId]
-	if not city or (job.kind ~= "clear" and job.kind ~= "fetch" and job.kind ~= "fetch_clear" and job.kind ~= "infested" and job.kind ~= "route") then
+	if not city or (job.kind ~= "clear" and job.kind ~= "fetch" and job.kind ~= "fetch_clear" and job.kind ~= "infested" and job.kind ~= "buried" and job.kind ~= "route") then
 		return nil
 	end
 	if job.kind == "route" and job.dest and Traders.ALL[job.dest] then
@@ -754,8 +849,9 @@ local function loadJob(job: any): QuestState?
 		local destCity = Town.BY_ID[destT.cityId] or city
 		return newJob(job.trader, "route", job.tier, destCity.displayName, Vector3.new(destT.x, Gen.height(destT.x, destT.z) + 4, destT.z), 1, job.dest)
 	end
-	local q = newJob(job.trader, job.kind, job.tier, city.displayName, Vector3.new(job.x, job.y, job.z), job.done)
-	local moved = math.max(math.abs(job.x - city.x), math.abs(job.z - city.z)) > 110 -- jobs are given within 95 of the middle
+	local buried = job.kind == "buried"
+	local q = newJob(job.trader, job.kind, job.tier, if buried then `Near {t.name}` else city.displayName, Vector3.new(job.x, job.y, job.z), job.done)
+	local moved = not buried and math.max(math.abs(job.x - city.x), math.abs(job.z - city.z)) > 110 -- jobs are given within 95 of the middle
 	return if moved and not q.ready then nil else q
 end
 
@@ -785,6 +881,8 @@ function Traders.setProgress(player: Player, saved: any): boolean
 	pq.active = if fine then job else nil
 	if job and fine and (job.kind == "fetch" or job.kind == "fetch_clear") and not job.ready then
 		putSatchel(player, job)
+	elseif job and fine and job.kind == "buried" and not job.ready then
+		putHeap(job)
 	end
 	syncQuestAttrs(player)
 	return not saved.job or pq.active ~= nil

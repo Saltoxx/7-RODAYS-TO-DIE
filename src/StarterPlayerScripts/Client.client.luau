@@ -53,7 +53,7 @@ local state = {
 	isAdmin = false, godMode = false, infAmmo = false, speedMult = 1,
 	autoSpawn = true, freezeAI = false, pauseClock = false,
 	health = 100, stamina = 100, food = 80, water = 80,
-	crouching = false, sprinting = false, bleed = 0, infection = 0, brokenLeg = 0, buffCoffee = 0, buffMask = 0, buffSnack = 0,
+	crouching = false, sprinting = false, bleed = 0, infection = 0, brokenLeg = 0, bruise = 0, maxHealth = 100, buffCoffee = 0, buffMask = 0, buffSnack = 0,
 	day = 1, clockHour = 9.0, time = "09:00", hoursToHorde = 158, every = 7,
 	place = "Harlow", skulls = 2, tempC = 9,
 	running = false, inside = false, saveState = "new", savedDay = nil :: number?, savedHours = nil :: number?, savedRules = nil :: string?, entering = false, lobbyNote = nil :: string?,
@@ -1239,12 +1239,13 @@ end
 local function watchHealth(character: Model)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 	local function read()
-		state.health = humanoid.Health / humanoid.MaxHealth * 100
+		state.health, state.maxHealth = humanoid.Health, humanoid.MaxHealth
 		if hud then -- the first body can arrive before the screens do
 			hud.refresh()
 		end
 	end
 	humanoid.HealthChanged:Connect(read)
+	humanoid:GetPropertyChangedSignal("MaxHealth"):Connect(read)
 	read()
 end
 local function play(name: string)
@@ -1446,6 +1447,7 @@ player.CharacterAdded:Connect(function(character)
 	character:WaitForChild("HumanoidRootPart")
 	settle()
 	watchHealth(character)
+	setTrader(nil) -- whoever died at the counter stands somewhere else now
 end)
 while camera.ViewportSize.Y < 100 do
 	task.wait()
@@ -1477,6 +1479,7 @@ local function readPlayerAdminAttrs()
 	state.bleed = (player:GetAttribute("Bleed") or 0) :: number
 	state.infection = (player:GetAttribute("Infection") or 0) :: number
 	state.brokenLeg = (player:GetAttribute("BrokenLeg") or 0) :: number
+	state.bruise = (player:GetAttribute("Bruise") or 0) :: number
 	state.buffCoffee = (player:GetAttribute("BuffCoffee") or 0) :: number
 	state.buffMask = (player:GetAttribute("BuffMask") or 0) :: number
 	state.buffSnack = (player:GetAttribute("BuffSnack") or 0) :: number
@@ -1494,7 +1497,7 @@ local function readPlayerAdminAttrs()
 		admin.refresh()
 	end
 end
-for _, attr in { "IsAdmin", "GodMode", "InfAmmo", "SpeedMult", "Kills", "Crouching", "Bleed", "Infection", "BrokenLeg", "BuffCoffee", "BuffMask", "BuffSnack", "BuffWarm", "BuffCool", "TempC", "ColdRisk", "HeatRisk", "ChunkHeat", "QuestText" } do
+for _, attr in { "IsAdmin", "GodMode", "InfAmmo", "SpeedMult", "Kills", "Crouching", "Bleed", "Infection", "BrokenLeg", "Bruise", "BuffCoffee", "BuffMask", "BuffSnack", "BuffWarm", "BuffCool", "TempC", "ColdRisk", "HeatRisk", "ChunkHeat", "QuestText" } do
 	player:GetAttributeChangedSignal(attr):Connect(readPlayerAdminAttrs)
 end
 readPlayerAdminAttrs()
