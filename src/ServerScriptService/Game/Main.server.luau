@@ -17,6 +17,7 @@ local Survivor = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Su
 local Town = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Town"))
 local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
 local World = require(script.Parent.World)
+local Moves = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Moves"))
 local Holding = require(script.Parent.Holding)
 local Base = require(script.Parent.Base)
 local Dig = require(script.Parent.Dig)
@@ -462,6 +463,14 @@ local function atWheel(player: Player): boolean
 	return seat ~= nil and seat:IsA("VehicleSeat")
 end
 
+-- Others see a slide that stays back, or a tube without its rocket.
+local function showEmpty(character: Model?, data: any, stack: Items.Stack?)
+	local held = character and character:FindFirstChild("Held")
+	if held and stack and Items.ALL[stack.id].ammo then
+		held:SetAttribute("Empty", if (stack.clip or 0) < 1 and not data.infAmmo then true else nil)
+	end
+end
+
 -- HANDS: the model is welded to the root; each client moves the weld, and IK brings the arms to it. ----------------------------------------
 local function equip(player: Player)
 	local data, character = all[player], player.Character
@@ -473,11 +482,13 @@ local function equip(player: Player)
 	local stack = if atWheel(player) then nil else data.belt[data.held]
 	local old = character:FindFirstChild("Held")
 	if old and stack and old:GetAttribute("Item") == stack.id then
+		showEmpty(character, data, stack)
 		return showSkin(player)
 	end
 	data.reloading, data.swing, data.aim = 0, nil, false
 	Holding.set(character, stack and stack.id)
 	showSkin(player)
+	showEmpty(character, data, stack)
 end
 
 -- Belt first for things you hold, bag for the rest. Whatever does not fit is returned.
@@ -1711,7 +1722,7 @@ function DO.make(player, data, index, amount)
 end
 
 -- A swing opens a short window in which one hit may land.
-function DO.swing(player, data)
+function DO.swing(player, data, n)
 	local stack, now = data.belt[data.held], os.clock()
 	local item = stack and Items.ALL[stack.id]
 	local stamina = player:GetAttribute("Stamina") or 0
@@ -1727,6 +1738,8 @@ function DO.swing(player, data)
 	player:SetAttribute("Stamina", stamina - effort)
 	local held = player.Character and player.Character:FindFirstChild("Held")
 	if held then
+		held:SetAttribute("Power", nil)
+		held:SetAttribute("Swings", if whole(n, 1e6) then n else 0)
 		held:SetAttribute("Swing", workspace:GetServerTimeNow())
 	end
 end
@@ -1747,6 +1760,7 @@ function DO.powerSwing(player, data)
 	player:SetAttribute("Stamina", stamina - effort)
 	local held = player.Character and player.Character:FindFirstChild("Held")
 	if held then
+		held:SetAttribute("Power", true)
 		held:SetAttribute("Swing", workspace:GetServerTimeNow())
 	end
 end
@@ -1783,6 +1797,7 @@ function DO.shoot(player, data, hits)
 	if not data.infAmmo then
 		stack.clip = (stack.clip :: number) - 1
 	end
+	showEmpty(player.Character, data, stack)
 	wearDown(player, stack)
 	if item.explosive then
 		local hit = hits[1]
@@ -1824,6 +1839,15 @@ function DO.shoot(player, data, hits)
 		if other ~= player then
 			Tell:FireClient(other, "shot", player.Character, stack.id)
 		end
+	end
+end
+
+-- Only for the eye: lets everyone else see a throw, a bite or a bandage from its start.
+function DO.gesture(player, _, name)
+	local held = player.Character and player.Character:FindFirstChild("Held")
+	if held and type(name) == "string" and Moves.GESTURES[name] then
+		held:SetAttribute("Move", name)
+		held:SetAttribute("MoveAt", workspace:GetServerTimeNow())
 	end
 end
 
@@ -2038,6 +2062,7 @@ function DO.reload(player, data)
 	local got = Items.remove(data.bag, item.ammo, want)
 	got += Items.remove(data.belt, item.ammo, want - got)
 	stack.clip = (stack.clip or 0) + got
+	showEmpty(player.Character, data, stack)
 	sync(player)
 end
 

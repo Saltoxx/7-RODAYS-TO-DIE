@@ -100,6 +100,20 @@ local SCENES: { [string]: { [Instance]: { [string]: any } } } = {
 		[grade] = { TintColor = rgb(255, 232, 206), Saturation = -0.3 },
 	},
 }
+-- What each kind of weather does to the air where it blows, on top of the scene. fall: what comes down.
+local WEATHER: { [string]: { regions: { [string]: boolean }, air: { [string]: any }, fall: { color: Color3, size: number, speed: number, rate: number, wind: Vector3 }? } } = {
+	ashstorm = {
+		regions = { burnt = true, waste = true },
+		air = { Density = 0.58, Haze = 4.2, Color = rgb(142, 118, 96) },
+		fall = { color = rgb(158, 150, 142), size = 0.17, speed = 5, rate = 160, wind = Vector3.new(9, 0, 4) },
+	},
+	blizzard = {
+		regions = { snow = true },
+		air = { Density = 0.54, Haze = 3.8, Color = rgb(208, 224, 240) },
+		fall = { color = rgb(244, 248, 255), size = 0.14, speed = 12, rate = 320, wind = Vector3.new(16, 0, 6) },
+	},
+	heatwave = { regions = { desert = true }, air = { Density = 0.36, Haze = 2.6, Color = rgb(226, 190, 140) } },
+}
 local day: { [Instance]: { [string]: any } } = {}
 for _, scene in SCENES do
 	for object, values in scene do
@@ -109,6 +123,7 @@ for _, scene in SCENES do
 		end
 	end
 end
+day[sky].Haze = sky.Haze
 local airNow = ""
 local AIR = { day = Sounds.loop("birds", SoundService), night = Sounds.loop("crickets", SoundService) }
 local airVolume = { day = AIR.day.Volume, night = AIR.night.Volume }
@@ -132,19 +147,85 @@ local function setAir(name: string)
 		end)
 	end
 end
+local weatherHere: string? = nil -- the weather where this player stands, if any reaches it
+local goal: { [Instance]: { [string]: any } } = {}
+local moodNow = ""
 local function setScene()
 	local isNight = state.clockHour >= 20 or state.clockHour < 5.5
 	local mood = if state.lobby then "lobby" elseif state.horde then "horde" elseif isNight then "night" else "day"
 	local scene = SCENES[mood]
 	setAir(mood)
+	local air = if weatherHere and mood ~= "lobby" and mood ~= "horde" then WEATHER[weatherHere].air else {}
+	local dark = if mood == "night" then 0.38 else 1 -- a storm at night is not lit up
 	for object, values in day do
+		local own, to = scene[object] or {}, {}
 		for name, value in values do
-			local own = scene[object]
-			;(object :: any)[name] = if own and own[name] ~= nil then own[name] else value
+			to[name] = if own[name] ~= nil then own[name] else value
+			if object == sky and air[name] ~= nil then
+				local blown = air[name]
+				to[name] = if typeof(blown) == "Color3" then rgb(255 * blown.R * dark, 255 * blown.G * dark, 255 * blown.B * dark) else blown
+			end
 		end
+		goal[object] = to
 	end
 	if not state.lobby and not state.horde then
-		Lighting.ClockTime = state.clockHour
+		goal[Lighting].ClockTime = state.clockHour
+	end
+	if (mood == "lobby") ~= (moodNow == "lobby") then -- behind a black screen, so at once
+		for object, values in goal do
+			for name, value in values do
+				(object :: any)[name] = value
+			end
+		end
+	end
+	moodNow = mood
+end
+-- The only place that touches the sky after that. It glides, so neither the clock nor the weather can make it jump.
+local function driftSky(dt: number)
+	local share = 1 - math.exp(-0.9 * dt)
+	for object, values in goal do
+		for name, value in values do
+			local now = (object :: any)[name]
+			local kind = typeof(value)
+			if name == "ClockTime" then
+				local gap = (value - now + 12) % 24 - 12
+				local to = if math.abs(gap) > 1 then value else (now + gap * share) % 24 -- a night slept through is not played back
+				if math.abs(gap) > 0.0005 then
+					Lighting.ClockTime = to
+				end
+			elseif kind == "Color3" then
+				if now ~= value then
+					(object :: any)[name] = now:Lerp(value, share)
+				end
+			elseif kind == "number" then
+				if math.abs(value - now) > 0.0005 then
+					(object :: any)[name] = now + (value - now) * share
+				end
+			else
+				(object :: any)[name] = value
+			end
+		end
+	end
+end
+
+-- Snow and ash come down round the camera, but not under a roof.
+local cloud = Kit.new("Part", { Name = "Weather", Size = Vector3.new(70, 1, 70), Anchored = true, CanCollide = false, CanTouch = false, CanQuery = false, CastShadow = false, Transparency = 1 }, workspace)
+local flakes = Kit.new("ParticleEmitter", { Enabled = false, Texture = "rbxasset://textures/particles/smoke_main.dds", EmissionDirection = Enum.NormalId.Bottom, SpreadAngle = Vector2.new(14, 14), Lifetime = NumberRange.new(3.4), LightInfluence = 1, Rotation = NumberRange.new(0, 360) }, cloud)
+local function blow()
+	local kind = if weatherHere then WEATHER[weatherHere].fall else nil
+	local eye = camera.CFrame.Position
+	local open = false
+	if kind and not state.lobby then
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = { player.Character :: Instance }
+		open = workspace:Raycast(eye, Vector3.new(0, 60, 0), params) == nil
+	end
+	flakes.Enabled = open
+	if kind and open then
+		cloud.CFrame = CFrame.new(eye + Vector3.new(0, 18, 0) - kind.wind * 1.4 + camera.CFrame.LookVector * Vector3.new(14, 0, 14))
+		flakes.Color, flakes.Rate, flakes.Speed = ColorSequence.new(kind.color), kind.rate, NumberRange.new(kind.speed * 0.8, kind.speed * 1.2)
+		flakes.Size, flakes.Transparency = NumberSequence.new(kind.size), NumberSequence.new(0.15)
+		flakes.Acceleration = kind.wind * 0.8
 	end
 end
 
@@ -690,6 +771,10 @@ local function use()
 			opened = focusBase
 			Sounds.play("open", camera)
 		end
+		local inHand = state.belt[state.held]
+		if inHand and Items.ALL[inHand.id].plantCrop then
+			hands.play("work")
+		end
 		send("interact", focusBase)
 	elseif focus and (focusIs.take or focusIs.takeMag) then
 		send("take", focus)
@@ -765,6 +850,9 @@ local function vehicleAct(what: string)
 			opened = focusVehicle
 			Sounds.play("open", camera)
 		end
+		if what == "repair" and state.belt[state.held] then
+			hands.play("work")
+		end
 		send("vehicle", what, focusVehicle)
 	end
 end
@@ -776,6 +864,7 @@ local function primary()
 			local pid = focusBase:GetAttribute("Piece") :: string?
 			local piece = if pid then Building.PIECES[pid] else nil
 			if piece and piece.electric then
+				hands.play("work")
 				if not wireSource or not wireSource.Parent or wireSource == focusBase then
 					wireSource = focusBase
 					say(`Wire started on {piece.name} — now pick another electric device`)
@@ -803,6 +892,7 @@ local function secondary(on: boolean)
 	local item = stack and Items.ALL[stack.id]
 	if item and item.upgradePower and focusBase then
 		if on then
+			hands.play("tap")
 			send("upgrade", focusBase)
 		end
 		return
@@ -1009,6 +1099,9 @@ bind("Use", { Enum.KeyCode.E, Enum.KeyCode.ButtonX }, function() usePress(true) 
 bind("Reload", { Enum.KeyCode.R, Enum.KeyCode.ButtonL1 }, function()
 	if free() then
 		if focusVehicle then
+			if state.belt[state.held] then
+				hands.play("work")
+			end
 			send("vehicle", "refuel", focusVehicle)
 		elseif builder and builder.active() then
 			builder.rotate()
@@ -1154,7 +1247,12 @@ local function watchHealth(character: Model)
 	humanoid.HealthChanged:Connect(read)
 	read()
 end
-digs = DigPreview.new(state, { send = send })
+local function play(name: string)
+	if state.belt[state.held] then
+		hands.play(name)
+	end
+end
+digs = DigPreview.new(state, { send = send, play = play })
 hands = Hands.new(state, {
 	digs = digs,
 	send = send,
@@ -1172,6 +1270,7 @@ hands = Hands.new(state, {
 	end,
 })
 builder = BuildPreview.new(state, {
+	play = play,
 	send = send,
 	say = say,
 })
@@ -1500,7 +1599,7 @@ RunService.PreSimulation:Connect(function(dt)
 	end
 end)
 local lookWait = 0
-local locWait = 0
+local locWait, skyWait = 0, 0
 local lastCityId: string? = "Harlow"
 RunService.RenderStepped:Connect(function(dt)
 	if state.lobby then
@@ -1555,6 +1654,12 @@ RunService.RenderStepped:Connect(function(dt)
 		local targetOff = Vector3.new(0, if state.crouching and not state.driving then -1.45 else 0, 0)
 		myHum.CameraOffset = myHum.CameraOffset:Lerp(targetOff, math.clamp(dt * 12, 0, 1))
 	end
+	skyWait += dt
+	if skyWait >= 0.1 then
+		driftSky(skyWait)
+		blow()
+		skyWait = 0
+	end
 	locWait -= dt
 	if locWait <= 0 and myRoot then
 		locWait = 0.5
@@ -1567,22 +1672,11 @@ RunService.RenderStepped:Connect(function(dt)
 				hud.refresh()
 			end
 		end
-		-- Live Biome Weather Atmosphere (Ash Storms in Burnt/Wasteland, Blizzard fog in Snow)
-		local atm = Lighting:FindFirstChildOfClass("Atmosphere")
-		if atm and not state.horde then
-			local reg = Gen.region(myRoot.Position.X, myRoot.Position.Z)
-			if state.weather == "ashstorm" and (reg == "burnt" or reg == "waste") then
-				atm.Density = 0.58
-				atm.Color = Color3.fromRGB(142, 118, 96)
-				atm.Haze = 4.2
-			elseif state.weather == "blizzard" and reg == "snow" then
-				atm.Density = 0.54
-				atm.Color = Color3.fromRGB(208, 224, 240)
-				atm.Haze = 3.8
-			else
-				atm.Density = 0.3
-				atm.Haze = 1.6
-			end
+		local blows = WEATHER[state.weather]
+		local here = if blows and blows.regions[Gen.region(myRoot.Position.X, myRoot.Position.Z)] then state.weather else nil
+		if here ~= weatherHere then
+			weatherHere = here
+			setScene()
 		end
 		local town = nil :: any -- shown the way there until they have searched something
 		if not cityId and not state.prog.first.search then

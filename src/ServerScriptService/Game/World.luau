@@ -36,6 +36,16 @@ local props = Instance.new("Folder")
 props.Name = "Props"
 local buildings = ServerStorage:WaitForChild("Buildings")
 require(script.Parent.Assemble)
+-- What moves on a gun is a model of its own, made in the same place as the gun so that all share one pivot. Moves names these parts.
+local MOVING: { [string]: { [string]: string } } = {
+	pistol = { Mag = "PistolMag", Slide = "PistolSlide" },
+	ar = { Mag = "AssaultRifleMag", Bolt = "AssaultRifleBolt" },
+	smg5 = { Mag = "SMG5Mag", Bolt = "SMG5Bolt" },
+	magnum = { Cylinder = "Magnum44Cylinder", Crane = "Magnum44Crane", Hammer = "Magnum44Hammer" },
+	shotgun = { Pump = "ShotgunPump" },
+	rifle = { Bolt = "HuntingRifleBolt" },
+	rocketlauncher = { Rocket = "RocketLauncherRocket" },
+}
 for id, item in Items.ALL do
 	local remade, scale = Remade(buildings, id)
 	local from = remade or buildings:FindFirstChild(item.model)
@@ -51,6 +61,19 @@ for id, item in Items.ALL do
 	prop:SetAttribute("Shown", scale)
 	prop:ScaleTo(prop:GetScale() * scale)
 	local savedPos = prop:GetPivot().Position
+	local main = prop:FindFirstChildWhichIsA("BasePart", true)
+	for name, model in MOVING[id] or {} do
+		local made = buildings:FindFirstChild(model) :: Model?
+		if made then
+			local copy = made:Clone()
+			copy:ScaleTo(copy:GetScale() * scale)
+			copy:PivotTo(prop:GetPivot())
+			local piece = copy:FindFirstChildWhichIsA("BasePart", true) :: BasePart
+			piece.Name = name
+			piece.Parent = prop
+			copy:Destroy()
+		end
+	end
 	for _, part in prop:GetDescendants() do
 		if part:IsA("BasePart") then
 			part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery, part.Massless, part.CastShadow = true, false, false, true, true, false
@@ -62,7 +85,9 @@ for id, item in Items.ALL do
 			else
 				part.PivotOffset = CFrame.new(0, -part.Size.Y / 2, 0)
 			end
-			prop.PrimaryPart = part
+			if part == main or not MOVING[id] then
+				prop.PrimaryPart = part
+			end
 		elseif part:IsA("SurfaceAppearance") and item.tint and not remade then
 			part.Color = item.tint
 		end

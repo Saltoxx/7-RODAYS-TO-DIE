@@ -292,6 +292,16 @@ def done(name, views, tris=4000, tex=1024, origin=(0, 0, 0)):
     f = os.path.join(d, "stats.json"); st = json.load(open(f)); st["size_studs"] = [round(c, 2) for c in ob.dimensions]; st["texel_px_per_stud"] = round(st["texel_px_per_stud"] / k, 1)
     json.dump(st, open(f, "w"), indent=1); print("STUDS", json.dumps(st))
 
+class Moving:
+    """What is built inside `with` belongs to a part that moves in the game. only() leaves that part or, with no name, the weapon without its parts."""
+    def __init__(s): s.obs = []
+    def __enter__(s): s.was = list(g.pieces)
+    def __exit__(s, *e): s.obs += [o for o in g.pieces if o not in s.was]
+def only(which, **parts):
+    gone = [o for o in g.pieces if (o not in parts[which].obs if which else any(o in p.obs for p in parts.values()))]
+    for o in gone: g.pieces.remove(o); bpy.data.objects.remove(o)
+SMALL = [("front", (-1, 0, .05)), ("three", (-.8, -.7, .5)), ("back", (.7, .8, .4))]
+
 def main(table):
     """Script arguments after --: model names (none = all), --preview, --view=side,close."""
     names = [a for a in sys.argv[sys.argv.index("--") + 1:] if a[0] != "-"] if "--" in sys.argv else []

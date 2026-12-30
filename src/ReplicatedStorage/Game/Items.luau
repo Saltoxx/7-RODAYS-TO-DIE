@@ -47,7 +47,7 @@ export type Item = {
 	food: number?, water: number?, health: number?, said: string?,
 	cureBleed: boolean?, cureInfect: number?, cureLeg: boolean?, buff: string?, buffDur: number?,
 	-- how it is held, from Holds
-	hold: CFrame?, aim: CFrame?, left: CFrame?, hand: CFrame?, body: CFrame?, bodyAim: CFrame?, twist: number?, size: number?, bulk: number?, leftBody: CFrame?, mag: CFrame?,
+	hold: CFrame?, aim: CFrame?, left: CFrame?, hand: CFrame?, body: CFrame?, bodyAim: CFrame?, twist: number?, size: number?, bulk: number?, leftBody: CFrame?, mag: CFrame?, style: string?, load: string?, kick: number?,
 }
 export type Thing = {
 	name: string,
@@ -217,8 +217,9 @@ Items.ALL = {
 	mod_weightedhead = { name = "Weighted Head Mod", text = "Melee Mod. +15% melee damage and heavy stun/knockdown proc on swings.", model = "TapeRoll", scale = 0.8, tint = Color3.fromRGB(142, 148, 160), stack = 5, modEffect = "weightedhead", value = 290 },
 } :: { [string]: Item }
 local Holds = require(script.Parent.Holds) :: any
+local HEAVY = { gas = true, battery = true, concrete_mix = true, cookingpot = true, crucible = true }
 for id, item in Items.ALL :: any do
-	for key, at in Holds[id] or Holds.loose do
+	for key, at in Holds[id] or (if item.place or item.vehicle or HEAVY[id] then Holds.carried else Holds.loose) do
 		item[key] = at
 	end
 end

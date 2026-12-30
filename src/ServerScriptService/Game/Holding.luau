@@ -61,6 +61,8 @@ function Holding.set(character: Model, id: string?)
 		if trim:IsA("BasePart") and trim ~= part then
 			local stick = Instance.new("Weld")
 			stick.Part0, stick.Part1, stick.C0 = part, trim, part.CFrame:ToObjectSpace(trim.CFrame)
+			stick.Name = "Seat"
+			stick:SetAttribute("Rest", stick.C0) -- clients pull a magazine out from here
 			stick.Parent = trim
 			trim.Anchored = false
 		end

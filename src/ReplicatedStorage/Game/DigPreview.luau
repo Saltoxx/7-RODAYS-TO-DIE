@@ -38,6 +38,7 @@ function DigPreview.new(state: any, act: any)
 	end
 	function self.fill()
 		if cell then
+			act.play("place")
 			act.send("fill", cell)
 		end
 	end

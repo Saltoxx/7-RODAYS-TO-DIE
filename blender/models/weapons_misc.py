@@ -51,13 +51,11 @@ def bow():
     b = sweep(p, "ash", 36, 12, dome=(.3, .3), jitter=.04, bump=lambda d, a: .13 * noise.noise((math.cos(a), math.sin(a), d * .1)) + sum(h * math.exp(-((d - s) / 1.6) ** 2 - (((a - q + P) % (2 * P) - P) / .5) ** 2) for s, q, h in kn))
     recolor(b, "bark", lambda c, n: n.y < -.5 and abs(c.z) < 65)               # bark left on the back
     L = p.L; ends = []
-    for d, sg in ((3.2, 1), (L - 3.2, -1)):                                          # string loops sit in filed notches bound with sinew
+    for d, sg in ((3.2, 1), (L - 3.2, -1)):                                          # the string itself is drawn by the game; its loops sit in filed notches bound with sinew
         c, x, y, t = p.frame(d); q = p.at(d); ends.append(c + V((0, q[4] + .1, 0)))
+        print("STRING", [round(a, 2) for a in ends[-1]])
         rope([c + x * (q[3] + .16) * math.cos(a) + y * (q[4] + .16) * math.sin(a) * 1.0 + t * sg * (-.7 * math.sin(a)) for a in [2 * P * i / 14 for i in range(14)]], .17, "cord", 5, True)
         coil(p, d + sg * .7, d + sg * 3.0, 4, .15, "cord", 5, 9)
-    e0, e1 = ends; dr = (e1 - e0).normalized(); rope([e0, e0 + dr * 8, (e0 + e1) / 2 + V((.0, .12, 0)), e1 - dr * 8, e1], .15, "cord", 6)
-    m = e0.lerp(e1, .5); rope([m - dr * 7, m, m + dr * 7], .21, "friction", 7); rope([m + dr * .8, m + dr * 1.15], .33, "brass", 7)
-    for f in (.075, .925): c = e0.lerp(e1, f); rope([c - dr * 4, c + dr * 4], .2, "friction", 6)
     mid = L / 2; wrap(p, mid - 7, mid + 6.6, 2.2, .13, "leather", 12, lap=.3); coil(p, mid + 5.8, mid + 7.4, 3, .17, "cord", 5, 10); coil(p, mid - 7.6, mid - 6.2, 3, .17, "cord", 5, 10)
     # arrow rest, and a cracked limb bound up with cord and tape
     plate([(-1.4, 7.0, .3), (1.4, 7.0, .3), (1.7, 8.1, .4), (-1.0, 8.3, .4)], 1.3, "leather", -1.7, .12)
@@ -80,10 +78,9 @@ def crossbow():
     box((0, -44.6, 3), (5.0, .5, 3.6), "forged", bev=.1)
     for sd in (1, -1):
         for z in (1.5, 4.5): lat((sd * 1.5, -44.7, z), [(.62, 0), (.62, .45), (.35, .5), (.35, .95), (.3, 1.05)], "nail", "F", 6, 30)
-    # string with served centre, looped over nocks near the tips
+    # the string is drawn by the game; its loops go over nocks near the tips
     ty = lambda s: (s * 29.6, -40.9 + 12.5 * (29.6 / 31) ** 1.8, 3.0 + .25 * s * .955)
-    A, B = V(ty(-1)) + V((0, .55, 0)), V(ty(1)) + V((0, .55, 0)); md = V((0, A.y + .3, 5.65)); rope([A, A.lerp(md, .5) + V((0, 0, .1)), md - V((3.4, 0, .1)), md, md + V((3.4, 0, -.1)), B.lerp(md, .5) + V((0, 0, .1)), B], .2, "cord", 6)
-    rope([md - V((4.4, .05, .16)), md - V((2, 0, .03)), md, md + V((2, 0, -.03)), md + V((4.4, -.05, -.16))], .27, "friction", 7)
+    A, B = V(ty(-1)) + V((0, .55, 0)), V(ty(1)) + V((0, .55, 0)); print("STRING", A, B)
     for s, e in ((-1, A), (1, B)):
         lp = V(ty(s)); rope([lp + V((0, .62 * math.sin(a), 1.35 * math.cos(a))) + V((s * -.5 * math.sin(a), 0, 0)) for a in [2 * P * i / 14 for i in range(14)]], .2, "cord", 5, True)
         for i in range(5): x = s * (27.9 - i * .5); y = -40.9 + 12.5 * (abs(x) / 31) ** 1.8; rope([(x, y + .42 * math.sin(a), 3.0 + .25 * x / 31 + 1.42 * math.cos(a)) for a in [2 * P * j / 10 for j in range(10)]], .17, "cord", 5, True)

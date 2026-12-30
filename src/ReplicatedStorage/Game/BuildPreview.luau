@@ -129,6 +129,7 @@ function BuildPreview.new(state: any, act: any)
 			Sounds.play("dry", camera, 0.75)
 			return true
 		end
+		act.play("place")
 		act.send("place", target.gx, target.gy, target.gz, target.rot, target.mount)
 		return true
 	end

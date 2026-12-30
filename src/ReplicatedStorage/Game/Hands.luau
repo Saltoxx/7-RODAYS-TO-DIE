@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local Items = require(script.Parent.Items)
 local Building = require(script.Parent.Building)
 local Sounds = require(script.Parent.Sounds)
+local Moves = require(script.Parent.Moves)
 
 local props = ReplicatedStorage:WaitForChild("Props")
 local Painter = require(ReplicatedStorage:WaitForChild("Cosmetics"):WaitForChild("Painter"))
@@ -18,60 +19,12 @@ local rad = math.rad
 
 local Hands = {}
 
-local function turn(x: number, y: number, z: number, pitch: number, yaw: number, roll: number): CFrame
-	return CFrame.new(x, y, z) * CFrame.fromOrientation(rad(pitch), rad(yaw), rad(roll))
-end
--- time (share of the swing), offset from the resting hold
-local SWING_LIGHT = {
-	{ 0, CFrame.identity },
-	{ 0.25, turn(0.18, 0.26, 0.18, 28, -14, -22) },
-	{ 0.44, turn(-0.32, -0.08, -0.36, -52, 22, 28) },
-	{ 0.60, turn(-0.46, -0.28, -0.22, -66, 28, 36) },
-	{ 1, CFrame.identity },
-}
-local SWING_HEAVY = {
-	{ 0, CFrame.identity },
-	{ 0.30, turn(0.28, 0.38, 0.28, 38, -22, -32) },
-	{ 0.46, turn(-0.38, -0.10, -0.44, -60, 26, 34) },
-	{ 0.64, turn(-0.58, -0.36, -0.26, -78, 32, 42) },
-	{ 1, CFrame.identity },
-}
-local THRUST = {
-	{ 0, CFrame.identity },
-	{ 0.28, turn(0.08, -0.04, 0.42, 6, -4, 0) },
-	{ 0.46, turn(-0.24, 0.10, -0.82, -10, 6, -4) },
-	{ 0.64, turn(-0.20, 0.08, -0.62, -8, 4, -2) },
-	{ 1, CFrame.identity },
-}
-local DRILL = {
-	{ 0, CFrame.identity },
-	{ 0.42, turn(0.01, 0.015, -0.09, 0.8, 0.6, 1.5) },
-	{ 0.75, turn(-0.01, -0.01, 0.02, -0.5, -0.4, -1) },
-	{ 1, CFrame.identity },
-}
-local function movesOf(item: Items.Item): { { any } }
-	return if item.tank then DRILL elseif item.thrust then THRUST elseif item.left then SWING_HEAVY else SWING_LIGHT
-end
-local SPRINT_TOOL = turn(-0.14, -0.18, 0.06, -14, 18, 16)
-local SPRINT_GUN = turn(-0.10, -0.14, 0.04, -12, 28, 10)
-local CONTACT = 0.42 -- share of a swing at which it lands
-local AWAY = turn(0, -1.25, 0.28, -28, 0, 0)
 -- True-to-tool human first-person arm proportions (keeps blocky Roblox hands from swallowing realistic Blender tools
 -- while giving natural forearm length so elbows stay comfortably tucked instead of stretching forward).
-local ARM_SCALE = Vector3.new(0.58, 1.18, 0.58)
-local HAND_SCALE = Vector3.new(0.55, 0.62, 0.6)
+local ARM_SCALE = Vector3.new(0.44, 1.18, 0.44)
+local HAND_SCALE = Vector3.new(0.42, 0.48, 0.46)
 -- Seats the tool handle deeper inside the palm rather than on the outer rim of the grip attachment.
-local GRIP_SEAT = CFrame.new(0, 0, -0.08)
-
-local function along(keys: { { any } }, t: number): CFrame
-	for i = 2, #keys do
-		if t <= keys[i][1] then
-			local share = (t - keys[i - 1][1]) / (keys[i][1] - keys[i - 1][1])
-			return keys[i - 1][2]:Lerp(keys[i][2], share * share * (3 - 2 * share))
-		end
-	end
-	return CFrame.identity
-end
+local GRIP_SEAT = CFrame.new(0, 0, -0.06)
 
 -- A short burst of chips or dust where something was hit.
 local PUFFS: { [string]: { any } } = {
@@ -106,6 +59,7 @@ local function puff(at: Vector3, away: Vector3, kind: string)
 end
 Hands.puff = puff
 
+local FLAME: { [string]: number } = { rounds = 1.15, ammo44 = 1.4, shells = 1.7, rockets = 2.2 }
 local function flashOn(model: Model, item: Items.Item, size: number?)
 	local part = model.PrimaryPart
 	if not part or not item.muzzle then
@@ -116,8 +70,25 @@ local function flashOn(model: Model, item: Items.Item, size: number?)
 	spot.CFrame = grip * CFrame.new(item.muzzle * (size or 1))
 	spot.Parent = part
 	local light = Instance.new("PointLight")
-	light.Color, light.Brightness, light.Range = Color3.fromRGB(255, 196, 120), 5, 20
+	light.Color, light.Brightness, light.Range = Color3.fromRGB(255, 196, 120), 8, 24
 	light.Parent = spot
+	local big = (FLAME[item.ammo :: string] or 1) * r:NextNumber(0.8, 1.2) * (size or 1)
+	local turn = r:NextNumber(0, 180)
+	for i = 1, 4 do -- a tongue of fire and three rays across it
+		local fire = Instance.new("Part")
+		fire.Size = (if i == 1 then Vector3.new(0.11, 0.11, 0.5) else Vector3.new(0.035, 0.42, 0.08)) * big
+		fire.Color, fire.Material = if i == 1 then Color3.fromRGB(255, 226, 160) else Color3.fromRGB(255, 146, 58), Enum.Material.Neon
+		fire.Massless, fire.CanCollide, fire.CanTouch, fire.CanQuery, fire.CastShadow = true, false, false, false, false
+		local round = Instance.new("SpecialMesh")
+		round.MeshType = Enum.MeshType.Sphere
+		round.Parent = fire
+		local hold = Instance.new("Weld") -- so that it goes up with the kick
+		hold.Part0, hold.Part1 = part, fire
+		hold.C0 = spot.CFrame * (if i == 1 then CFrame.new(0, 0, -0.2 * big) else CFrame.Angles(0, 0, rad(turn + i * 60)))
+		hold.Parent = fire
+		fire.Parent = workspace
+		Debris:AddItem(fire, 0.045)
+	end
 	for _, spec in {
 		{ "rbxasset://textures/particles/fire_main.dds", Color3.fromRGB(255, 214, 150), 1, 0.06, 4 },
 		{ "rbxasset://textures/particles/smoke_main.dds", Color3.fromRGB(150, 150, 150), 0, 0.7, 3 },
@@ -150,6 +121,62 @@ local function flashOn(model: Model, item: Items.Item, size: number?)
 				Sounds.play("pumpFwd", part)
 			end
 		end)
+	end
+end
+
+-- An empty case out of the side of the gun. It bounces and is gone in a few seconds.
+local CASES: { [string]: { any } } = {
+	bullets = { Vector3.new(0.1, 0.045, 0.045), 0.03 },
+	rounds = { Vector3.new(0.17, 0.05, 0.05), 0.03 },
+	ammo44 = { Vector3.new(0.13, 0.05, 0.05), 0 },
+	shells = { Vector3.new(0.17, 0.09, 0.09), 0.3, Color3.fromRGB(156, 40, 32) },
+}
+local function throwCase(model: Model, item: Items.Item, from: Vector3, way: Vector3)
+	local spec, part = CASES[item.ammo :: string], model.PrimaryPart
+	if not spec or not part then
+		return
+	end
+	local at = model:GetPivot()
+	local case = Instance.new("Part")
+	case.Shape, case.Size, case.Color = Enum.PartType.Cylinder, spec[1], spec[3] or Color3.fromRGB(196, 152, 70)
+	case.Material = if spec[3] then Enum.Material.SmoothPlastic else Enum.Material.Metal
+	case.CanTouch, case.CanQuery, case.CastShadow = false, false, false
+	case.CFrame = at * CFrame.new(from) * CFrame.Angles(0, rad(90), 0)
+	case.AssemblyLinearVelocity = at:VectorToWorldSpace(way + r:NextUnitVector()) + ((me.Character and me.Character.PrimaryPart) and me.Character.PrimaryPart.AssemblyLinearVelocity or Vector3.zero)
+	case.AssemblyAngularVelocity = r:NextUnitVector() * 30
+	case.Parent = workspace
+	Debris:AddItem(case, 4)
+end
+local function eject(model: Model, item: Items.Item)
+	local spec, from = CASES[item.ammo :: string], (item :: any).eject
+	if spec and from then
+		task.delay(if (item :: any).load == "bolt" then 0.5 else spec[2], function() -- one that is worked by hand comes out when the bolt is back
+			if model.Parent then
+				throwCase(model, item, from * (item.size or 1), Vector3.new(6, 5, 1.5))
+			end
+		end)
+	end
+end
+
+-- A bow string: two straight halves that meet in the hand or on the nut.
+local function newString(parent: Instance): { Part }
+	local halves = {}
+	for i = 1, 2 do
+		local half = Instance.new("Part")
+		half.Name, half.Shape, half.Color, half.Material = "String", Enum.PartType.Cylinder, Color3.fromRGB(196, 180, 140), Enum.Material.Fabric
+		half.Anchored, half.CanCollide, half.CanTouch, half.CanQuery, half.CastShadow = true, false, false, false, false
+		half.Parent = parent
+		halves[i] = half
+	end
+	return halves
+end
+local function drawString(halves: { Part }, base: CFrame, ends: { Vector3 }, middle: Vector3, size: number)
+	local mid = base * (middle * size)
+	for i, half in halves do
+		local tip = base * (ends[i] * size)
+		local along = mid - tip
+		half.Size = Vector3.new(along.Magnitude, 0.022 * size, 0.022 * size)
+		half.CFrame = CFrame.lookAlong(tip + along / 2, along) * CFrame.Angles(0, rad(90), 0)
 	end
 end
 
@@ -343,36 +370,72 @@ local function poseArm(arm: ArmRig, shoulder: Vector3, pole: Vector3, gripTarget
 	end
 end
 
--- A swing can carry the item too far for a real body. It comes in until both hands get to it.
-local ARM = 1.95
-local function withinReach(at: CFrame, item: Items.Item): CFrame
-	local chest, size = CFrame.Angles(0, -rad(item.twist or 0), 0), item.size or 1
-	for _, side in { 1, -1 } do
-		local hand = if side == 1 then item.hand else item.leftBody or item.left
-		if hand then
-			local gap = chest * Vector3.new(0.92 * side, 0.67, 0) - at * (hand.Position * size)
-			at += gap.Unit * math.max(0, gap.Magnitude - ARM)
-		end
+-- What a hand fetches during a reload. Small and quick, so a few plain parts are enough.
+local function part(size: Vector3, color: Color3, at: CFrame, metal: boolean?, round: boolean?): Part
+	local p = Instance.new("Part")
+	p.Size, p.Color, p.CFrame = size, color, at
+	p.Material = if metal then Enum.Material.Metal else Enum.Material.SmoothPlastic
+	if round then
+		p.Shape = Enum.PartType.Cylinder
 	end
-	return at
+	return p
 end
-
--- Where the grip sits from the root part of a body somebody else is looking at.
--- rise: 0 to 1 while it is being taken out. t: share of the swing in progress, 1 or more at rest. aim, run, load: 0 to 1.
-local EYE = CFrame.new(0, 1.15, -0.2)
-local RELOAD = turn(0, 0, 0, 16, 10, 18)
--- How far into the dip of a reload, 0 to 1, from the share of it done.
-local function dipAt(t: number): number
-	return if t >= 0 and t < 1 then math.sin(math.pi * t) ^ 0.5 else 0
+local BRASS, STEEL, WOOD = Color3.fromRGB(176, 134, 62), Color3.fromRGB(46, 47, 50), Color3.fromRGB(132, 98, 62)
+local LENGTHWISE = CFrame.Angles(0, rad(90), 0) -- a cylinder along the barrel
+local CARRIED: { [string]: () -> { BasePart } } = {
+	shell = function()
+		return { part(Vector3.new(0.17, 0.1, 0.1), Color3.fromRGB(156, 40, 32), CFrame.new(0, 0.1, -0.1) * LENGTHWISE, false, true), part(Vector3.new(0.06, 0.105, 0.105), BRASS, CFrame.new(0, 0.1, 0.01) * LENGTHWISE, true, true) }
+	end,
+	round = function()
+		return { part(Vector3.new(0.2, 0.06, 0.06), BRASS, CFrame.new(0, 0.02, -0.14) * LENGTHWISE, true, true) }
+	end,
+	speedloader = function()
+		local list = { part(Vector3.new(0.06, 0.17, 0.17), STEEL, CFrame.new(0, 0.12, 0) * LENGTHWISE, true, true) }
+		for i = 1, 6 do
+			local a = i * math.pi / 3
+			table.insert(list, part(Vector3.new(0.16, 0.05, 0.05), BRASS, CFrame.new(math.cos(a) * 0.055, 0.12 + math.sin(a) * 0.055, -0.1) * LENGTHWISE, true, true))
+		end
+		return list
+	end,
+	arrow = function()
+		return {
+			part(Vector3.new(1.9, 0.045, 0.045), WOOD, CFrame.new(0, 0, -0.95) * LENGTHWISE, false, true),
+			part(Vector3.new(0.05, 0.09, 0.16), Color3.fromRGB(112, 112, 108), CFrame.new(0, 0, -1.96), true),
+			part(Vector3.new(0.02, 0.16, 0.3), Color3.fromRGB(214, 206, 186), CFrame.new(0, 0, -0.2)),
+			part(Vector3.new(0.16, 0.02, 0.3), Color3.fromRGB(150, 58, 44), CFrame.new(0, 0, -0.2)),
+		}
+	end,
+	bolt = function()
+		return {
+			part(Vector3.new(0.95, 0.05, 0.05), Color3.fromRGB(70, 72, 76), CFrame.new(0, 0.12, -0.4) * LENGTHWISE, true, true),
+			part(Vector3.new(0.14, 0.02, 0.18), Color3.fromRGB(150, 58, 44), CFrame.new(0, 0.12, 0)),
+		}
+	end,
+}
+function Hands.carried(kind: string): Model
+	local model = Instance.new("Model")
+	model.Name = kind
+	local root = part(Vector3.one * 0.05, STEEL, CFrame.identity)
+	root.Transparency, root.Name = 1, "Root"
+	root.Parent = model
+	for _, p in CARRIED[kind]() do
+		p.Parent = model
+	end
+	for _, p in model:GetChildren() do
+		local piece = p :: BasePart
+		piece.Anchored, piece.CanCollide, piece.CanTouch, piece.CanQuery, piece.CastShadow = true, false, false, false, false
+	end
+	model.PrimaryPart = root
+	return model
 end
-function Hands.onBody(item: Items.Item, rise: number, t: number, aim: number, run: number, load: number): CFrame
-	local rest = item.body :: CFrame
-	rest = CFrame.new(0, -0.15 * run, 0.1 * run) * rest:Lerp(item.bodyAim or rest, aim)
-	rest *= CFrame.identity:Lerp(CFrame.Angles(rad(if item.ammo then -14 else 10), 0, 0), run):Lerp(RELOAD, load)
-	rest *= CFrame.new(-(item.hand :: CFrame).Position * (item.size or 1))
-	local moves = movesOf(item)
-	return withinReach(EYE * AWAY:Lerp(CFrame.identity, rise) * EYE:Inverse() * rest * (if t < 1 then along(moves, t) else CFrame.identity), item)
+-- Both arms and the item, seen from an eye, for one moment. Also what the holding sheet in tools draws with.
+local function drawArms(eye: CFrame, look: Moves.Look, right: ArmRig, left: ArmRig)
+	poseArm(right, eye * Vector3.new(0.72, -0.94, 0.18), eye * Vector3.new(1.65, -1.55, 0.35), eye * look.grip * look.right)
+	if look.left then
+		poseArm(left, eye * Vector3.new(-0.68, -0.94, 0.12), eye * Vector3.new(-1.65, -1.55, 0.35), eye * look.grip * look.left)
+	end
 end
+Hands.buildArmRig, Hands.drawArms = buildArmRig, drawArms
 
 -- state: the shared client state. act.send talks to the server, act.say writes on screen, act.changed redraws the HUD.
 function Hands.new(state: any, act: any)
@@ -381,10 +444,14 @@ function Hands.new(state: any, act: any)
 	local motor: Sound? = nil -- of a drill that is running
 	local swingAt, landed, busy = -9, true, 0 -- the swing in progress, and when the next one may start
 	local swingPower, swingDur = false, 0.8
+	local swings, firedAt = 0, -9
+	local gesture: { name: string, from: number, seconds: number, at: number, run: (() -> ())? }? = nil
+	local vmCarry: Model? = nil
+	local fired: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any -- when somebody else's gun last went off
 	local kick, sway, aim, step, sprintBlend = 0, Vector2.zero, 0, 0, 0
 	local reloadFrom, reloadFor = -9, 1
 	local down, aiming, sentAim = false, false, false
-	local eased: { [Model]: { aim: number, run: number } } = setmetatable({}, { __mode = "k" }) :: any -- other players' poses
+	local eased: { [Model]: { aim: number, run: number, gone: boolean?, string: { Part }? } } = setmetatable({}, { __mode = "k" }) :: any -- other players' poses
 	local last = camera.CFrame
 	local lastHeld: Model? = nil
 
@@ -395,6 +462,8 @@ function Hands.new(state: any, act: any)
 	local vmRight: ArmRig? = nil
 	local vmLeft: ArmRig? = nil
 	local vmProp: Model? = nil
+	local vmRest: { [BasePart]: CFrame } = {} -- where every piece of it is when nothing moves
+	local vmString: { Part }? = nil
 	local vmLamp: PointLight? = nil
 	local vmItemId: string? = nil
 	local vmSkin: string? = nil
@@ -404,7 +473,7 @@ function Hands.new(state: any, act: any)
 		if vmModel then
 			vmModel:Destroy()
 		end
-		vmModel, vmChar, vmRight, vmLeft, vmProp, vmLamp, vmItemId, vmSkin = nil, nil, nil, nil, nil, nil, nil, nil
+		vmModel, vmChar, vmRight, vmLeft, vmProp, vmLamp, vmItemId, vmSkin, vmCarry = nil, nil, nil, nil, nil, nil, nil, nil, nil
 	end
 
 	local function ensureViewmodel(character: Model): boolean
@@ -457,12 +526,24 @@ function Hands.new(state: any, act: any)
 			vmProp = nil
 			vmLamp = nil
 		end
+		if vmString then
+			vmString[1]:Destroy()
+			vmString[2]:Destroy()
+			vmString = nil
+		end
 		if not id or not vmModel then
 			return
 		end
 		local item = Items.ALL[id]
 		local clone = (props:WaitForChild(id) :: Model):Clone()
 		clone.Name = "ViewProp"
+		table.clear(vmRest)
+		for _, d in clone:GetDescendants() do
+			if d:IsA("BasePart") then
+				vmRest[d] = clone:GetPivot():ToObjectSpace(d.CFrame)
+			end
+		end
+		vmString = if (item :: any).string then newString(vmModel) else nil
 		for _, d in clone:GetDescendants() do
 			if d:IsA("BasePart") then
 				d.Anchored = true
@@ -502,6 +583,28 @@ function Hands.new(state: any, act: any)
 		vmProp = clone
 		vmLamp = clone:FindFirstChildOfClass("PointLight", true)
 	end
+
+	local function showCarried(kind: string?, at: CFrame?)
+		if vmCarry and vmCarry.Name ~= kind then
+			vmCarry:Destroy()
+			vmCarry = nil
+		end
+		if kind and at and vmModel then
+			local model = vmCarry or Hands.carried(kind)
+			vmCarry = model
+			model:PivotTo(at)
+			model.Parent = vmModel
+		end
+	end
+
+	-- Plays one of Moves.GESTURES with what is in hand, for this player at once and for everyone else through the server.
+	local function play(name: string, run: (() -> ())?)
+		local g = Moves.GESTURES[name]
+		gesture = { name = name, from = os.clock(), seconds = g.seconds, at = g.at, run = run }
+		busy = math.max(busy, os.clock() + g.seconds)
+		act.send("gesture", name)
+	end
+	self.play = play
 
 	local function hideServerHeldLocally(held: Model)
 		for _, d in held:GetDescendants() do
@@ -582,10 +685,14 @@ function Hands.new(state: any, act: any)
 			stack.clip = (stack.clip :: number) - 1 -- shown at once; the server's count follows
 		end
 		kick = math.min(1.4, kick + (if item.silent then 0.35 else 1))
+		firedAt = os.clock()
 		if item.silent then
 			Sounds.play("swing", (vmProp and vmProp.PrimaryPart or held.PrimaryPart) :: BasePart, 1.45)
 		else
 			flashOn(vmProp or held, item)
+		end
+		if vmProp then
+			eject(vmProp, item)
 		end
 		local hits = {}
 		for _ = 1, item.pellets :: number do
@@ -618,13 +725,16 @@ function Hands.new(state: any, act: any)
 		if item.ammo then
 			shoot(stack, item, held)
 		elseif item.vehicle then
+			play("place")
 			busy = now + 0.8
 			act.send("deployVehicle")
 		elseif item.throwable then
-			busy = now + 0.85
-			local eye = camera.CFrame
-			act.send("throw", eye.Position + eye.LookVector * 2.2, eye.LookVector)
-			Sounds.play("swing", (vmProp and vmProp.PrimaryPart or held.PrimaryPart) :: BasePart, 1.35)
+			local prop = (vmProp and vmProp.PrimaryPart or held.PrimaryPart) :: BasePart
+			play("throw", function()
+				local eye = camera.CFrame
+				act.send("throw", eye.Position + eye.LookVector * 2.2, eye.LookVector)
+				Sounds.play("swing", prop, 1.35)
+			end)
 		elseif item.effort then
 			if item.tank and (stack.fuel or 0) < 1 and not state.infAmmo then
 				down = false
@@ -637,9 +747,12 @@ function Hands.new(state: any, act: any)
 			end
 			swingPower = false
 			swingDur = item.seconds :: number
-			swingAt, landed = now, false
+			if now - swingAt > swingDur + 1.2 then
+				swings = -1 -- after a pause it starts from the right again
+			end
+			swingAt, landed, swings = now, false, swings + 1
 			busy = now + swingDur
-			act.send("swing")
+			act.send("swing", swings)
 			if item.tank then
 				if not motor or not motor.Parent then
 					motor = Sounds.loop("engine", held.PrimaryPart :: BasePart, 1.5)
@@ -648,8 +761,10 @@ function Hands.new(state: any, act: any)
 				Sounds.play("swing", (vmProp and vmProp.PrimaryPart or held.PrimaryPart) :: BasePart, 1.25 - 0.3 * (item.seconds :: number))
 			end
 		elseif item.said or item.mag then
-			busy = now + 1
-			act.send("use", "belt", state.held)
+			local place = state.held
+			play(Moves.using(item), function()
+				act.send("use", "belt", place)
+			end)
 		end
 	end
 
@@ -689,7 +804,10 @@ function Hands.new(state: any, act: any)
 	function self.reload()
 		local stack, item = holding()
 		if stack and item and item.tank then
-			act.send("reload")
+			if os.clock() >= busy then
+				play("work")
+				act.send("reload")
+			end
 		elseif stack and item and item.ammo and os.clock() > reloadFrom + reloadFor then
 			local ext = stack.mods and table.find(stack.mods, "mod_extmag") ~= nil
 			local maxC = if ext then math.ceil((item.clip or 0) * 1.5) else (item.clip or 0)
@@ -699,8 +817,17 @@ function Hands.new(state: any, act: any)
 		end
 	end
 	function self.reloading(seconds: number)
-		local _, _, held = holding()
+		local _, item, held = holding()
 		reloadFrom, reloadFor = os.clock(), seconds
+		if item and (item :: any).hinge then -- a revolver is tipped back and drops all six
+			task.delay(seconds * 0.27, function()
+				for _ = 1, 6 do
+					if vmProp and vmItemId == "magnum" then
+						throwCase(vmProp, item, Vector3.new(-0.12, 0.16, -0.06), Vector3.new(0, 0, 2.5))
+					end
+				end
+			end)
+		end
 		if held then
 			Sounds.play("reload", (vmProp and vmProp.PrimaryPart or held.PrimaryPart) :: BasePart)
 		end
@@ -709,7 +836,9 @@ function Hands.new(state: any, act: any)
 	function self.shot(character: Model, id: string)
 		local held = character and character:FindFirstChild("Held") :: Model?
 		if held then
+			fired[held] = os.clock()
 			flashOn(held, Items.ALL[id], Items.ALL[id].size)
+			eject(held, Items.ALL[id])
 		end
 	end
 
@@ -735,13 +864,14 @@ function Hands.new(state: any, act: any)
 		end
 		if myHeld ~= lastHeld then
 			lastHeld = myHeld
-			reloadFrom, swingAt, landed, kick = -9, -9, true, 0
+			reloadFrom, swingAt, landed, kick, firedAt, gesture = -9, -9, true, 0, -9, nil
 			busy = math.max(busy, now + 0.18)
 		end
 
 		-- Hide viewmodel when in lobby, at the wheel or empty-handed
 		if state.lobby or state.driving or not myChar or not myHeld then
 			setViewProp(nil)
+			showCarried(nil)
 			if vmRight and vmLeft then
 				setArmVisible(vmRight, false)
 				setArmVisible(vmLeft, false)
@@ -779,23 +909,62 @@ function Hands.new(state: any, act: any)
 			local id = held:GetAttribute("Item") :: string
 			local item = Items.ALL[id]
 			local mine = character == myChar
-			local rest = item.hold :: CFrame
-			local moves = movesOf(item)
 			local rise = math.clamp((server - (held:GetAttribute("Since") :: number)) / 0.28, 0, 1)
 			if not mine then
-				local t = if item.effort then (server - (held:GetAttribute("Swing") or 0)) / (item.seconds :: number) else 2
-				local load = dipAt((server - (held:GetAttribute("Reload") or 0)) / (held:GetAttribute("ReloadFor") or 1))
+				local seconds = (item.seconds or 1) * (if held:GetAttribute("Power") then 1.32 else 1)
+				local t = if item.effort then (server - (held:GetAttribute("Swing") or 0)) / seconds else 2
+				local load = (server - (held:GetAttribute("Reload") or 0)) / (held:GetAttribute("ReloadFor") or 1)
+				local name = held:GetAttribute("Move") :: string?
+				local g = name and Moves.GESTURES[name]
 				local ease = eased[held] or { aim = 0, run = 0 }
 				eased[held] = ease
 				local pace = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
 				local settle = 1 - math.exp(-12 * dt)
-				ease.aim += ((if held:GetAttribute("Aim") and load == 0 then 1 else 0) - ease.aim) * settle
-				ease.run += ((if pace > 15 and t >= 1 and load == 0 then 1 else 0) - ease.run) * settle
-				weld.C0 = Hands.onBody(item, rise, t, ease.aim, ease.run, load)
-				local left = part:FindFirstChild("Left") :: Attachment?
-				if left and item.left and item.mag then
-					local at = (item.leftBody or item.left):Lerp(item.mag, load)
-					left.CFrame = weld.C1 * (CFrame.new(at.Position * (item.size or 1)) * at.Rotation)
+				ease.aim += ((if held:GetAttribute("Aim") and load >= 1 then 1 else 0) - ease.aim) * settle
+				ease.run += ((if pace > 15 and t >= 1 and load >= 1 then 1 else 0) - ease.run) * settle
+				local since = now - (fired[held] or -9)
+				local look = Moves.body(item, {
+					rise = rise, aim = ease.aim, run = ease.run, swing = t, n = held:GetAttribute("Swings") or 0, power = held:GetAttribute("Power"),
+					load = load, since = since, kick = math.exp(-9 * since), gesture = if g then name else nil,
+					at = if g then (server - (held:GetAttribute("MoveAt") or 0)) / g.seconds else nil, ready = load >= 1 and not held:GetAttribute("Empty"), empty = held:GetAttribute("Empty"),
+				})
+				weld.C0 = look.grip
+				local size = item.size or 1
+				for side, palm in { Right = look.right, Left = look.left } do
+					local spot = part:FindFirstChild(side) :: Attachment?
+					if spot then
+						spot.CFrame = weld.C1 * (CFrame.new(palm.Position * size) * palm.Rotation)
+					end
+				end
+				for name, at in look.parts do
+					local piece = held:FindFirstChild(name) :: BasePart?
+					local seat = piece and piece:FindFirstChild("Seat") :: Weld?
+					if piece and seat then
+						if at then
+							seat.C0 = weld.C1 * (CFrame.new(at.Position * size) * at.Rotation) * weld.C1:Inverse() * (seat:GetAttribute("Rest") :: CFrame)
+						end
+						piece.LocalTransparencyModifier = if at and not look.gone then 0 else 1
+					end
+				end
+				if look.string then
+					ease.string = ease.string or newString(held)
+					drawString(ease.string :: { Part }, part.CFrame * weld.C1, (item :: any).string, look.string, size)
+				end
+				if ease.gone ~= look.gone then
+					ease.gone = look.gone
+					for _, d in held:GetDescendants() do
+						if d:IsA("BasePart") then
+							d.LocalTransparencyModifier = if look.gone then 1 else 0
+						end
+					end
+				end
+				local twist = rad((item.twist or 0) + look.chest)
+				for limb, joint in { UpperTorso = { "Waist", -twist }, Head = { "Neck", twist } } :: { [string]: { any } } do
+					local on = character:FindFirstChild(limb)
+					local motor6 = on and on:FindFirstChild(joint[1]) :: Motor6D?
+					if motor6 then
+						motor6.C0 = CFrame.new(motor6.C0.Position) * CFrame.Angles(0, joint[2], 0)
+					end
 				end
 				continue
 			end
@@ -823,23 +992,19 @@ function Hands.new(state: any, act: any)
 			local speed = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
 			step += dt * math.min(speed, 22) * 0.62
 			local bob = math.min(speed / 16, 1.3) * (1 - 0.88 * aim)
-			local swinging = item.effort ~= nil and (now - swingAt) < (item.seconds :: number)
+			local swinging = item.effort ~= nil and (now - swingAt) < swingDur
 			local reloadingNow = now < reloadFrom + reloadFor
-			local wantSprint = speed > 15 and aim < 0.05 and not swinging and not reloadingNow
+			local wantSprint = speed > 15 and aim < 0.05 and not swinging and not reloadingNow and not gesture
 			sprintBlend += ((if wantSprint then 1 else 0) - sprintBlend) * settle
-			local sprintCF = CFrame.identity:Lerp(if item.ammo then SPRINT_GUN else SPRINT_TOOL, sprintBlend)
-			local pose = rest:Lerp(item.aim or rest, aim) * sprintCF
 			local swayScale = 1 - 0.92 * aim
 			local offset = CFrame.new(
 				-sway.X * swayScale + math.cos(step) * 0.03 * bob,
 				sway.Y * swayScale - math.abs(math.sin(step)) * 0.045 * bob + math.sin(now * 1.6) * 0.007 * swayScale,
 				0
 			) * CFrame.Angles(sway.Y * 0.8 * swayScale, -sway.X * 0.8 * swayScale, 0)
-			local act2, loading = CFrame.identity, 0
 			if item.effort then
 				local t = (now - swingAt) / math.max(0.15, swingDur)
-				act2 = if t < 1 then along(moves, t) else CFrame.identity
-				if not landed and t >= CONTACT then
+				if not landed and t >= Moves.CONTACT then
 					landed = true
 					local reachBonus = if swingPower then 1.25 else 0
 					local hit = look((item.reach :: number) + reachBonus, 0, true)
@@ -853,50 +1018,65 @@ function Hands.new(state: any, act: any)
 						act.struck(hit.Instance)
 					end
 				end
-			elseif item.ammo then
-				local adsKick = 1 - 0.5 * aim
-				act2 = CFrame.new(0, 0.018 * kick * adsKick, 0.13 * kick * adsKick) * CFrame.Angles(rad(6 * kick * adsKick), 0, 0)
-				local t = (now - reloadFrom) / reloadFor
-				loading = dipAt(t)
-				act2 *= CFrame.identity:Lerp(turn(-0.12, -0.28, 0.12, 24, 14, 26), loading)
 			end
+			local doing = gesture
+			if doing then
+				local t = (now - doing.from) / doing.seconds
+				if doing.run and t >= doing.at then
+					local run = doing.run
+					doing.run = nil
+					run()
+				end
+				if t >= 1 then
+					gesture = nil
+				end
+			end
+			local moment = {
+				rise = rise, aim = aim, run = sprintBlend, swing = if item.effort then (now - swingAt) / math.max(0.15, swingDur) else nil, n = swings, power = swingPower,
+				load = (now - reloadFrom) / reloadFor, since = now - firedAt, kick = kick, gesture = doing and doing.name, at = doing and (now - doing.from) / doing.seconds,
+				ready = not reloadingNow and (state.infAmmo or ((state.belt[state.held] or {}) :: any).clip ~= 0),
+				empty = not state.infAmmo and ((state.belt[state.held] or {}) :: any).clip == 0,
+			}
+			local look = Moves.view(item, moment)
 
 			local scopedIn = item.optic == "scope" and aim > 0.78
-			local gripWorld = camera.CFrame * offset * AWAY:Lerp(CFrame.identity, rise) * pose * act2
+			local eye = camera.CFrame * offset
+			local gripWorld = eye * look.grip
 			local curStack = state.belt[state.held]
 			local hasBurnMod = curStack and curStack.mods and table.find(curStack.mods, "mod_burningshaft") ~= nil
 			if ensureViewmodel(character) then
 				setViewProp(id, held:GetAttribute("Skin") :: string?, hasBurnMod)
 				if vmProp then
 					vmProp:PivotTo(gripWorld)
-					for _, d in vmProp:GetDescendants() do
-						if d:IsA("BasePart") then
-							d.LocalTransparencyModifier = if scopedIn then 1 else 0
+					for d, rest in vmRest do
+						local at = look.parts[d.Name]
+						if at then
+							d.CFrame = gripWorld * at * rest
 						end
+						d.LocalTransparencyModifier = if scopedIn or look.gone or at == false then 1 else 0
+					end
+					if vmString and look.string then
+						drawString(vmString, gripWorld, (item :: any).string, look.string, 1)
 					end
 				end
 				if vmLamp then
 					-- Subtle organic flame flicker for torches and oil lanterns.
 					vmLamp.Brightness = 2.4 + math.sin(now * 13.7) * 0.16 + math.sin(now * 23.3) * 0.11
 				end
+				local carry = look.carry
+				if not carry and item.load == "nock" and moment.ready then
+					carry = { "right", "arrow" } -- one is on the string already
+				end
+				local palm = carry and (if carry[1] == "left" then look.left else look.right)
+				showCarried(if palm and not scopedIn then carry[2] else nil, palm and gripWorld * CFrame.new(palm.Position))
 				if vmRight and vmLeft then
 					if scopedIn then
 						setArmVisible(vmRight, false)
 						setArmVisible(vmLeft, false)
 					else
-						local rShoulder = camera.CFrame:PointToWorldSpace(Vector3.new(0.72, -0.94, 0.18))
-						local rPole = camera.CFrame:PointToWorldSpace(Vector3.new(1.65, -1.55, 0.35))
-						local rightGrip = gripWorld * (item.hand :: CFrame)
 						setArmVisible(vmRight, true)
-						poseArm(vmRight, rShoulder, rPole, rightGrip)
-						if item.left then
-							local lShoulder = camera.CFrame:PointToWorldSpace(Vector3.new(-0.68, -0.94, 0.12))
-							local lPole = camera.CFrame:PointToWorldSpace(Vector3.new(-1.65, -1.55, 0.35))
-							setArmVisible(vmLeft, true)
-							poseArm(vmLeft, lShoulder, lPole, gripWorld * item.left:Lerp(item.mag or item.left, loading))
-						else
-							setArmVisible(vmLeft, false)
-						end
+						setArmVisible(vmLeft, look.left ~= nil)
+						drawArms(eye, look, vmRight, vmLeft)
 					end
 				end
 			end
