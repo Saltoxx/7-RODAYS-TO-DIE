@@ -454,6 +454,7 @@ function Hands.new(state: any, act: any)
 	local eased: { [Model]: { aim: number, run: number, gone: boolean?, string: { Part }? } } = setmetatable({}, { __mode = "k" }) :: any -- other players' poses
 	local last = camera.CFrame
 	local lastHeld: Model? = nil
+	local lastPlace = 0
 
 	-- First-person viewmodel state
 	local vmModel: Model? = nil
@@ -862,8 +863,8 @@ function Hands.new(state: any, act: any)
 			motor:Destroy()
 			motor = nil
 		end
-		if myHeld ~= lastHeld then
-			lastHeld = myHeld
+		if myHeld ~= lastHeld or state.held ~= lastPlace then -- two of one kind share the model in the hand
+			lastHeld, lastPlace = myHeld, state.held
 			reloadFrom, swingAt, landed, kick, firedAt, gesture = -9, -9, true, 0, -9, nil
 			busy = math.max(busy, now + 0.18)
 		end

@@ -65,7 +65,7 @@ type Job = { recipe: number, left: number, ends: number }
 type Data = {
 	belt: Items.Store, bag: Items.Store, armor: { [string]: Items.Stack }, held: number, queue: { Job }, open: Instance?,
 	prog: Progression.State,
-	playing: boolean, sprint: boolean, aim: boolean, crouch: boolean, tired: number, ready: number, swing: Items.Stack?, swingPower: boolean?, reloading: number, tokens: number, dirty: boolean,
+	playing: boolean, sprint: boolean, aim: boolean, crouch: boolean, tired: number, ready: number, swing: Items.Stack?, swingPower: boolean?, reloading: number, inHand: Items.Stack?, tokens: number, dirty: boolean,
 	bleed: number, infection: number, brokenLeg: number, buffMask: number, buffSnack: number, buffCoffee: number, buffWarm: number, buffCool: number, lastFallVy: number,
 	god: boolean, infAmmo: boolean, speedMult: number, fell: Vector3?, -- fell: where they died, until they are up again
 	save: string, -- new, loading, or what Save.load answered
@@ -482,10 +482,14 @@ local function equip(player: Player)
 	local stack = if atWheel(player) then nil else data.belt[data.held]
 	local old = character:FindFirstChild("Held")
 	if old and stack and old:GetAttribute("Item") == stack.id then
+		if data.inHand ~= stack then -- another one of the same kind: what was begun with the last is off
+			data.inHand, data.reloading, data.swing = stack, 0, nil
+			old:SetAttribute("Reload", nil)
+		end
 		showEmpty(character, data, stack)
 		return showSkin(player)
 	end
-	data.reloading, data.swing, data.aim = 0, nil, false
+	data.inHand, data.reloading, data.swing, data.aim = stack, 0, nil, false
 	Holding.set(character, stack and stack.id)
 	showSkin(player)
 	showEmpty(character, data, stack)
@@ -1802,7 +1806,12 @@ function DO.shoot(player, data, hits)
 	if item.explosive then
 		local hit = hits[1]
 		local impactPos: Vector3? = if type(hit) == "table" and typeof(hit[2]) == "Vector3" then hit[2] else nil
-		if impactPos and finite(impactPos.Magnitude) then
+		local eye = player.Character and player.Character:FindFirstChild("Head") :: BasePart?
+		if impactPos and eye and finite(impactPos.Magnitude) and (impactPos - eye.Position).Magnitude <= (item.reach :: number) + 5 then
+			local seen = RaycastParams.new()
+			seen.FilterDescendantsInstances = { player.Character :: Instance }
+			local wall = workspace:Raycast(eye.Position, impactPos - eye.Position, seen)
+			impactPos = if wall then wall.Position else impactPos -- it goes off at the first thing in its way
 			local qMult = Progression.damageMult(stack.grade)
 			local marksmanMult = 1 + (data.prog.perks.marksman or 0) * 0.12
 			local rDmg = math.round((item.damage :: number) * qMult * marksmanMult)
@@ -1875,13 +1884,23 @@ function DO.throw(player, data, origin, dir)
 	local startPos = if typeof(origin) == "Vector3" and (origin - head.Position).Magnitude < 8 then origin else head.Position + dir.Unit * 2.2
 	local proj = Instance.new("Part")
 	proj.Name = "Thrown_" .. kind
-	proj.Shape = Enum.PartType.Ball
+	proj.CustomPhysicalProperties = PhysicalProperties.new(2, 1, 0.15, 10, 1) -- lands and stays, a ball rolled off down the hill
 	proj.Size = Vector3.new(0.75, 0.75, 0.75)
-	proj.Material = Enum.Material.Metal
-	proj.Color = if kind == "molotov" then Color3.fromRGB(255, 118, 38) elseif kind == "pipebomb" then Color3.fromRGB(130, 134, 142) else Color3.fromRGB(78, 108, 68)
 	proj.CFrame = CFrame.new(startPos)
 	proj.CanCollide = true
+	proj.Transparency = 1
+	local shown = World.prop(stack.id)
+	shown:PivotTo(proj.CFrame)
+	for _, piece in shown:GetDescendants() do
+		if piece:IsA("BasePart") then
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0, weld.Part1, weld.Parent = proj, piece, piece
+			piece.Anchored = false
+		end
+	end
+	shown.Parent = proj
 	proj.Parent = workspace
+	proj.AssemblyAngularVelocity = head.CFrame.RightVector * -9
 	proj.AssemblyLinearVelocity = dir.Unit * 72 + Vector3.new(0, 15, 0)
 
 	local spark = Instance.new("ParticleEmitter")
@@ -1956,7 +1975,6 @@ function DO.throw(player, data, origin, dir)
 			end
 		end)
 	elseif kind == "c4" then
-		proj.Color = Color3.fromRGB(206, 54, 42)
 		proj.Size = Vector3.new(1.1, 0.55, 0.85)
 		proj.Shape = Enum.PartType.Block
 		local led = Instance.new("PointLight")
@@ -3461,7 +3479,9 @@ while true do
 
 		-- Fall damage & Sprained/Broken Leg detection
 		local vy = root.AssemblyLinearVelocity.Y
-		if humanoid.FloorMaterial == Enum.Material.Air then
+		if humanoid.SeatPart then -- a vehicle takes its own knocks
+			data.lastFallVy = 0
+		elseif humanoid.FloorMaterial == Enum.Material.Air then
 			if vy < data.lastFallVy then
 				data.lastFallVy = vy
 			end
