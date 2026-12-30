@@ -23,6 +23,7 @@ local PAGES = {
 	{ "skills", "check", "SKILLS", 60 },
 	{ "gear", "bag", "GEAR", 52 },
 	{ "horde", "skull", "HORDE", 58 },
+	{ "squad", "people", "SQUAD", 60 },
 } -- last: width of the word
 
 local Menus = {}
@@ -88,11 +89,25 @@ local function magLock(state: any, recipe: any): string?
 	return nil
 end
 
-local function stationLabel(st: string?): string?
+local STATION_NAMES: { [string]: string } = {
+	campfire = "Campfire",
+	forge = "Forge",
+	workbench = "Workbench",
+	cementmixer = "Cement Mixer",
+	chemstation = "Chemistry Station",
+}
+
+local function stationLabel(st: string?, upg: string?): string?
 	if not st then
 		return nil
 	end
-	return st:sub(1, 1):upper() .. st:sub(2)
+	local base = STATION_NAMES[st] or (st:sub(1, 1):upper() .. st:sub(2))
+	if upg == "pot" then
+		return `{base} + Cooking Pot`
+	elseif upg == "crucible" then
+		return `{base} + Crucible`
+	end
+	return base
 end
 
 local function most(state: any, recipe: any): number
@@ -527,6 +542,72 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		gearScroll.CanvasSize = UDim2.fromOffset(0, gy + 8)
 	end
 
+	-- CO-OP SQUAD / PARTY -------------------------------------------------
+	local squadPanel = bigger(Kit.panel(screen, X, TOP, LEFT, TALL, "Co-op Squad", "people", HEAD))
+	local squadScroll = scroller(squadPanel.body, 0, 0, LEFT, TALL - HEAD - 4, 400)
+	local function showSquad()
+		squadScroll:ClearAllChildren()
+		local sq = state.squad or { inSquad = false, isLeader = false, members = {}, others = {} }
+		local sy = 8
+		if sq.invite then
+			local invCard = new("Frame", { Position = UDim2.fromOffset(6, sy), Size = UDim2.fromOffset(LEFT - 18, 76), BackgroundColor3 = rgb(36, 48, 34), BackgroundTransparency = 0.15 }, squadScroll)
+			Kit.edge(invCard, Kit.GREEN, 2)
+			text(invCard, `SQUAD INVITE FROM {string.upper(sq.invite.fromName)}`, 16, { Position = UDim2.fromOffset(10, 6), Size = UDim2.new(1, -20, 0, 22), TextColor3 = Kit.GREEN })
+			local acc = key(invCard, 10, 34, 130, 34, "ACCEPT", function() act.send("squad", "accept") end)
+			tone(acc, rgb(58, 98, 42))
+			local dec = key(invCard, 148, 34, 120, 34, "DECLINE", function() act.send("squad", "decline") end)
+			tone(dec, rgb(128, 36, 32))
+			sy += 84
+		end
+		text(squadScroll, "SHARED: LCB PERMS · QUESTS · COMPASS PIN · 50% KILL XP", 12, { Body = true, Position = UDim2.fromOffset(8, sy), Size = UDim2.fromOffset(LEFT - 20, 18), TextColor3 = Kit.AMBER })
+		sy += 24
+		if sq.inSquad then
+			for _, m in sq.members do
+				local row = new("Frame", { Position = UDim2.fromOffset(6, sy), Size = UDim2.fromOffset(LEFT - 18, 42), BackgroundColor3 = rgb(34, 34, 32), BackgroundTransparency = 0.2 }, squadScroll)
+				Kit.edge(row, if m.leader then Kit.AMBER else rgb(70, 68, 64), 1)
+				local tag = if m.leader then " [LDR]" else ""
+				text(row, `{m.name}{tag}`, 16, { Position = UDim2.fromOffset(10, 4), Size = UDim2.fromOffset(170, 20), TextColor3 = Kit.WHITE, TextTruncate = Enum.TextTruncate.AtEnd })
+				text(row, `HP {m.hp}%  ·  ({m.x}, {m.z})`, 12, { Body = true, Position = UDim2.fromOffset(10, 23), Size = UDim2.fromOffset(180, 16), TextColor3 = DIM })
+				if sq.isLeader and not m.leader then
+					local kb = key(row, LEFT - 88, 6, 62, 30, "KICK", function() act.send("squad", "kick", m.userId) end)
+					tone(kb, rgb(128, 36, 32))
+				end
+				sy += 46
+			end
+			local pinBtn = key(squadScroll, 6, sy + 2, LEFT - 18, 36, "SET SHARED SQUAD PIN HERE", function()
+				local plr = game:GetService("Players").LocalPlayer
+				local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if root then
+					act.send("squad", "pin", root.Position)
+				end
+			end)
+			tone(pinBtn, rgb(44, 96, 108))
+			sy += 44
+			local leaveBtn = key(squadScroll, 6, sy, LEFT - 18, 34, "LEAVE SQUAD", function() act.send("squad", "leave") end)
+			tone(leaveBtn, rgb(128, 36, 32))
+			sy += 44
+		else
+			text(squadScroll, "Not in a Squad yet. Invite any survivor below to start a Co-op Squad!", 14, { Body = true, Position = UDim2.fromOffset(8, sy), Size = UDim2.fromOffset(LEFT - 20, 36), TextWrapped = true, TextColor3 = DIM })
+			sy += 42
+		end
+		text(squadScroll, "SURVIVORS ON SERVER", 14, { Position = UDim2.fromOffset(8, sy), Size = UDim2.fromOffset(LEFT - 20, 20), TextColor3 = Kit.AMBER })
+		sy += 24
+		if #sq.others == 0 then
+			text(squadScroll, "No other survivors online to invite right now.", 13, { Body = true, Position = UDim2.fromOffset(8, sy), Size = UDim2.fromOffset(LEFT - 20, 24), TextColor3 = DIM })
+			sy += 28
+		else
+			for _, o in sq.others do
+				local row = new("Frame", { Position = UDim2.fromOffset(6, sy), Size = UDim2.fromOffset(LEFT - 18, 38), BackgroundColor3 = rgb(34, 34, 32), BackgroundTransparency = 0.25 }, squadScroll)
+				Kit.edge(row)
+				text(row, o.name, 16, { Position = UDim2.fromOffset(10, 8), Size = UDim2.fromOffset(LEFT - 120, 22), TextColor3 = Kit.WHITE, TextTruncate = Enum.TextTruncate.AtEnd })
+				local ib = key(row, LEFT - 102, 4, 78, 30, "INVITE", function() act.send("squad", "invite", o.userId) end)
+				tone(ib, rgb(58, 98, 42))
+				sy += 42
+			end
+		end
+		squadScroll.CanvasSize = UDim2.fromOffset(0, sy + 12)
+	end
+
 	-- HORDE ---------------------------------------------------------------
 	local hours = state.hoursToHorde or 62
 	local every = state.every -- days from one horde to the next
@@ -679,7 +760,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 					end
 				end
 				if short == "" and item.station and state.station ~= item.station then
-					short = `Requires {stationLabel(item.station)}`
+					short = `Requires {stationLabel(item.station, item.stationUpgrade)}`
 					row.lack.TextColor3 = Kit.AMBER
 				else
 					row.lack.TextColor3 = DIM
@@ -741,7 +822,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 				rowIdx += 1
 				local stRow = new("Frame", { Position = UDim2.fromOffset(0, (rowIdx - 1) * NEED), Size = UDim2.fromOffset(WIDE, NEED), BackgroundTransparency = 0.5 }, needs)
 				text(stRow, "Station", BODY + 1, { Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(120, NEED), TextColor3 = DIM })
-				text(stRow, stationLabel(recipe.station) :: string, BODY + 1, { Body = true, Position = UDim2.fromOffset(130, 0), Size = UDim2.new(1, -144, 1, 0), TextXAlignment = RIGHT, TextColor3 = if state.station == recipe.station then Kit.GREEN else Kit.AMBER })
+				text(stRow, stationLabel(recipe.station, recipe.stationUpgrade) :: string, BODY + 1, { Body = true, Position = UDim2.fromOffset(130, 0), Size = UDim2.new(1, -144, 1, 0), TextXAlignment = RIGHT, TextColor3 = if state.station == recipe.station then Kit.GREEN else Kit.AMBER })
 			end
 			if recipe.magReq then
 				rowIdx += 1
@@ -884,6 +965,7 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		showReady()
 		showSkills()
 		showGear()
+		showSquad()
 		showList()
 		showDetail()
 		showQueue()
@@ -959,6 +1041,10 @@ function Menus.new(root: Frame, view: any, state: any, act: any)
 		skills.frame.Visible = to == "skills"
 		gear.frame.Visible = to == "gear"
 		horde.frame.Visible = to == "horde"
+		squadPanel.frame.Visible = to == "squad"
+		if to == "squad" then
+			act.send("squad", "sync")
+		end
 		detail.frame.Visible = not compact or to == "craft"
 		bagPanel.frame.Visible = not compact or to == "loot"
 		if clock then

@@ -41,6 +41,11 @@ export type Block = {
 	grounded: boolean?, -- held up by the world itself; nothing until it is next asked
 	skirt: number?, -- studs of footing under it, down to uneven ground
 	swing: number?, -- which way an open door stands: 1 to its back, -1 to its front
+	upgradeMod: string?, -- "pot" on campfire | "crucible" on forge
+	dewWater: number?, -- 0..4 stored Boiled Water in Dew Collector
+	dewTimer: number?,
+	crop: string?, -- "corn" | "yucca" | "herbs" on Farm Plot
+	cropStage: number?, -- 0..100 growth progress
 }
 
 local byKey: { [string]: Block } = {} -- primary key -> Block
@@ -347,6 +352,65 @@ local function writeAttrs(block: Block)
 	m:SetAttribute("Open", block.open)
 	m:SetAttribute("Span", block.span)
 	m:SetAttribute("Owner", block.owner)
+	if block.upgradeMod then
+		m:SetAttribute("StationUpgrade", block.upgradeMod)
+	end
+	if block.piece.station == "dew" then
+		m:SetAttribute("DewWater", block.dewWater or 0)
+	end
+	if block.piece.station == "farm" then
+		m:SetAttribute("FarmCrop", block.crop or "")
+		m:SetAttribute("FarmStage", math.floor(block.cropStage or 0))
+	end
+end
+
+local CROP_COLORS: { [string]: Color3 } = {
+	corn = Color3.fromRGB(236, 206, 72),
+	yucca = Color3.fromRGB(212, 112, 138),
+	herbs = Color3.fromRGB(134, 198, 72),
+}
+
+-- blender/models/homestead.py. Until they are imported a plain block stands in for the plants.
+local CROP_MODELS = { corn = "CropCorn", yucca = "CropYucca", herbs = "CropHerbs" }
+local SOIL = 0.95 -- height of the soil in the farm plot's model
+
+local function updateCropVisual(block: Block)
+	local old = block.model:FindFirstChild("_CropVisual")
+	if old then
+		old:Destroy()
+	end
+	if not block.crop or block.crop == "" then
+		return
+	end
+	local stage = math.clamp((block.cropStage or 0) / 100, 0.1, 1)
+	local grown = buildings:FindFirstChild(if stage >= 1 then CROP_MODELS[block.crop] or "" else "CropSprouts")
+	if grown and grown:IsA("Model") then
+		local plants = grown:Clone()
+		plants.Name = "_CropVisual"
+		if stage < 1 then
+			plants:ScaleTo(0.7 + stage * 0.6)
+		end
+		plants:PivotTo(block.model:GetPivot() * CFrame.new(0, SOIL, 0))
+		for _, d in plants:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Anchored, d.CanCollide, d.CanQuery = true, false, false
+			end
+		end
+		plants.Parent = block.model
+		return
+	end
+	local basePos = Building.gridToWorld(block.gx, block.gy, block.gz)
+	local sprout = Instance.new("Part")
+	sprout.Name = "_CropVisual"
+	sprout.Anchored = true
+	sprout.CanCollide = false
+	sprout.CanQuery = false
+	sprout.Material = Enum.Material.Grass
+	sprout.Color = if stage >= 1 then (CROP_COLORS[block.crop] or Color3.fromRGB(120, 190, 72)) else Color3.fromRGB(78, 138, 56)
+	local h = 0.6 + stage * 2.2
+	sprout.Size = Vector3.new(1.4 + stage * 1.2, h, 1.4 + stage * 1.2)
+	sprout.CFrame = CFrame.new(basePos + Vector3.new(0, 1.1 + h * 0.5, 0))
+	sprout.Parent = block.model
 end
 
 local function unregister(block: Block)
@@ -735,6 +799,7 @@ function Base.snapshot(): { any }
 			p = b.piece.id, x = b.gx, y = b.gy, z = b.gz, r = b.rot, h = b.hp, o = b.open, u = b.owner, n = b.span,
 			s = if inside then Items.pack(inside) else nil,
 			m = b.mount, f = b.skirt, w = b.swing, -- only pieces placed since mounts exist have these
+			um = b.upgradeMod, dw = b.dewWater, cr = b.crop, cs = b.cropStage,
 		})
 	end
 	return list
@@ -746,6 +811,14 @@ function Base.restore(list: { any })
 		local piece = Building.PIECES[b.p]
 		if piece then
 			local block = register(piece, b.x, b.y, b.z, b.r, b.u, b.h, b.o, b.n, b.m, b.f, b.w)
+			block.upgradeMod = b.um
+			block.dewWater = b.dw
+			block.crop = b.cr
+			block.cropStage = b.cs
+			writeAttrs(block)
+			if block.crop then
+				updateCropVisual(block)
+			end
 			if b.s then
 				local store = World.makeContainer(block.model)
 				for place, stack in Items.load(b.s, Items.LOOT) do
@@ -890,6 +963,134 @@ function Base.stepTraps(zombies: { { model: Model, pos: Vector3 } }, hurtZombie:
 					end
 				end
 			end
+		end
+	end
+end
+
+-- Workstation upgrades (Cooking Pot on Campfire, Crucible on Forge), Dew Collectors, Farm Plots & Warmth ----
+function Base.installStationUpgrade(model: Instance, modId: string): (boolean, string)
+	local block = Base.getBlock(model)
+	if not block then
+		return false, "Invalid station"
+	end
+	if modId == "pot" and block.piece.station ~= "campfire" then
+		return false, "Cooking Pot only installs on a Campfire"
+	elseif modId == "crucible" and block.piece.station ~= "forge" then
+		return false, "Crucible only installs on a Forge"
+	end
+	if block.upgradeMod == modId then
+		return false, "This station already has that upgrade installed"
+	end
+	block.upgradeMod = modId
+	writeAttrs(block)
+	return true, if modId == "pot" then "Installed Cooking Pot onto Campfire! Boiled Meat & Stew unlocked" else "Installed Crucible onto Forge! Bulk Forged Steel unlocked"
+end
+
+function Base.collectDew(model: Instance): number
+	local block = Base.getBlock(model)
+	if not block or block.piece.station ~= "dew" then
+		return 0
+	end
+	local amt = math.floor(block.dewWater or 0)
+	if amt <= 0 then
+		return 0
+	end
+	block.dewWater = 0
+	writeAttrs(block)
+	return amt
+end
+
+function Base.plantCrop(model: Instance, cropId: string): (boolean, string)
+	local block = Base.getBlock(model)
+	if not block or block.piece.station ~= "farm" then
+		return false, "Plant seeds on a Farm Plot"
+	end
+	if block.crop and block.crop ~= "" then
+		return false, "Something is already growing in this Farm Plot"
+	end
+	block.crop = cropId
+	block.cropStage = 0
+	writeAttrs(block)
+	updateCropVisual(block)
+	return true, `Planted {cropId:sub(1, 1):upper() .. cropId:sub(2)}! Wait for it to mature`
+end
+
+function Base.harvestCrop(model: Instance): (string?, number, string?)
+	local block = Base.getBlock(model)
+	if not block or block.piece.station ~= "farm" or not block.crop or block.crop == "" then
+		return nil, 0, "Nothing planted here"
+	end
+	if (block.cropStage or 0) < 100 then
+		return nil, 0, `Crop is {math.floor(block.cropStage or 0)}% grown`
+	end
+	local crop = block.crop
+	block.crop = nil
+	block.cropStage = 0
+	writeAttrs(block)
+	updateCropVisual(block)
+	return crop, 3, nil
+end
+
+function Base.warmthAt(pos: Vector3): number
+	local warm = 0
+	for _, block in byKey do
+		if not block.model.Parent then
+			continue
+		end
+		local st = block.piece.station
+		local lt = block.piece.light
+		if st == "campfire" or st == "forge" or lt == "fire" or lt == "torch" or lt == "lamp" then
+			local c = Building.gridToWorld(block.gx, block.gy, block.gz)
+			local d = (c - pos).Magnitude
+			if (st == "campfire" or st == "forge" or lt == "fire") and d <= 24 then
+				warm = math.max(warm, 20 * (1 - d / 28))
+			elseif d <= 14 then
+				warm = math.max(warm, 8 * (1 - d / 16))
+			end
+		end
+	end
+	return warm
+end
+
+local function hasSkyAbove(pos: Vector3, ignoreModel: Model): boolean
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { ignoreModel }
+	params.RespectCanCollide = true
+	return workspace:Raycast(pos + Vector3.new(0, 2.5, 0), Vector3.new(0, 90, 0), params) == nil
+end
+
+function Base.stepStations(dt: number, onHeat: ((pos: Vector3, amount: number) -> ())?)
+	for _, block in byKey do
+		if not block.model.Parent then
+			continue
+		end
+		local st = block.piece.station
+		local worldPos = Building.gridToWorld(block.gx, block.gy, block.gz)
+		if st == "dew" then
+			local cur = block.dewWater or 0
+			if cur < 4 and hasSkyAbove(worldPos, block.model) then
+				block.dewTimer = (block.dewTimer or 0) + dt
+				if (block.dewTimer :: number) >= 75 then
+					block.dewTimer = 0
+					block.dewWater = math.min(4, cur + 1)
+					writeAttrs(block)
+				end
+			end
+		elseif st == "farm" and block.crop and block.crop ~= "" then
+			local cur = block.cropStage or 0
+			if cur < 100 then
+				local rate = if hasSkyAbove(worldPos, block.model) then (100 / 90) else (100 / 240)
+				local nextStage = math.min(100, cur + rate * dt)
+				local prevStep = math.floor(cur / 20)
+				block.cropStage = nextStage
+				if math.floor(nextStage / 20) ~= prevStep or nextStage >= 100 then
+					writeAttrs(block)
+					updateCropVisual(block)
+				end
+			end
+		elseif onHeat and (st == "forge" or st == "campfire" or st == "cementmixer" or st == "chemstation") then
+			local hRate = if st == "forge" or st == "cementmixer" then 0.22 elseif st == "chemstation" then 0.16 else 0.1
+			onHeat(worldPos, hRate * dt)
 		end
 	end
 end

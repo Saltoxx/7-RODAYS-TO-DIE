@@ -85,6 +85,8 @@ export type Hooks = {
 	onSayAll: (words: string, color: string?) -> (),
 	onExplosion: ((pos: Vector3, kind: string) -> ())?,
 	onDug: ((pos: Vector3) -> ())?,
+	onHordeKill: ((attacker: Player?, xpValue: number) -> ())?,
+	onHordeWave: ((wave: number) -> ())?,
 }
 
 type Agent = {
@@ -107,6 +109,9 @@ type Agent = {
 	c4ArmedAt: number,
 	copSwellAt: number,
 	radBlockedUntil: number,
+	burnUntil: number?,
+	burnAttacker: Player?,
+	sleeper: boolean?,
 	windupEnds: number,
 	attackTarget: Player?,
 	attackBlock: Model?,
@@ -668,11 +673,12 @@ local function hordesBefore(): number
 	return math.floor((ReplicatedStorage:GetAttribute("Day") or 1) / (ReplicatedStorage:GetAttribute("HordeEvery") or 7)) - 1
 end
 
-function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, target: Player?, variant: string?, skulls: number? }?): Model?
+function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, target: Player?, variant: string?, skulls: number?, sleeper: boolean? }?): Model?
 	if aliveCount() >= MAX_TOTAL then
 		return nil
 	end
 	local isHorde = opts ~= nil and opts.horde == true
+	local isSleeper = opts ~= nil and opts.sleeper == true and not isHorde
 	local id = if kind and ZData.ALL[kind] then kind else ZData.pick(r, isHorde, opts and opts.skulls)
 	if isHorde and not kind and hordesBefore() < 1 and (id == "demolisher" or id == "cop" and r:NextNumber() < 0.5) then
 		id = "farmer" -- the first horde has no Breachers and half the Patrolmen, whose spit reaches over any wall
@@ -707,8 +713,9 @@ function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, targ
 	model:SetAttribute("Variant", variant)
 	model:SetAttribute("ZombieName", displayName)
 	model:SetAttribute("MaxHealth", maxHp)
-	model:SetAttribute("State", if isHorde then "chase" else "wander")
+	model:SetAttribute("State", if isHorde then "chase" elseif isSleeper then "sleep" else "wander")
 	model:SetAttribute("Horde", isHorde)
+	model:SetAttribute("Sleeper", isSleeper)
 	model:SetAttribute("Seed", r:NextNumber(0, 100))
 	model.Parent = folder
 	pcall(function()
@@ -726,8 +733,9 @@ function Zombies.spawn(kind: string?, at: Vector3, opts: { horde: boolean?, targ
 		damage = dmg,
 		displayName = displayName,
 		horde = isHorde,
-		state = if opts and (opts.horde or opts.target) then "chase" else "wander",
+		state = if opts and (opts.horde or opts.target) then "chase" elseif isSleeper then "sleep" else "wander",
 		target = opts and opts.target or nil,
+		sleeper = isSleeper,
 		investigateAt = nil,
 		wanderTo = nil,
 		nextWander = now + r:NextNumber(1, 4),
@@ -840,7 +848,7 @@ function Zombies.isUnaware(model: Model, attacker: Player?): boolean
 	return agent.target ~= attacker and agent.state ~= "chase" and agent.state ~= "attack"
 end
 
-function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot: boolean, hitPart: BasePart, at: Vector3, dir: Vector3?, radRemove: boolean?): (boolean, number, number, string)
+function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot: boolean, hitPart: BasePart, at: Vector3, dir: Vector3?, radRemove: boolean?, fx: { power: boolean?, burn: boolean?, stun: boolean? }?): (boolean, number, number, string)
 	local agent = agents[model]
 	if not agent or agent.state == "dead" then
 		return false, 0, 0, ""
@@ -848,6 +856,22 @@ function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot:
 	local dmg = math.max(1, math.round(amount))
 	if radRemove and agent.variant == "radiated" then
 		agent.radBlockedUntil = os.clock() + 12
+	end
+	if fx and fx.burn then
+		agent.burnUntil = math.max(agent.burnUntil or 0, os.clock() + 5.0)
+		agent.burnAttacker = attacker
+		if not agent.root:FindFirstChild("BurnFX") then
+			local fire = Instance.new("ParticleEmitter")
+			fire.Name = "BurnFX"
+			fire.Texture = "rbxasset://textures/particles/fire_main.dds"
+			fire.Color = ColorSequence.new(Color3.fromRGB(255, 210, 96), Color3.fromRGB(210, 42, 12))
+			fire.LightEmission = 1
+			fire.Size = NumberSequence.new(1.1, 0.25)
+			fire.Lifetime = NumberRange.new(0.25, 0.5)
+			fire.Rate = 28
+			fire.Speed = NumberRange.new(2, 5)
+			fire.Parent = agent.root
+		end
 	end
 	-- Breacher C4 chest weakpoint trigger!
 	if agent.spec.id == "demolisher" and agent.c4ArmedAt == 0 and (hitPart.Name == "C4Trigger" or hitPart.Name == "UpperTorso" or hitPart.Name == "TorsoBox") then
@@ -879,9 +903,15 @@ function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot:
 		end
 	end
 
-	-- Stagger & knockback impulse (stronger on headshots, lighter on Bursters/Breachers)
+	-- Stagger & knockback impulse (stronger on headshots, melee power attacks, and Weighted Head mod)
 	local now = os.clock()
 	local stagger = agent.spec.stagger * (if headshot then 1.45 else 1)
+	if fx and fx.power then
+		stagger = math.max(stagger, 1.35)
+	end
+	if fx and fx.stun then
+		stagger = math.max(stagger, 2.2)
+	end
 	if stagger > 0.05 then
 		agent.staggerUntil = math.max(agent.staggerUntil, now + stagger)
 	end
@@ -889,7 +919,7 @@ function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot:
 		local flat = (dir * Vector3.new(1, 0, 1))
 		if flat.Magnitude > 0.05 then
 			local heavyResist = if agent.spec.id == "bloater" or agent.spec.id == "demolisher" then 0.3 else 1
-			local force = (if headshot then 85 else 50) * heavyResist
+			local force = (if headshot then 85 else 50) * (if fx and fx.power then 2.2 else 1) * heavyResist
 			agent.root:ApplyImpulse(flat.Unit * force * (agent.root.AssemblyMass / 12))
 		end
 	end
@@ -897,9 +927,18 @@ function Zombies.hurt(model: Model, attacker: Player?, amount: number, headshot:
 	local hp = math.max(0, agent.humanoid.Health)
 	local killed = hp <= 0
 	if killed then
+		if (agent.horde or hordeActive) and hooks and hooks.onHordeKill then
+			hooks.onHordeKill(attacker, math.max(40, math.round(agent.maxHealth * 0.45)))
+		end
 		killAgent(agent, attacker, dir)
 	end
 	return killed, hp, agent.maxHealth, agent.displayName
+end
+
+function Zombies.heatAt(pos: Vector3): number
+	local cx, cz = math.floor(pos.X / 128), math.floor(pos.Z / 128)
+	local cell = chunkHeat[`{cx},{cz}`]
+	return if cell then math.clamp(math.round(cell.heat), 0, 100) else 0
 end
 
 -- Chunk Heatmap: noisy base/combat activity summons a Howler when chunk heat hits 100!
@@ -1365,6 +1404,44 @@ end
 local function stepAgent(agent: Agent, dt: number, now: number, playersList: { { player: Player, root: BasePart, hum: Humanoid } }, fastNight: boolean)
 	if agent.state == "dead" or not agent.model.Parent or not agent.root.Parent then
 		return
+	end
+	-- Burning Shaft fire DoT (12 DPS for 5s)
+	if agent.burnUntil and now < agent.burnUntil then
+		agent.humanoid:TakeDamage(12 * dt)
+		if agent.humanoid.Health <= 0 then
+			if (agent.horde or hordeActive) and hooks and hooks.onHordeKill then
+				hooks.onHordeKill(agent.burnAttacker, math.max(40, math.round(agent.maxHealth * 0.45)))
+			end
+			killAgent(agent, agent.burnAttacker, nil)
+			return
+		end
+	elseif agent.burnUntil then
+		agent.burnUntil = nil
+		local fx = agent.root:FindFirstChild("BurnFX")
+		if fx then
+			fx:Destroy()
+		end
+	end
+	-- Dormant Sleeper POI zombie: stays completely silent until woken by loud noise, light, or close intrusion
+	if agent.state == "sleep" then
+		agent.humanoid.WalkSpeed = 0
+		local pos = agent.root.Position
+		for _, p in playersList do
+			local d = (p.root.Position - pos).Magnitude
+			local crouched = p.player:GetAttribute("Crouching") == true
+			local char = p.player.Character
+			local hasLight = char ~= nil and (char:FindFirstChildOfClass("PointLight", true) ~= nil or char:FindFirstChildOfClass("SpotLight", true) ~= nil)
+			local wakeDist = if hasLight then 22 elseif crouched then 8.5 else 15.5
+			if d <= wakeDist then
+				agent.state = "chase"
+				agent.target = p.player
+				agent.model:SetAttribute("State", "chase")
+				break
+			end
+		end
+		if agent.state == "sleep" then
+			return
+		end
 	end
 	-- Toxic passive HP regeneration (2.5% max HP/s, min 10 HP/s, unless suppressed by Neutralizer mod)
 	if agent.variant == "radiated" and now > agent.radBlockedUntil and agent.humanoid.Health < agent.maxHealth then
@@ -1837,6 +1914,9 @@ function Zombies.start(config: Hooks)
 					hordeWave += 1
 					hordeToSpawn = waveSize(hordeWave)
 					nextHordeSpawn = now + 4.0
+					if hooks and hooks.onHordeWave then
+						hooks.onHordeWave(hordeWave)
+					end
 					if hooks then
 						hooks.onSayAll(`WAVE {hordeWave}/{hordeWaves} — THEY ARE COMING`, "red")
 					end

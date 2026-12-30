@@ -380,6 +380,7 @@ function Hands.new(state: any, act: any)
 	local self = {}
 	local motor: Sound? = nil -- of a drill that is running
 	local swingAt, landed, busy = -9, true, 0 -- the swing in progress, and when the next one may start
+	local swingPower, swingDur = false, 0.8
 	local kick, sway, aim, step, sprintBlend = 0, Vector2.zero, 0, 0, 0
 	local reloadFrom, reloadFor = -9, 1
 	local down, aiming, sentAim = false, false, false
@@ -397,6 +398,7 @@ function Hands.new(state: any, act: any)
 	local vmLamp: PointLight? = nil
 	local vmItemId: string? = nil
 	local vmSkin: string? = nil
+	local vmBurn: boolean = false
 
 	local function destroyViewmodel()
 		if vmModel then
@@ -440,15 +442,16 @@ function Hands.new(state: any, act: any)
 		return true
 	end
 
-	local function setViewProp(id: string?, skin: string?)
-		if vmItemId == id then
+	local function setViewProp(id: string?, skin: string?, burning: boolean?)
+		local wantBurn = burning == true
+		if vmItemId == id and vmBurn == wantBurn then
 			if vmSkin ~= skin and vmProp and id then
 				vmSkin = skin
 				Painter.paint(vmProp, id, skin)
 			end
 			return
 		end
-		vmItemId, vmSkin = id, skin
+		vmItemId, vmSkin, vmBurn = id, skin, wantBurn
 		if vmProp then
 			vmProp:Destroy()
 			vmProp = nil
@@ -471,6 +474,27 @@ function Hands.new(state: any, act: any)
 			end
 		end
 		addLightFX(clone, id, item)
+		if wantBurn and clone.PrimaryPart and not clone:FindFirstChildOfClass("PointLight", true) then
+			local att = Instance.new("Attachment")
+			att.Name = "BurnSpot"
+			att.Position = Vector3.new(0, 1.1, 0)
+			att.Parent = clone.PrimaryPart
+			local pl = Instance.new("PointLight")
+			pl.Color = Color3.fromRGB(255, 146, 56)
+			pl.Brightness = 2.0
+			pl.Range = 22
+			pl.Parent = att
+			local fire = Instance.new("ParticleEmitter")
+			fire.Texture = "rbxasset://textures/particles/fire_main.dds"
+			fire.Color = ColorSequence.new(Color3.fromRGB(255, 224, 128), Color3.fromRGB(220, 62, 16))
+			fire.LightEmission = 1
+			fire.Size = NumberSequence.new(0.28, 0.04)
+			fire.Lifetime = NumberRange.new(0.2, 0.42)
+			fire.Rate = 28
+			fire.Speed = NumberRange.new(1, 2.4)
+			fire.LockedToPart = true
+			fire.Parent = att
+		end
 		if skin then
 			Painter.paint(clone, id, skin)
 		end
@@ -611,8 +635,10 @@ function Hands.new(state: any, act: any)
 				busy = now + 0.5
 				return act.say("Out of stamina", "red")
 			end
+			swingPower = false
+			swingDur = item.seconds :: number
 			swingAt, landed = now, false
-			busy = now + item.seconds :: number
+			busy = now + swingDur
 			act.send("swing")
 			if item.tank then
 				if not motor or not motor.Parent then
@@ -632,6 +658,27 @@ function Hands.new(state: any, act: any)
 		if on then
 			start()
 		end
+	end
+	function self.powerSwing()
+		local stack, item, held = holding()
+		local now = os.clock()
+		if not stack or not item or not held or not item.effort or item.ammo or item.tank or now < busy or now < reloadFrom + reloadFor then
+			return
+		end
+		if stack.wear == 0 then
+			return act.say(`{item.name} is broken`, "red")
+		end
+		local needStam = (item.effort :: number) * 1.85
+		if state.stamina < needStam then
+			busy = now + 0.45
+			return act.say("Not enough stamina for Power Attack", "red")
+		end
+		swingPower = true
+		swingDur = (item.seconds :: number) * 1.32
+		swingAt, landed = now, false
+		busy = now + swingDur
+		act.send("powerSwing")
+		Sounds.play("swing", (vmProp and vmProp.PrimaryPart or held.PrimaryPart) :: BasePart, 0.72)
 	end
 	function self.aim(on: boolean)
 		aiming = on
@@ -790,18 +837,19 @@ function Hands.new(state: any, act: any)
 			) * CFrame.Angles(sway.Y * 0.8 * swayScale, -sway.X * 0.8 * swayScale, 0)
 			local act2, loading = CFrame.identity, 0
 			if item.effort then
-				local t = (now - swingAt) / (item.seconds :: number)
+				local t = (now - swingAt) / math.max(0.15, swingDur)
 				act2 = if t < 1 then along(moves, t) else CFrame.identity
 				if not landed and t >= CONTACT then
 					landed = true
-					local hit = look(item.reach :: number, 0, true)
+					local reachBonus = if swingPower then 1.25 else 0
+					local hit = look((item.reach :: number) + reachBonus, 0, true)
 					if hit then
 						local kind = kindOf(hit.Instance)
 						puff(hit.Position, hit.Normal, kind)
 						if kind == "body" and hit.Instance.Name:find("^Head") then
 							Sounds.play("headshot", camera)
 						end
-						act.send("hit", hit.Instance, hit.Position, act.digs.cell())
+						act.send("hit", hit.Instance, hit.Position, act.digs.cell(), swingPower)
 						act.struck(hit.Instance)
 					end
 				end
@@ -815,8 +863,10 @@ function Hands.new(state: any, act: any)
 
 			local scopedIn = item.optic == "scope" and aim > 0.78
 			local gripWorld = camera.CFrame * offset * AWAY:Lerp(CFrame.identity, rise) * pose * act2
+			local curStack = state.belt[state.held]
+			local hasBurnMod = curStack and curStack.mods and table.find(curStack.mods, "mod_burningshaft") ~= nil
 			if ensureViewmodel(character) then
-				setViewProp(id, held:GetAttribute("Skin") :: string?)
+				setViewProp(id, held:GetAttribute("Skin") :: string?, hasBurnMod)
 				if vmProp then
 					vmProp:PivotTo(gripWorld)
 					for _, d in vmProp:GetDescendants() do

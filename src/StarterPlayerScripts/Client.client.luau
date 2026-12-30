@@ -15,6 +15,7 @@ local UI = ReplicatedStorage:WaitForChild("UI")
 local Kit = require(UI:WaitForChild("Kit"))
 local Game = ReplicatedStorage:WaitForChild("Game")
 local Town = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Town"))
+local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
 local Items = require(Game:WaitForChild("Items"))
 local Building = require(Game:WaitForChild("Building"))
 local Progression = require(Game:WaitForChild("Progression"))
@@ -22,6 +23,7 @@ local BuildPreview = require(Game:WaitForChild("BuildPreview"))
 local DigPreview = require(Game:WaitForChild("DigPreview"))
 local Hands = require(Game:WaitForChild("Hands"))
 local Rolling = require(Game:WaitForChild("Rolling"))
+local Critters = require(Game:WaitForChild("Critters"))
 local Painter = require(ReplicatedStorage:WaitForChild("Cosmetics"):WaitForChild("Painter"))
 local Sounds = require(Game:WaitForChild("Sounds"))
 local ZombieFX = require(Game:WaitForChild("ZombieFX"))
@@ -572,8 +574,12 @@ local function lookAround()
 		local vName = (focusVehicle:GetAttribute("VehicleName") or "Vehicle") :: string
 		local fuel = (focusVehicle:GetAttribute("Fuel") or 0) :: number
 		local fuelMax = (focusVehicle:GetAttribute("FuelMax") or 0) :: number
+		local hp = (focusVehicle:GetAttribute("Health") or 100) :: number
+		local maxHp = (focusVehicle:GetAttribute("MaxHealth") or 100) :: number
+		local hullPct = math.round(hp / math.max(1, maxHp) * 100)
 		local fuelStr = if fuelMax > 0 then `Fuel {math.round(fuel / fuelMax * 100)}%` else "Pedal Power"
-		hud.look(`Drive {vName} ({fuelStr})`, "[T] Trunk  ·  [R] Refuel  ·  [P] Pack Up", true)
+		local repStr = if hullPct < 100 then "  ·  [V] Repair" else ""
+		hud.look(`Drive {vName} ({fuelStr} · Hull {hullPct}%)`, `[T] Trunk  ·  [R] Refuel{repStr}  ·  [P] Pack Up`, true)
 		return
 	end
 
@@ -601,8 +607,29 @@ local function lookAround()
 			local loadW = (focusBase:GetAttribute("GenLoad") or 0) :: number
 			hud.look(`{if on then "Stop" else "Start"} Generator (Fuel {fuel}/200 · {loadW}W/300W)`, if packable(focusBase) then "Hold [E] to pick up · Gas Can refuels · Wire Tool connects traps" else "Hold a Gas Can to refuel · Use a Wire Tool to connect traps")
 			return
+		elseif piece and piece.station == "dew" then
+			local wCount = (focusBase:GetAttribute("DewWater") or 0) :: number
+			hud.look(`Collect Dew Collector ({wCount}/4 Boiled Water)`, "Passively condenses clean water outdoors · Hold [E] to pick up")
+			return
+		elseif piece and piece.station == "farm" then
+			local crop = (focusBase:GetAttribute("FarmCrop") or "") :: string
+			local stage = (focusBase:GetAttribute("FarmStage") or 0) :: number
+			if crop == "" then
+				hud.look("Plant Seed on Farm Plot", "Hold Corn, Yucca, or Herb Seeds and press [E]")
+			elseif stage >= 100 then
+				hud.look(`Harvest {crop:sub(1, 1):upper() .. crop:sub(2)} (READY!)`, "Yields 3x Crop + 1x Seed")
+			else
+				hud.look(`Farm Plot: {crop:sub(1, 1):upper() .. crop:sub(2)} ({stage}%)`, "Growing outdoors...")
+			end
+			return
 		elseif piece and piece.station then
-			hud.look(`Use {piece.name}`, upNote or if packable(focusBase) then "Hold [E] to pick up" else "Crafting Station")
+			local stUpg = focusBase:GetAttribute("StationUpgrade") :: string?
+			local upgBadge = if stUpg == "pot" then " [Cooking Pot]" elseif stUpg == "crucible" then " [Crucible]" else ""
+			local sub = if piece.station == "campfire" and stUpg ~= "pot" then "Hold Cooking Pot + [E] to upgrade · Hold [E] to pick up"
+				elseif piece.station == "forge" and stUpg ~= "crucible" then "Hold Crucible + [E] to upgrade · Hold [E] to pick up"
+				elseif packable(focusBase) then "Hold [E] to pick up"
+				else "Crafting Station"
+			hud.look(`Use {piece.name}{upgBadge}`, upNote or sub)
 			return
 		elseif piece and piece.storage then
 			hud.look(`Open {piece.name}`, upNote)
@@ -627,8 +654,14 @@ local function lookAround()
 	elseif def and def.station and (not def.loot or (thing and thing:GetAttribute("Empty"))) then
 		hud.look(`Use {def.name}`, "Crafting Station")
 	elseif def and thing then
-		local note = if thing:GetAttribute("Empty") then "Empty" elseif thing:GetAttribute("Searched") then "Searched" else nil
-		hud.look(`Search {def.name}`, note)
+		if thing:GetAttribute("Locked") == true then
+			local tier = (thing:GetAttribute("LockTier") or 1) :: number
+			local hasPick = Items.count(state.bag, "lockpick") + Items.count(state.belt, "lockpick") > 0
+			hud.look(`Pick Lock: {def.name} (Tier {tier})`, if hasPick then "Uses Lockpick (Quiet) — or throw Timed Charge (C4)" else "LOCKED · Craft Lockpicks or throw Timed Charge (C4)")
+		else
+			local note = if thing:GetAttribute("Empty") then "Empty" elseif thing:GetAttribute("Searched") then "Searched" else nil
+			hud.look(`Search {def.name}`, note)
+		end
 	elseif digs and digs.hint() then
 		hud.lookRaw(digs.hint())
 	else
@@ -769,7 +802,13 @@ local function secondary(on: boolean)
 	local stack = state.belt[state.held]
 	local item = stack and Items.ALL[stack.id]
 	if item and item.upgradePower and focusBase then
-		send("upgrade", focusBase)
+		if on then
+			send("upgrade", focusBase)
+		end
+		return
+	end
+	if on and item and item.effort and not item.ammo and not item.tank then
+		hands.powerSwing()
 		return
 	end
 	hands.aim(on)
@@ -983,6 +1022,27 @@ bind("VehicleTrunk", { Enum.KeyCode.T }, function()
 end)
 bind("VehiclePack", { Enum.KeyCode.P }, function()
 	vehicleAct("pack")
+end)
+bind("VehicleRepair", { Enum.KeyCode.V }, function()
+	vehicleAct("repair")
+end)
+bind("GyroClimb", { Enum.KeyCode.E }, function()
+	if free() and state.driving and state.driving.flying then
+		send("vehicle", "climb", 1)
+	end
+end, function()
+	if state.driving and state.driving.flying then
+		send("vehicle", "climb", 0)
+	end
+end)
+bind("GyroDescend", { Enum.KeyCode.Q }, function()
+	if free() and state.driving and state.driving.flying then
+		send("vehicle", "climb", -1)
+	end
+end, function()
+	if state.driving and state.driving.flying then
+		send("vehicle", "climb", 0)
+	end
 end)
 bind("Headlights", { Enum.KeyCode.F }, lights)
 bind("Drop", { Enum.KeyCode.G }, function()
@@ -1268,6 +1328,17 @@ local HEAR: { [string]: (...any) -> () } = {
 			menus.refresh()
 		end
 	end,
+	squad = function(sq: any)
+		state.squad = sq
+		if menus then
+			menus.refresh()
+		end
+	end,
+	hordeRecap = function(stats: any)
+		if hud then
+			hud.showRecap(stats)
+		end
+	end,
 }
 
 setScene()
@@ -1310,6 +1381,12 @@ local function readPlayerAdminAttrs()
 	state.buffCoffee = (player:GetAttribute("BuffCoffee") or 0) :: number
 	state.buffMask = (player:GetAttribute("BuffMask") or 0) :: number
 	state.buffSnack = (player:GetAttribute("BuffSnack") or 0) :: number
+	state.buffWarm = (player:GetAttribute("BuffWarm") or 0) :: number
+	state.buffCool = (player:GetAttribute("BuffCool") or 0) :: number
+	state.tempC = (player:GetAttribute("TempC") or state.tempC or 9) :: number
+	state.coldRisk = player:GetAttribute("ColdRisk") == true
+	state.heatRisk = player:GetAttribute("HeatRisk") == true
+	state.chunkHeat = (player:GetAttribute("ChunkHeat") or 0) :: number
 	state.questText = (player:GetAttribute("QuestText") or "") :: string
 	if hud then
 		hud.refresh()
@@ -1318,7 +1395,7 @@ local function readPlayerAdminAttrs()
 		admin.refresh()
 	end
 end
-for _, attr in { "IsAdmin", "GodMode", "InfAmmo", "SpeedMult", "Kills", "Crouching", "Bleed", "Infection", "BrokenLeg", "BuffCoffee", "BuffMask", "BuffSnack", "QuestText" } do
+for _, attr in { "IsAdmin", "GodMode", "InfAmmo", "SpeedMult", "Kills", "Crouching", "Bleed", "Infection", "BrokenLeg", "BuffCoffee", "BuffMask", "BuffSnack", "BuffWarm", "BuffCool", "TempC", "ColdRisk", "HeatRisk", "ChunkHeat", "QuestText" } do
 	player:GetAttributeChangedSignal(attr):Connect(readPlayerAdminAttrs)
 end
 readPlayerAdminAttrs()
@@ -1373,6 +1450,7 @@ local function readWorldAttrs()
 	state.autoSpawn = ReplicatedStorage:GetAttribute("AutoSpawn") ~= false
 	state.freezeAI = ReplicatedStorage:GetAttribute("FreezeAI") == true
 	state.pauseClock = ReplicatedStorage:GetAttribute("PauseClock") == true
+	state.weather = (ReplicatedStorage:GetAttribute("Weather") or "clear") :: string
 
 	local hh = math.floor(state.clockHour) % 24
 	local mm = math.floor((state.clockHour % 1) * 60)
@@ -1394,7 +1472,7 @@ local function readWorldAttrs()
 		admin.refresh()
 	end
 end
-for _, attr in { "Day", "ClockHour", "HordeEvery", "Horde", "HordeWave", "HordeWaves", "HordeLeft", "ZombieCount", "BaseBlocks", "BaseSpikes", "AutoSpawn", "FreezeAI", "PauseClock", "WorldRunning" } do
+for _, attr in { "Day", "ClockHour", "HordeEvery", "Horde", "HordeWave", "HordeWaves", "HordeLeft", "ZombieCount", "BaseBlocks", "BaseSpikes", "AutoSpawn", "FreezeAI", "PauseClock", "WorldRunning", "Weather" } do
 	ReplicatedStorage:GetAttributeChangedSignal(attr):Connect(readWorldAttrs)
 end
 readWorldAttrs()
@@ -1415,6 +1493,10 @@ RunService.PreSimulation:Connect(function(dt)
 	local vehicles = workspace:FindFirstChild("Vehicles")
 	if vehicles then
 		Rolling(vehicles, camera.CFrame.Position, dt)
+	end
+	local wildlife = workspace:FindFirstChild("Wildlife")
+	if wildlife then
+		Critters(wildlife, camera.CFrame.Position, dt)
 	end
 end)
 local lookWait = 0
@@ -1449,6 +1531,10 @@ RunService.RenderStepped:Connect(function(dt)
 				speed = seatVeh:GetAttribute("Speed") or 0,
 				fuel = seatVeh:GetAttribute("Fuel") or 0,
 				fuelMax = seatVeh:GetAttribute("FuelMax") or 0,
+				hp = seatVeh:GetAttribute("Health") or 100,
+				maxHp = seatVeh:GetAttribute("MaxHealth") or 100,
+				flying = seatVeh:GetAttribute("Flying") == true,
+				alt = seatVeh:GetAttribute("Altitude") or 0,
 				lights = seatVeh:GetAttribute("Lights") == true,
 			}
 			if prevNull then
@@ -1473,10 +1559,29 @@ RunService.RenderStepped:Connect(function(dt)
 	if locWait <= 0 and myRoot then
 		locWait = 0.5
 		local pName, pSkulls, pTemp, cityId = Town.infoAt(myRoot.Position.X, myRoot.Position.Z)
-		if pName ~= state.place or pSkulls ~= state.skulls or pTemp ~= state.tempC then
-			state.place, state.skulls, state.tempC = pName, pSkulls, pTemp
+		local srvTemp = player:GetAttribute("TempC")
+		local liveTemp = if type(srvTemp) == "number" then srvTemp else pTemp
+		if pName ~= state.place or pSkulls ~= state.skulls or liveTemp ~= state.tempC then
+			state.place, state.skulls, state.tempC = pName, pSkulls, liveTemp
 			if hud then
 				hud.refresh()
+			end
+		end
+		-- Live Biome Weather Atmosphere (Ash Storms in Burnt/Wasteland, Blizzard fog in Snow)
+		local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+		if atm and not state.horde then
+			local reg = Gen.region(myRoot.Position.X, myRoot.Position.Z)
+			if state.weather == "ashstorm" and (reg == "burnt" or reg == "waste") then
+				atm.Density = 0.58
+				atm.Color = Color3.fromRGB(142, 118, 96)
+				atm.Haze = 4.2
+			elseif state.weather == "blizzard" and reg == "snow" then
+				atm.Density = 0.54
+				atm.Color = Color3.fromRGB(208, 224, 240)
+				atm.Haze = 3.8
+			else
+				atm.Density = 0.3
+				atm.Haze = 1.6
 			end
 		end
 		local town = nil :: any -- shown the way there until they have searched something
@@ -1500,7 +1605,7 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 	local zBearing = if state.horde and myRoot then ZombieFX.nearestBearing(myRoot.Position) else nil
-	local extra: { way: number?, drop: number?, quest: number?, town: number? } = {}
+	local extra: { way: number?, drop: number?, quest: number?, town: number?, bag: number?, squad: number? } = {}
 	if myRoot then
 		local function bearingTo(target: Vector3): number
 			local d = target - myRoot.Position
@@ -1512,6 +1617,10 @@ RunService.RenderStepped:Connect(function(dt)
 		local qPos = player:GetAttribute("QuestPos")
 		if typeof(qPos) == "Vector3" then
 			extra.quest = bearingTo(qPos)
+		end
+		local sqPin = player:GetAttribute("SquadPin")
+		if typeof(sqPin) == "Vector3" then
+			extra.squad = bearingTo(sqPin)
 		end
 		local bagPos = player:GetAttribute("BagPos")
 		if typeof(bagPos) == "Vector3" then

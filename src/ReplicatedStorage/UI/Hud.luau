@@ -122,6 +122,9 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	local bagPin = marker("bag", 0, rgb(255, 112, 96)) -- what they died with
 	local bagPinEntry = marks[#marks]
 	bagPin.Visible = false
+	local squadPin = marker("people", 0, rgb(92, 236, 174)) -- shared Co-op Squad waypoint
+	local squadPinEntry = marks[#marks]
+	squadPin.Visible = false
 
 	local clock = text(root, "", big, { Position = UDim2.fromOffset(middle - 200, 35), Size = UDim2.fromOffset(400, 24), TextXAlignment = CENTER }, true)
 	local alarm = text(root, "HORDE NIGHT", if compact then 20 else 26, { Position = UDim2.fromOffset(middle - 200, if compact then 54 else 60), Size = UDim2.fromOffset(400, 28), TextXAlignment = CENTER, TextColor3 = rgb(232, 52, 40) }, true)
@@ -179,6 +182,8 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	local infectPill, infectLbl = makePill(3, rgb(68, 122, 34))
 	local legPill, legLbl = makePill(4, rgb(176, 98, 28))
 	local buffPill, buffLbl = makePill(5, rgb(46, 112, 146))
+	local tempPill, tempLbl = makePill(6, rgb(56, 108, 168))
+	local heatPill, heatLbl = makePill(7, rgb(186, 92, 28))
 
 	-- The small map: above the bars, or on a touch screen beside them, clear of the walking thumb
 	local mini: any = nil
@@ -228,22 +233,49 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 	statusEdge.Transparency = 1
 	local statusLeft = 0
 
-	-- Vehicle Speedometer & Fuel Bar (visible while driving a vehicle)
+	-- Vehicle Speedometer, Fuel & Hull HP Bar (visible while driving a vehicle)
 	local vehBar = new("Frame", {
 		Name = "VehicleHUD",
-		Position = UDim2.fromOffset(w / 2 - 155, beltY - 68),
-		Size = UDim2.fromOffset(310, 44),
+		Position = UDim2.fromOffset(w / 2 - 165, beltY - 78),
+		Size = UDim2.fromOffset(330, 56),
 		BackgroundColor3 = rgb(24, 24, 22),
 		BackgroundTransparency = 0.2,
 		Visible = false,
 	}, field)
 	Kit.edge(vehBar, Kit.AMBER, 1)
-	local vehTitle = text(vehBar, "MOTORCYCLE", 16, { Position = UDim2.fromOffset(10, 3), Size = UDim2.fromOffset(145, 20), TextColor3 = Kit.AMBER })
-	local vehSpeed = text(vehBar, "0 km/h", 19, { Position = UDim2.new(1, -110, 0, 2), Size = UDim2.fromOffset(100, 22), TextXAlignment = RIGHT, TextColor3 = Kit.WHITE })
-	local vehFuelTrack = new("Frame", { Position = UDim2.fromOffset(10, 26), Size = UDim2.fromOffset(160, 10), BackgroundColor3 = rgb(14, 14, 13) }, vehBar)
+	local vehTitle = text(vehBar, "MOTORCYCLE", 16, { Position = UDim2.fromOffset(10, 3), Size = UDim2.fromOffset(165, 20), TextColor3 = Kit.AMBER })
+	local vehSpeed = text(vehBar, "0 km/h", 19, { Position = UDim2.new(1, -130, 0, 2), Size = UDim2.fromOffset(120, 22), TextXAlignment = RIGHT, TextColor3 = Kit.WHITE })
+	local vehFuelTrack = new("Frame", { Position = UDim2.fromOffset(10, 26), Size = UDim2.fromOffset(148, 9), BackgroundColor3 = rgb(14, 14, 13) }, vehBar)
 	Kit.edge(vehFuelTrack)
 	local vehFuelFill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(214, 146, 44) }, vehFuelTrack)
-	local vehFuelLbl = text(vehBar, "[F] Lights · [Space] Exit", 12, { Body = true, Position = UDim2.fromOffset(176, 23), Size = UDim2.fromOffset(128, 16), TextXAlignment = RIGHT, TextColor3 = rgb(186, 182, 172) })
+	local vehHpTrack = new("Frame", { Position = UDim2.fromOffset(166, 26), Size = UDim2.fromOffset(154, 9), BackgroundColor3 = rgb(14, 14, 13) }, vehBar)
+	Kit.edge(vehHpTrack)
+	local vehHpFill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(78, 178, 92) }, vehHpTrack)
+	local vehFuelLbl = text(vehBar, "[F] Lights · [Space] Exit", 12, { Body = true, Position = UDim2.fromOffset(10, 38), Size = UDim2.new(1, -20, 0, 15), TextXAlignment = CENTER, TextColor3 = rgb(186, 182, 172) })
+
+	-- Blood Moon Dawn Summary Card (pops at 04:00 dawn / horde clear)
+	local recapCard = new("Frame", {
+		Name = "BloodMoonRecap",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.44),
+		Size = UDim2.fromOffset(if compact then 320 else 410, 236),
+		BackgroundColor3 = rgb(20, 18, 18),
+		BackgroundTransparency = 0.08,
+		Visible = false,
+		ZIndex = 30,
+	}, root)
+	Kit.edge(recapCard, rgb(216, 62, 48), 2)
+	local recapTitle = text(recapCard, "BLOOD MOON SURVIVED", 24, { Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 28), TextXAlignment = CENTER, TextColor3 = Kit.AMBER, ZIndex = 31 })
+	local recapSub = text(recapCard, "DAWN BREAKS OVER THE WASTELAND", 13, { Body = true, Position = UDim2.fromOffset(14, 38), Size = UDim2.new(1, -28, 0, 18), TextXAlignment = CENTER, TextColor3 = rgb(186, 182, 174), ZIndex = 31 })
+	local recapBody = text(recapCard, "", 17, { Body = true, Position = UDim2.fromOffset(22, 66), Size = UDim2.new(1, -44, 0, 118), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = Kit.WHITE, ZIndex = 31 })
+	local recapClose = Kit.button(recapCard, if compact then 95 else 135, 192, 140, 34, function()
+		recapCard.Visible = false
+	end)
+	recapClose.ZIndex = 31
+	recapClose.BackgroundColor3 = rgb(58, 98, 42)
+	Kit.edge(recapClose, Kit.WHITE, 1)
+	text(recapClose, "CONTINUE", 16, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, ZIndex = 32 })
+	local recapLeft = 0
 
 	-- Ammo and pickups ----------------------------------------------------------
 	local ammoRight = if compact then beltX + beltW elseif touch then beltX + beltW - 24 else rightEdge
@@ -496,9 +528,41 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		if (state.buffCoffee or 0) > 0 then table.insert(buffs, `COF {state.buffCoffee}s`) end
 		if (state.buffMask or 0) > 0 then table.insert(buffs, `MASK {state.buffMask}s`) end
 		if (state.buffSnack or 0) > 0 then table.insert(buffs, `RUN {state.buffSnack}s`) end
+		if (state.buffWarm or 0) > 0 then table.insert(buffs, `WARM {state.buffWarm}s`) end
+		if (state.buffCool or 0) > 0 then table.insert(buffs, `COOL {state.buffCool}s`) end
 		buffPill.Visible = #buffs > 0
 		buffLbl.Text = table.concat(buffs, " · ")
 		buffPill.Size = UDim2.fromOffset(math.max(76, #buffLbl.Text * 8 + 14), 22)
+
+		local weather = state.weather or "clear"
+		if state.coldRisk then
+			tempPill.Visible = true
+			tempPill.BackgroundColor3 = rgb(52, 114, 178)
+			tempLbl.Text = if weather == "blizzard" then "BLIZZARD · COLD" else "FREEZING"
+			tempPill.Size = UDim2.fromOffset(if weather == "blizzard" then 118 else 82, 22)
+		elseif state.heatRisk then
+			tempPill.Visible = true
+			tempPill.BackgroundColor3 = rgb(196, 86, 36)
+			tempLbl.Text = if weather == "heatwave" then "HEATWAVE" else "SCORCHING"
+			tempPill.Size = UDim2.fromOffset(92, 22)
+		elseif weather == "ashstorm" then
+			tempPill.Visible = true
+			tempPill.BackgroundColor3 = rgb(118, 86, 62)
+			tempLbl.Text = "ASH STORM"
+			tempPill.Size = UDim2.fromOffset(88, 22)
+		else
+			tempPill.Visible = false
+		end
+
+		local cHeat = state.chunkHeat or 0
+		if cHeat >= 45 then
+			heatPill.Visible = true
+			heatPill.BackgroundColor3 = if cHeat >= 75 then rgb(188, 38, 32) else rgb(172, 108, 28)
+			heatLbl.Text = if cHeat >= 75 then `HEAT {cHeat}% · HOWLER!` else `HEAT {cHeat}%`
+			heatPill.Size = UDim2.fromOffset(if cHeat >= 75 then 128 else 80, 22)
+		else
+			heatPill.Visible = false
+		end
 		local tempC = state.tempC or 9
 		clock.Text = `DAY {if horde then tint(tostring(state.day), rgb(232, 48, 38)) else state.day}    {state.time}    {tempC}°C`
 		placeText.Text = state.place or "Harlow"
@@ -567,7 +631,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		vehBar.Visible = drv ~= nil
 		if drv then
 			vehTitle.Text = string.upper(drv.name or "VEHICLE")
-			vehSpeed.Text = `{drv.speed or 0} km/h`
+			vehSpeed.Text = if drv.flying then `{drv.speed or 0} km/h · {drv.alt or 0}m` else `{drv.speed or 0} km/h`
 			if (drv.fuelMax or 0) > 0 then
 				vehFuelFill.Size = UDim2.fromScale(math.clamp((drv.fuel or 0) / math.max(1, drv.fuelMax), 0, 1), 1)
 				vehFuelFill.BackgroundColor3 = if (drv.fuel or 0) < drv.fuelMax * 0.2 then Kit.RED else rgb(214, 146, 44)
@@ -575,12 +639,20 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 				vehFuelFill.Size = UDim2.fromScale(math.clamp((state.stamina or 100) / 100, 0, 1), 1)
 				vehFuelFill.BackgroundColor3 = rgb(168, 124, 34)
 			end
-			vehFuelLbl.Text = if touch then (if drv.lights then "Lights ON · Jump: exit" else "Lights OFF · Jump: exit") else named(if drv.lights then "[F] Lights ON · Exit: jump" else "[F] Lights OFF · Exit: jump")
+			local hpFrac = math.clamp((drv.hp or 100) / math.max(1, drv.maxHp or 100), 0, 1)
+			vehHpFill.Size = UDim2.fromScale(hpFrac, 1)
+			vehHpFill.BackgroundColor3 = if hpFrac < 0.35 then Kit.RED elseif hpFrac < 0.65 then Kit.AMBER else rgb(78, 178, 92)
+			local hullPct = math.round(hpFrac * 100)
+			if drv.flying then
+				vehFuelLbl.Text = `Hull {hullPct}%  ·  [E] Climb · [Q] Descend · [F] Lights`
+			else
+				vehFuelLbl.Text = if touch then `Hull {hullPct}% · Jump: exit` else named(`Hull {hullPct}%  ·  [F] Lights {if drv.lights then "ON" else "OFF"}  ·  Jump: exit`)
+			end
 		end
 	end
 
 	self.placeMap = placeMap
-	function self.step(dt: number, yaw: number, hordeBearing: number?, extraBearings: { way: number?, drop: number?, quest: number?, town: number?, bag: number? }?, at: Vector3?)
+	function self.step(dt: number, yaw: number, hordeBearing: number?, extraBearings: { way: number?, drop: number?, quest: number?, town: number?, bag: number?, squad: number? }?, at: Vector3?)
 		if mini and field.Visible then
 			mini.step(dt, at, yaw)
 		end
@@ -590,6 +662,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		local hasWay = extraBearings ~= nil and extraBearings.way ~= nil
 		local hasDrop = extraBearings ~= nil and extraBearings.drop ~= nil
 		local hasQuest = extraBearings ~= nil and extraBearings.quest ~= nil
+		local hasSquad = extraBearings ~= nil and extraBearings.squad ~= nil
 		if hasWay then
 			wayPinEntry[2] = (extraBearings :: any).way
 		end
@@ -598,6 +671,9 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		end
 		if hasQuest then
 			questPinEntry[2] = (extraBearings :: any).quest
+		end
+		if hasSquad then
+			squadPinEntry[2] = (extraBearings :: any).squad
 		end
 		local hasTown = extraBearings ~= nil and extraBearings.town ~= nil
 		if hasTown then
@@ -619,12 +695,20 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 				activePin = hasDrop
 			elseif mark[1] == questPin then
 				activePin = hasQuest
+			elseif mark[1] == squadPin then
+				activePin = hasSquad
 			elseif mark[1] == townPin or mark[1] == bagPin then
 				activePin = if mark[1] == townPin then hasTown else hasBag
 				x = math.clamp(x, 12 - compassW / 2, compassW / 2 - 12) -- behind you it waits at the end of the strip
 			end
 			mark[1].Visible = activePin and math.abs(x) < compassW / 2 - (if mark[3] == 1 then 11 else 2)
 			mark[1].Position = UDim2.fromOffset(compassW / 2 + x, mark[3])
+		end
+		if recapLeft > 0 then
+			recapLeft -= dt
+			if recapLeft <= 0 then
+				recapCard.Visible = false
+			end
 		end
 		if hurtLeft > 0 then
 			hurtLeft -= dt
@@ -665,6 +749,22 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 				placeFeed()
 			end
 		end
+	end
+
+	function self.showRecap(stats: any)
+		if type(stats) ~= "table" then
+			return
+		end
+		recapTitle.Text = `BLOOD MOON SURVIVED — DAY {stats.day or state.day}`
+		recapSub.Text = "04:00 DAWN · THE HORDE RETREATS"
+		recapBody.Text = table.concat({
+			`Waves Cleared:   {stats.waves or 1}`,
+			`Total Horde Kills:   {stats.kills or 0}   (Your Kills: {stats.myKills or 0})`,
+			`Total XP Earned:   +{stats.xp or 0} XP`,
+			`Base Blocks Lost:   {stats.blocksLost or 0}`,
+		}, "\n")
+		recapCard.Visible = true
+		recapLeft = 18
 	end
 
 	function self.say(words: string, color: Color3?)

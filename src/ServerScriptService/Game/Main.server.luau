@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Items = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Items"))
 local Building = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Building"))
+local VSpecs = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Vehicles"))
 local Progression = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Progression"))
 local Rules = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Rules"))
 local Survivor = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Survivor"))
@@ -29,6 +30,8 @@ local Electricity = require(script.Parent.Electricity)
 local Starts = require(script.Parent.Starts)
 local Bandits = require(script.Parent.Bandits)
 local Skins = require(script.Parent.Skins)
+local Wildlife = require(script.Parent.Wildlife)
+local Sleepers = require(script.Parent.Sleepers)
 
 local Tell = Instance.new("RemoteEvent")
 Tell.Name = "Tell"
@@ -61,8 +64,8 @@ type Job = { recipe: number, left: number, ends: number }
 type Data = {
 	belt: Items.Store, bag: Items.Store, armor: { [string]: Items.Stack }, held: number, queue: { Job }, open: Instance?,
 	prog: Progression.State,
-	playing: boolean, sprint: boolean, aim: boolean, crouch: boolean, tired: number, ready: number, swing: Items.Stack?, reloading: number, tokens: number, dirty: boolean,
-	bleed: number, infection: number, brokenLeg: number, buffMask: number, buffSnack: number, buffCoffee: number, lastFallVy: number,
+	playing: boolean, sprint: boolean, aim: boolean, crouch: boolean, tired: number, ready: number, swing: Items.Stack?, swingPower: boolean?, reloading: number, tokens: number, dirty: boolean,
+	bleed: number, infection: number, brokenLeg: number, buffMask: number, buffSnack: number, buffCoffee: number, buffWarm: number, buffCool: number, lastFallVy: number,
 	god: boolean, infAmmo: boolean, speedMult: number, fell: Vector3?, -- fell: where they died, until they are up again
 	save: string, -- new, loading, or what Save.load answered
 	entering: boolean, unsaved: boolean, -- unsaved: told their saves cannot be reached, and may play anyway
@@ -87,12 +90,138 @@ local function isAdmin(player: Player): boolean
 	return game.CreatorId > 0 and player.UserId == game.CreatorId
 end
 
--- World clock state (replicated via ReplicatedStorage attributes)
+-- World clock, weather, horde recap & Co-op Squads state
 local worldDay = 1
 local clockHour = 9.0 -- 0..24
 local hordeEvery = 7
 local pauseClock = false
 local hoursPerSec = 24 / (60 * 60)
+local currentWeather = "clear" -- "clear" | "ashstorm" | "blizzard" | "heatwave"
+local nextWeatherShift = 0
+ReplicatedStorage:SetAttribute("Weather", currentWeather)
+
+local hordeStats = { active = false, day = 1, waves = 0, kills = 0, xp = 0, blocksLost = 0, byPlayer = {} :: { [number]: number } }
+
+type Squad = { id: number, leader: number, members: { number }, pin: Vector3? }
+local nextSquadId = 1
+local squads: { [number]: Squad } = {}
+local playerSquad: { [number]: number } = {}
+local squadInvites: { [number]: { from: number, fromName: string, squadId: number, expires: number } } = {}
+
+local function sameSquad(u1: number, u2: number): boolean
+	local s1 = playerSquad[u1]
+	return s1 ~= nil and s1 == playerSquad[u2]
+end
+
+local function squadPeers(player: Player): { Player }
+	local sid = playerSquad[player.UserId]
+	local sq = if sid then squads[sid] else nil
+	if not sq then
+		return {}
+	end
+	local out = {}
+	for _, uid in sq.members do
+		if uid ~= player.UserId then
+			local p = Players:GetPlayerByUserId(uid)
+			if p then
+				table.insert(out, p)
+			end
+		end
+	end
+	return out
+end
+
+local function squadPayloadFor(player: Player): any
+	local sid = playerSquad[player.UserId]
+	local sq = if sid then squads[sid] else nil
+	local members = {}
+	if sq then
+		for _, uid in sq.members do
+			local p = Players:GetPlayerByUserId(uid)
+			if p then
+				local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+				table.insert(members, {
+					userId = uid,
+					name = p.Name,
+					leader = uid == sq.leader,
+					hp = if hum then math.round(hum.Health / math.max(1, hum.MaxHealth) * 100) else 0,
+					x = if root then math.round(root.Position.X) else 0,
+					z = if root then math.round(root.Position.Z) else 0,
+				})
+			end
+		end
+	end
+	local inv = squadInvites[player.UserId]
+	if inv and os.clock() > inv.expires then
+		squadInvites[player.UserId] = nil
+		inv = nil
+	end
+	local others = {}
+	for _, p in Players:GetPlayers() do
+		if p ~= player and not sameSquad(player.UserId, p.UserId) then
+			table.insert(others, { userId = p.UserId, name = p.Name })
+		end
+	end
+	return {
+		inSquad = sq ~= nil,
+		isLeader = sq ~= nil and sq.leader == player.UserId,
+		members = members,
+		pin = if sq and sq.pin then { x = math.round(sq.pin.X), y = math.round(sq.pin.Y), z = math.round(sq.pin.Z) } else nil,
+		invite = if inv then { from = inv.from, fromName = inv.fromName } else nil,
+		others = others,
+	}
+end
+
+local function syncSquadFor(player: Player)
+	if not player.Parent then
+		return
+	end
+	local sid = playerSquad[player.UserId]
+	local sq = if sid then squads[sid] else nil
+	player:SetAttribute("SquadPin", if sq and sq.pin then sq.pin else nil)
+	Tell:FireClient(player, "squad", squadPayloadFor(player))
+end
+
+local function syncSquadAll(sid: number?)
+	if sid and squads[sid] then
+		for _, uid in squads[sid].members do
+			local p = Players:GetPlayerByUserId(uid)
+			if p then
+				syncSquadFor(p)
+			end
+		end
+	else
+		for _, p in Players:GetPlayers() do
+			syncSquadFor(p)
+		end
+	end
+end
+
+local function leaveSquad(player: Player)
+	local uid = player.UserId
+	local sid = playerSquad[uid]
+	if not sid then
+		return
+	end
+	playerSquad[uid] = nil
+	local sq = squads[sid]
+	if sq then
+		local idx = table.find(sq.members, uid)
+		if idx then
+			table.remove(sq.members, idx)
+		end
+		if #sq.members == 0 then
+			squads[sid] = nil
+		else
+			if sq.leader == uid then
+				sq.leader = sq.members[1]
+			end
+			syncSquadAll(sid)
+		end
+	end
+	syncSquadFor(player)
+end
 -- none until the first survivor goes in; it is theirs, and it is saved under their key while this server holds it.
 local world = { state = "none", key = nil :: string?, host = 0, id = "", rules = Rules.clean(nil), lost = false,
 	people = {} :: { [string]: any }, missed = 0 } -- people: the newest copy of each survivor here, saved with the world
@@ -175,6 +304,8 @@ local function syncStatus(player: Player, data: Data)
 	player:SetAttribute("BuffCoffee", math.ceil(math.max(0, data.buffCoffee)))
 	player:SetAttribute("BuffMask", math.ceil(math.max(0, data.buffMask)))
 	player:SetAttribute("BuffSnack", math.ceil(math.max(0, data.buffSnack)))
+	player:SetAttribute("BuffWarm", math.ceil(math.max(0, data.buffWarm)))
+	player:SetAttribute("BuffCool", math.ceil(math.max(0, data.buffCool)))
 end
 
 local function syncArmor(player: Player)
@@ -228,7 +359,7 @@ local function clipMax(stack: Items.Stack, item: Items.Item): number
 	return if hasMod(stack, "mod_extmag") then math.ceil(base * 1.5) else base
 end
 
-local function addXp(player: Player, amount: number)
+local function addXp(player: Player, amount: number, noShare: boolean?)
 	local data = all[player]
 	if not data or amount <= 0 then
 		return
@@ -238,6 +369,9 @@ local function addXp(player: Player, amount: number)
 	local setXp = if fullSet == "scav" then 1.15 else 1.0
 	local gained = math.max(1, math.floor(amount * (1 + engRank * 0.10) * setXp + 0.5))
 	data.prog.xp += gained
+	if hordeStats.active then
+		hordeStats.xp += gained
+	end
 	local leveled = false
 	while data.prog.xp >= Progression.xpForNext(data.prog.level) do
 		data.prog.xp -= Progression.xpForNext(data.prog.level)
@@ -249,6 +383,18 @@ local function addXp(player: Player, amount: number)
 		say(player, `LEVEL UP! Level {data.prog.level} (+1 Skill Point)`, "green")
 	end
 	syncProg(player)
+	-- Co-op Squad nearby XP share (50% within 120 studs)
+	if not noShare then
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			for _, mate in squadPeers(player) do
+				local mRoot = mate.Character and mate.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if mRoot and (mRoot.Position - root.Position).Magnitude <= 120 then
+					addXp(mate, math.max(5, math.round(amount * 0.5)), true)
+				end
+			end
+		end
+	end
 end
 
 local function firstStep(player: Player, data: Data, id: string)
@@ -258,22 +404,26 @@ local function firstStep(player: Player, data: Data, id: string)
 	end
 end
 
-local function nearStation(player: Player, stationName: string): boolean
+local function nearStation(player: Player, stationName: string, upgradeReq: string?): boolean
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root then
 		return false
 	end
 	local params = OverlapParams.new()
-	params.MaxParts = 120
+	params.MaxParts = 140
 	local parts = workspace:GetPartBoundsInRadius(root.Position, 18, params)
 	for _, part in parts do
 		local blk = Base.getBlock(part)
 		if blk and blk.piece.station == stationName then
-			return true
+			if not upgradeReq or blk.upgradeMod == upgradeReq then
+				return true
+			end
 		end
-		local _, def = Items.thing(part)
-		if def and def.station == stationName then
-			return true
+		if not upgradeReq then
+			local _, def = Items.thing(part)
+			if def and def.station == stationName then
+				return true
+			end
 		end
 	end
 	return false
@@ -361,7 +511,7 @@ end
 -- May this survivor use and change what `owner` has built or owns? Themselves, their Roblox friends and their party may.
 -- So may whoever's world it is, once the owner has left, or nobody could ever clear up after a guest.
 local function trusted(player: Player, owner: number): boolean
-	if owner == player.UserId or all[player].friends[owner] then
+	if owner == player.UserId or all[player].friends[owner] or sameSquad(player.UserId, owner) then
 		return true
 	end
 	local other = Players:GetPlayerByUserId(owner)
@@ -427,11 +577,13 @@ local function heard(at: Vector3, radius: number, player: Player)
 	Bandits.alert(at, radius, player)
 end
 local function blast(at: Vector3, radius: number, damage: number, player: Player?, knock: number): number
-	return Zombies.blastArea(at, radius, damage, player, knock) + Bandits.blastArea(at, radius, damage, player)
+	return Zombies.blastArea(at, radius, damage, player, knock)
+		+ Bandits.blastArea(at, radius, damage, player)
+		+ Wildlife.blastArea(at, radius, damage, player)
 end
 
 -- One hit from a swing or a pellet, on whatever part the client says it struck.
-local function strike(player: Player, stack: Items.Stack, part: any, at: any, cell: any)
+local function strike(player: Player, stack: Items.Stack, part: any, at: any, cell: any, isPower: boolean?)
 	local item = Items.ALL[stack.id]
 	local head = player.Character and player.Character:FindFirstChild("Head") :: BasePart?
 	if not head or typeof(part) ~= "Instance" or typeof(at) ~= "Vector3" or at ~= at or not part:IsA("BasePart") or not part:IsDescendantOf(workspace) then
@@ -472,14 +624,24 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any, ce
 		if not Players:GetPlayerFromCharacter(body) then
 			local headshot = part.Name:find("^Head") ~= nil
 			local perkMult = if item.ammo then marksmanMult else brawlerMult
+			local powerMult = if isPower and not item.ammo then 1.75 else 1.0
+			local weightMod = not item.ammo and hasMod(stack, "mod_weightedhead")
+			local burnMod = not item.ammo and hasMod(stack, "mod_burningshaft")
+			local modDmgMult = if weightMod then 1.15 else 1.0
 			local isZ = Zombies.isZombie(body)
 			local isB = Bandits.isBandit(body)
+			local isW = Wildlife.isAnimal(body)
 			local sneak = data ~= nil and data.crouch and (isZ and Zombies.isUnaware(body, player) or isB and Bandits.isUnaware(body))
 			local sneakMult = if sneak then (if fullSet == "rogue" then 3.1 else 2.5) else 1
-			local dmg = math.round((item.damage :: number) * qMult * perkMult * sneakMult * (if headshot then 2.0 else 1))
+			local dmg = math.round((item.damage :: number) * qMult * perkMult * powerMult * modDmgMult * sneakMult * (if headshot then 2.0 else 1))
 			if isZ then
 				local radRem = hasMod(stack, "mod_radremover")
-				local killed, hp, maxHp, zName = Zombies.hurt(body, player, dmg, headshot, part, at, gap, radRem)
+				local stunProc = weightMod and (isPower == true or math.random() < 0.35)
+				local killed, hp, maxHp, zName = Zombies.hurt(body, player, dmg, headshot, part, at, gap, radRem, {
+					power = isPower == true,
+					burn = burnMod,
+					stun = stunProc,
+				})
 				Tell:FireClient(player, "zHit", zName, hp, maxHp, headshot, killed, sneak)
 				if killed then
 					local baseXp = math.max(40, math.round(maxHp * 0.45))
@@ -491,6 +653,19 @@ local function strike(player: Player, stack: Items.Stack, part: any, at: any, ce
 				Tell:FireClient(player, "zHit", name, hp, maxHp, headshot, killed, sneak)
 				if killed then
 					addXp(player, if headshot then 90 else 70)
+				end
+			elseif isW then
+				local killed, hp, maxHp, wName, drops, wxp = Wildlife.hurt(body, player, dmg, headshot, gap, stack.id)
+				Tell:FireClient(player, "zHit", wName, hp, maxHp, headshot, killed, sneak)
+				if killed then
+					addXp(player, wxp)
+					for _, st in drops do
+						local left = give(player, st)
+						if left > 0 then
+							st.n = left
+							World.drop(st, World.ground(head.Position + head.CFrame.LookVector * 3, { player.Character :: Instance }))
+						end
+					end
 				end
 			end -- anyone else standing there is a trader
 		end
@@ -1152,13 +1327,35 @@ function DO.open(player, data, thing)
 	if not reached(player, thing) then
 		return
 	end
+	if thing:GetAttribute("Locked") == true then
+		local hasPick = Items.count(data.bag, "lockpick") + Items.count(data.belt, "lockpick") > 0
+		if not hasPick then
+			return say(player, "LOCKED! Craft Lockpicks or throw a Timed Charge (C4) to breach it", "red")
+		end
+		local skill = (data.prog.perks.looter or 0) + (data.prog.perks.engineer or 0)
+		local unlocked, broke, msg = Sleepers.tryLockpick(thing, skill)
+		if broke then
+			if Items.remove(data.bag, "lockpick", 1) == 0 then
+				Items.remove(data.belt, "lockpick", 1)
+			end
+			sync(player)
+			heard(thing:GetPivot().Position, 20, player)
+			return say(player, msg, "red")
+		end
+		if not unlocked then
+			return say(player, msg, "red")
+		end
+		say(player, msg, "green")
+		addXp(player, 25)
+	end
 	local owner = thing:GetAttribute("Owner") or thing:GetAttribute("OwnerId")
 	if owner and not trusted(player, owner) then
 		return say(player, "That belongs to another survivor", "red")
 	end
 	local yours = thing:GetAttribute("Dropped") or thing:GetAttribute("BaseBlock") or thing:GetAttribute("Vehicle")
 	local fresh = not yours and not thing:GetAttribute("Searched")
-	local stage = playerLootStage(player, data)
+	local bonus = (thing:GetAttribute("StashBonus") :: number?) or 0
+	local stage = playerLootStage(player, data) + bonus
 	if World.inside(thing, stage) then
 		if fresh then
 			World.bonusMag(thing, (data.prog.perks.engineer or 0) * 0.04)
@@ -1368,6 +1565,10 @@ function DO.use(player, data, which, place)
 			data.buffMask = math.max(data.buffMask, item.buffDur or 180)
 		elseif item.buff == "snack" then
 			data.buffSnack = math.max(data.buffSnack, item.buffDur or 120)
+		elseif item.buff == "warm" then
+			data.buffWarm = math.max(data.buffWarm, item.buffDur or 180)
+		elseif item.buff == "cool" then
+			data.buffCool = math.max(data.buffCool, item.buffDur or 240)
 		end
 		syncStatus(player, data)
 		say(player, item.said, "green")
@@ -1476,8 +1677,13 @@ function DO.make(player, data, index, amount)
 			return say(player, `Requires {Progression.magazineName(magId)} Rank {req} (you have {have})`, "red")
 		end
 	end
-	if recipe.station and not nearStation(player, recipe.station) then
-		local stName = recipe.station:sub(1, 1):upper() .. recipe.station:sub(2)
+	if recipe.station and not nearStation(player, recipe.station, recipe.stationUpgrade) then
+		local stName = if recipe.station == "cementmixer" then "Cement Mixer" elseif recipe.station == "chemstation" then "Chemistry Station" else (recipe.station:sub(1, 1):upper() .. recipe.station:sub(2))
+		if recipe.stationUpgrade == "pot" then
+			return say(player, `Stand near a Campfire upgraded with a Cooking Pot to craft this`, "red")
+		elseif recipe.stationUpgrade == "crucible" then
+			return say(player, `Stand near a Forge upgraded with a Crucible to craft this`, "red")
+		end
 		return say(player, `Stand near a {stName} to craft this`, "red")
 	end
 	if #data.queue >= QUEUE then
@@ -1517,6 +1723,7 @@ function DO.swing(player, data)
 	data.ready = now + (item.seconds :: number) * 0.85 * gripMult
 	data.tired = now + 0.9
 	data.swing = stack
+	data.swingPower = false
 	player:SetAttribute("Stamina", stamina - effort)
 	local held = player.Character and player.Character:FindFirstChild("Held")
 	if held then
@@ -1524,18 +1731,43 @@ function DO.swing(player, data)
 	end
 end
 
-function DO.hit(player, data, part, at, cell)
+function DO.powerSwing(player, data)
+	local stack, now = data.belt[data.held], os.clock()
+	local item = stack and Items.ALL[stack.id]
+	local stamina = player:GetAttribute("Stamina") or 0
+	local gripMult = if hasMod(stack, "mod_grip") then 0.82 else 1.0
+	local effort = if item and item.effort then item.effort * 1.85 * math.max(0.42, (1 - (data.prog.perks.brawler or 0) * 0.08) * gripMult) else 0
+	if not stack or not item or not item.effort or item.ammo or item.tank or stack.wear == 0 or now < data.ready or stamina < effort then
+		return
+	end
+	data.ready = now + (item.seconds :: number) * 1.15 * gripMult
+	data.tired = now + 1.25
+	data.swing = stack
+	data.swingPower = true
+	player:SetAttribute("Stamina", stamina - effort)
+	local held = player.Character and player.Character:FindFirstChild("Held")
+	if held then
+		held:SetAttribute("Swing", workspace:GetServerTimeNow())
+	end
+end
+
+function DO.hit(player, data, part, at, cell, _powerFlag)
 	local stack = data.swing
-	if stack and stack == data.belt[data.held] and os.clock() < data.ready + 0.6 then
+	if stack and stack == data.belt[data.held] and os.clock() < data.ready + 0.7 then
+		local isPower = data.swingPower == true
 		data.swing = nil
+		data.swingPower = false
 		local drill = Items.ALL[stack.id].tank ~= nil
 		if drill and not data.infAmmo then
 			stack.fuel = math.max(0, (stack.fuel or 0) - 1)
 		end
 		wearDown(player, stack)
-		strike(player, stack, part, at, cell)
+		strike(player, stack, part, at, cell, isPower)
 		if typeof(at) == "Vector3" and at.Magnitude < 1e5 then
-			heard(at, if drill then 70 else 24, player)
+			heard(at, if drill then 72 elseif isPower then 34 else 24, player)
+			if drill then
+				Zombies.addHeat(at, 1.4, player)
+			end
 		end
 	end
 end
@@ -1552,10 +1784,31 @@ function DO.shoot(player, data, hits)
 		stack.clip = (stack.clip :: number) - 1
 	end
 	wearDown(player, stack)
-	for i = 1, item.pellets :: number do
-		local hit = hits[i]
-		if type(hit) == "table" then
-			strike(player, stack, hit[1], hit[2])
+	if item.explosive then
+		local hit = hits[1]
+		local impactPos: Vector3? = if type(hit) == "table" and typeof(hit[2]) == "Vector3" then hit[2] else nil
+		if impactPos and finite(impactPos.Magnitude) then
+			local qMult = Progression.damageMult(stack.grade)
+			local marksmanMult = 1 + (data.prog.perks.marksman or 0) * 0.12
+			local rDmg = math.round((item.damage :: number) * qMult * marksmanMult)
+			Tell:FireAllClients("boom", impactPos, "rocket")
+			heard(impactPos, 230, player)
+			Zombies.addHeat(impactPos, 18, player)
+			local kills = blast(impactPos, 24, rDmg, player, 185)
+			if kills > 0 then
+				addXp(player, kills * 55)
+			end
+			local breached = Sleepers.breachNear(impactPos, 14)
+			if breached > 0 then
+				say(player, `Rocket blasted open {breached} Locked Safe(s)!`, "green")
+			end
+		end
+	else
+		for i = 1, item.pellets :: number do
+			local hit = hits[i]
+			if type(hit) == "table" then
+				strike(player, stack, hit[1], hit[2])
+			end
 		end
 	end
 	local head = player.Character and player.Character:FindFirstChild("Head") :: BasePart?
@@ -1676,6 +1929,52 @@ function DO.throw(player, data, origin, dir)
 		task.delay(1.8, function()
 			if proj.Parent then
 				ignite(proj.Position)
+			end
+		end)
+	elseif kind == "c4" then
+		proj.Color = Color3.fromRGB(206, 54, 42)
+		proj.Size = Vector3.new(1.1, 0.55, 0.85)
+		proj.Shape = Enum.PartType.Block
+		local led = Instance.new("PointLight")
+		led.Color = Color3.fromRGB(255, 38, 28)
+		led.Brightness = 4
+		led.Range = 16
+		led.Parent = proj
+		local stuck = false
+		proj.Touched:Connect(function(hit)
+			if not stuck and not hit:IsDescendantOf(player.Character :: Instance) then
+				stuck = true
+				proj.Anchored = true
+				proj.CanCollide = false
+			end
+		end)
+		task.delay(3.0, function()
+			if not proj.Parent then
+				return
+			end
+			local pos = proj.Position
+			proj:Destroy()
+			Tell:FireAllClients("boom", pos, "c4")
+			heard(pos, 185, player)
+			Zombies.addHeat(pos, 26, player)
+			local breached = Sleepers.breachNear(pos, 14)
+			if breached > 0 then
+				say(player, `TIMED CHARGE BREACHED {breached} LOCKED SAFE(S)!`, "green")
+			end
+			local params = OverlapParams.new()
+			params.FilterType = Enum.RaycastFilterType.Include
+			params.FilterDescendantsInstances = { Base.folder() }
+			local seenBlk: { [Model]: boolean } = {}
+			for _, bp in workspace:GetPartBoundsInRadius(pos, 10, params) do
+				local blk = Base.getBlock(bp)
+				if blk and not seenBlk[blk.model] and trusted(player, blk.owner) then
+					seenBlk[blk.model] = true
+					Base.damage(blk.model, 950)
+				end
+			end
+			local kills = blast(pos, 18, 260, player, 160)
+			if kills > 0 then
+				addXp(player, kills * 55)
 			end
 		end)
 	else
@@ -1913,7 +2212,65 @@ function DO.interact(player, data, target)
 		end
 		local ok, msg = Electricity.interactGenerator(block.model, holdingGas, data.infAmmo, takeGas)
 		say(player, msg, if ok then "green" else "red")
+	elseif block.piece.station == "dew" then
+		local qty = Base.collectDew(block.model)
+		if qty <= 0 then
+			return say(player, "Dew Collector is condensing water outdoors — check back soon")
+		end
+		local left = give(player, Items.new("water", qty))
+		if left > 0 then
+			World.drop(Items.new("water", left), World.ground(head.Position + head.CFrame.LookVector * 3, { player.Character :: Instance }))
+		end
+		say(player, `Collected {qty}x Boiled Water from Dew Collector`, "green")
+	elseif block.piece.station == "farm" then
+		local held = data.belt[data.held]
+		local hItem = held and Items.ALL[held.id]
+		if hItem and hItem.plantCrop then
+			local ok, msg = Base.plantCrop(block.model, hItem.plantCrop)
+			if ok and not data.infAmmo then
+				held.n -= 1
+				if held.n <= 0 then
+					data.belt[data.held] = nil
+				end
+				sync(player)
+				equip(player)
+			end
+			say(player, msg, if ok then "green" else "red")
+		else
+			local cropId, qty, err = Base.harvestCrop(block.model)
+			if not cropId then
+				return say(player, err or "Hold Corn, Yucca, or Herb Seeds to plant on this Farm Plot")
+			end
+			local itemMap = { corn = "corn", yucca = "yuccafruit", herbs = "herbs" }
+			local seedMap = { corn = "corn_seed", yucca = "yucca_seed", herbs = "herbs_seed" }
+			local yieldId = itemMap[cropId] or "corn"
+			local seedId = seedMap[cropId] or "corn_seed"
+			local left1 = give(player, Items.new(yieldId, qty))
+			if left1 > 0 then
+				World.drop(Items.new(yieldId, left1), World.ground(head.Position, { player.Character :: Instance }))
+			end
+			local left2 = give(player, Items.new(seedId, 1))
+			if left2 > 0 then
+				World.drop(Items.new(seedId, left2), World.ground(head.Position, { player.Character :: Instance }))
+			end
+			addXp(player, 18)
+			say(player, `Harvested {qty}x {Items.ALL[yieldId].name} + 1x Seed!`, "green")
+		end
 	elseif block.piece.station then
+		local held = data.belt[data.held]
+		local hItem = held and Items.ALL[held.id]
+		if hItem and hItem.stationUpgrade and ((hItem.stationUpgrade == "pot" and block.piece.station == "campfire") or (hItem.stationUpgrade == "crucible" and block.piece.station == "forge")) then
+			local ok, msg = Base.installStationUpgrade(block.model, hItem.stationUpgrade)
+			if ok and not data.infAmmo then
+				held.n -= 1
+				if held.n <= 0 then
+					data.belt[data.held] = nil
+				end
+				sync(player)
+				equip(player)
+			end
+			return say(player, msg, if ok then "green" else "red")
+		end
 		Tell:FireClient(player, "station", block.piece.station)
 	elseif block.piece.storage then
 		data.open = block.model
@@ -1969,8 +2326,10 @@ function DO.deployVehicle(player, data)
 	fwd = if fwd.Magnitude > 0.05 then fwd.Unit else Vector3.new(0, 0, -1)
 	local spawnPos = root.Position + fwd * 12
 	local yaw = math.atan2(-fwd.X, -fwd.Z) + math.pi * 0.5
+	local spec = VSpecs.SPECS[item.vehicle]
+	local startHp = if spec and stack.wear then math.round(spec.maxHp * stack.wear) else nil
 	local m, err = Vehicles.spawn(player, item.vehicle, spawnPos, yaw, player.UserId, stack.fuel,
-		if data.infAmmo then nil else stack.uid, stack.skin) -- with infinite items the one in hand stays, and keeps its mark
+		if data.infAmmo then nil else stack.uid, stack.skin, startHp) -- with infinite items the one in hand stays, and keeps its mark
 	if not m then
 		return say(player, err or "Could not deploy vehicle", "red")
 	end
@@ -1991,6 +2350,9 @@ function DO.vehicle(player, data, action, target)
 	end
 	if action == "lights" then
 		Vehicles.toggleLights(player)
+		return
+	elseif action == "climb" and type(target) == "number" then
+		Vehicles.setClimb(player, target)
 		return
 	end
 	if typeof(target) ~= "Instance" then
@@ -2035,13 +2397,30 @@ function DO.vehicle(player, data, action, target)
 		end
 		local ok, msg = Vehicles.refuel(entry.model, 65)
 		say(player, msg, if ok then "green" else "red")
+	elseif action == "repair" then
+		if entry.hp >= entry.spec.maxHp - 1 then
+			return say(player, `{entry.spec.name} is already at full hull HP`)
+		end
+		if not data.infAmmo then
+			local took = Items.remove(data.bag, "repairkit", 1)
+			if took == 0 then
+				took = Items.remove(data.belt, "repairkit", 1)
+			end
+			if took == 0 then
+				return say(player, "Need a Repair Kit to fix vehicle hull", "red")
+			end
+			sync(player)
+		end
+		local ok, msg = Vehicles.repair(entry.model, 0.55)
+		say(player, msg, if ok then "green" else "red")
 	elseif action == "pack" then
-		local kind, err, fuel, uid, skin = Vehicles.packUp(entry.model)
+		local kind, err, fuel, uid, skin, hpFrac = Vehicles.packUp(entry.model)
 		if not kind then
 			return say(player, err or "Cannot pack vehicle", "red")
 		end
 		local packed = Items.new(kind, 1)
 		packed.fuel = fuel -- so packing it up is not a free refill
+		packed.wear = hpFrac
 		packed.uid, packed.skin = uid, skin
 		if give(player, packed) > 0 then
 			World.drop(packed, World.ground(root.Position + Vector3.new(0, 2, 0), { player.Character :: Instance }))
@@ -2151,7 +2530,7 @@ function DO.trader(player, data, action, traderId, arg)
 		say(player, msg, if ok then nil else "red")
 		Tell:FireClient(player, "trader", Traders.payload(player, traderId))
 	elseif action == "turnIn" then
-		local ok, msg, dukes, xp, rewards = Traders.turnIn(player, data.prog.mags)
+		local ok, msg, dukes, xp, rewards = Traders.turnIn(player, traderId, data.prog.mags)
 		if not ok then
 			return say(player, msg, "red")
 		end
@@ -2168,6 +2547,98 @@ function DO.trader(player, data, action, traderId, arg)
 		syncProg(player)
 		say(player, msg, "green")
 		Tell:FireClient(player, "trader", Traders.payload(player, traderId))
+	end
+end
+
+-- CO-OP SQUAD / PARTY ACTIONS ----------------------------------------------------------------------------
+function DO.squad(player, _, action, arg)
+	if type(action) ~= "string" then
+		return
+	end
+	if action == "sync" then
+		syncSquadFor(player)
+	elseif action == "invite" and type(arg) == "number" then
+		local target = Players:GetPlayerByUserId(arg)
+		if not target or target == player then
+			return say(player, "Survivor not found on server", "red")
+		end
+		if sameSquad(player.UserId, target.UserId) then
+			return say(player, `{target.Name} is already in your Squad`)
+		end
+		local sid = playerSquad[player.UserId]
+		if not sid then
+			sid = nextSquadId
+			nextSquadId += 1
+			squads[sid] = { id = sid, leader = player.UserId, members = { player.UserId }, pin = nil }
+			playerSquad[player.UserId] = sid
+		elseif squads[sid].leader ~= player.UserId then
+			return say(player, "Only the Squad leader can send invites", "red")
+		end
+		if #squads[sid].members >= 4 then
+			return say(player, "Squad is full (max 4 survivors)", "red")
+		end
+		squadInvites[target.UserId] = { from = player.UserId, fromName = player.Name, squadId = sid, expires = os.clock() + 45 }
+		say(player, `Sent Squad invite to {target.Name}`, "green")
+		say(target, `{player.Name} invited you to their Squad! Open [Tab] → SQUAD to accept`, "green")
+		syncSquadFor(player)
+		syncSquadFor(target)
+	elseif action == "accept" then
+		local inv = squadInvites[player.UserId]
+		if not inv or os.clock() > inv.expires then
+			squadInvites[player.UserId] = nil
+			return say(player, "No pending Squad invite", "red")
+		end
+		squadInvites[player.UserId] = nil
+		local sq = squads[inv.squadId]
+		if not sq or #sq.members >= 4 then
+			return say(player, "Squad is no longer available", "red")
+		end
+		leaveSquad(player)
+		table.insert(sq.members, player.UserId)
+		playerSquad[player.UserId] = sq.id
+		for _, uid in sq.members do
+			local p = Players:GetPlayerByUserId(uid)
+			if p then
+				say(p, `{player.Name} joined the Squad! (Shared LCB, Quests, Compass Pins & Kill XP)`, "green")
+			end
+		end
+		syncSquadAll(sq.id)
+	elseif action == "decline" then
+		squadInvites[player.UserId] = nil
+		syncSquadFor(player)
+		say(player, "Declined Squad invite")
+	elseif action == "leave" then
+		leaveSquad(player)
+		say(player, "Left the Squad")
+	elseif action == "kick" and type(arg) == "number" then
+		local sid = playerSquad[player.UserId]
+		local sq = if sid then squads[sid] else nil
+		if not sq or sq.leader ~= player.UserId or arg == player.UserId then
+			return
+		end
+		local target = Players:GetPlayerByUserId(arg)
+		if target then
+			leaveSquad(target)
+			say(target, "You were removed from the Squad", "red")
+		end
+	elseif action == "pin" then
+		local sid = playerSquad[player.UserId]
+		local sq = if sid then squads[sid] else nil
+		if not sq then
+			return say(player, "Join or form a Squad to share compass pins", "red")
+		end
+		if typeof(arg) == "Vector3" and finite(arg.Magnitude) then
+			sq.pin = arg
+			for _, uid in sq.members do
+				local p = Players:GetPlayerByUserId(uid)
+				if p then
+					say(p, `{player.Name} set a shared Squad waypoint on compass & map`, "green")
+				end
+			end
+		else
+			sq.pin = nil
+		end
+		syncSquadAll(sq.id)
 	end
 end
 
@@ -2479,8 +2950,8 @@ local function join(player: Player)
 	local fresh: Data = {
 		belt = {}, bag = {}, armor = {}, held = 1, queue = {}, open = nil,
 		prog = Progression.defaultState(),
-		playing = false, sprint = false, aim = false, crouch = false, tired = 0, ready = 0, swing = nil, reloading = 0, tokens = 40, dirty = false,
-		bleed = 0, infection = 0, brokenLeg = 0, buffMask = 0, buffSnack = 0, buffCoffee = 0, lastFallVy = 0,
+		playing = false, sprint = false, aim = false, crouch = false, tired = 0, ready = 0, swing = nil, swingPower = false, reloading = 0, tokens = 40, dirty = false,
+		bleed = 0, infection = 0, brokenLeg = 0, buffMask = 0, buffSnack = 0, buffCoffee = 0, buffWarm = 0, buffCool = 0, lastFallVy = 0,
 		god = false, infAmmo = false, speedMult = 1, fell = nil,
 		save = "new", entering = false, unsaved = false, home = nil, stamp = 0, was = nil, spot = nil, health = nil, friends = {}, spared = 0,
 		look = Survivor.clean(nil), settings = Rules.pick(Rules.SETTINGS, nil), changed = false,
@@ -2514,6 +2985,10 @@ local function join(player: Player)
 	player:SetAttribute("Kills", 0)
 	task.spawn(readSurvivor, player, fresh)
 	local function spawned(character: Model)
+		if not character:GetAttribute("Survivor") then -- came in before the body above was ready, and nothing can be held with a Roblox avatar
+			task.defer(player.LoadCharacterAsync, player)
+			return
+		end
 		local data = all[player]
 		local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 		character:WaitForChild("RightHand")
@@ -2556,10 +3031,8 @@ local function join(player: Player)
 	end
 	player.CharacterAdded:Connect(spawned)
 	local character = player.Character
-	if character and character:GetAttribute("Survivor") then
+	if character then
 		spawned(character)
-	elseif character then
-		player:LoadCharacterAsync() -- came in before the body above was ready
 	end
 end
 Players.PlayerAdded:Connect(join)
@@ -2580,6 +3053,8 @@ Players.PlayerRemoving:Connect(function(player)
 		end
 	end
 	Traders.cleanupPlayer(player)
+	leaveSquad(player)
+	squadInvites[player.UserId] = nil
 	Guard.forget(player)
 end)
 
@@ -2595,6 +3070,9 @@ end)
 
 Base.setHooks(
 	function(pos: Vector3, made: string)
+		if hordeStats.active then
+			hordeStats.blocksLost += 1
+		end
 		Tell:FireAllClients("collapsed", pos, made)
 	end,
 	function(pos: Vector3, radius: number, damage: number)
@@ -2602,6 +3080,33 @@ Base.setHooks(
 		Bandits.blastArea(pos, radius, damage)
 	end
 )
+
+local function beginHordeTracking()
+	hordeStats.active = true
+	hordeStats.day = worldDay
+	hordeStats.waves = 1
+	hordeStats.kills = 0
+	hordeStats.xp = 0
+	hordeStats.blocksLost = 0
+	table.clear(hordeStats.byPlayer)
+end
+
+local function finishHordeRecap()
+	if not hordeStats.active then
+		return
+	end
+	hordeStats.active = false
+	for p in all do
+		Tell:FireClient(p, "hordeRecap", {
+			day = hordeStats.day,
+			waves = hordeStats.waves,
+			kills = hordeStats.kills,
+			myKills = hordeStats.byPlayer[p.UserId] or 0,
+			xp = hordeStats.xp,
+			blocksLost = hordeStats.blocksLost,
+		})
+	end
+end
 
 Zombies.start({
 	isPlaying = function(player: Player): boolean
@@ -2664,7 +3169,70 @@ Zombies.start({
 	onDug = function(pos: Vector3)
 		Tell:FireAllClients("built", pos, "dirt")
 	end,
+	onHordeKill = function(attacker: Player?, _xpValue: number)
+		if hordeStats.active then
+			hordeStats.kills += 1
+			if attacker then
+				hordeStats.byPlayer[attacker.UserId] = (hordeStats.byPlayer[attacker.UserId] or 0) + 1
+			end
+		end
+	end,
+	onHordeWave = function(wave: number)
+		if hordeStats.active then
+			hordeStats.waves = math.max(hordeStats.waves, wave)
+		end
+		if wave >= 3 then
+			for p, d in all do
+				if d.playing and p.Character and p.Character.PrimaryPart then
+					Wildlife.spawnHordePack(p.Character.PrimaryPart.Position, p)
+					break
+				end
+			end
+		end
+	end,
 })
+
+Wildlife.start({
+	isPlaying = function(player: Player): boolean
+		return all[player] ~= nil and all[player].playing
+	end,
+	isGod = function(player: Player): boolean
+		return all[player] ~= nil and all[player].god
+	end,
+	getPlayerDR = function(player: Player): number
+		return (armorSummary(all[player]))
+	end,
+	onPlayerHit = function(player: Player, damage: number, fromPos: Vector3, bleedChance: number, infectChance: number)
+		Tell:FireClient(player, "hurt", damage, fromPos)
+		local d = all[player]
+		if d and not d.god then
+			local changed = false
+			if bleedChance > 0 and math.random() < bleedChance then
+				if d.bleed <= 0 then
+					say(player, "BLEEDING! Use a Bandage", "red")
+				end
+				d.bleed = math.max(d.bleed, 14)
+				changed = true
+			end
+			if infectChance > 0 and d.buffMask <= 0 and math.random() < infectChance then
+				if d.infection <= 0 then
+					say(player, "INFECTED! Have some Honey or Goldenrod Tea", "red")
+				end
+				d.infection = math.min(100, d.infection + 4.0)
+				changed = true
+			end
+			if changed then
+				syncStatus(player, d)
+			end
+		end
+	end,
+	onSayAll = function(words: string, color: string?)
+		Tell:FireAllClients("say", words, color)
+	end,
+})
+
+Sleepers.start(Zombies.spawn)
+Traders.setSquadPeers(squadPeers)
 
 Airdrops.start(
 	function(words: string, color: string?)
@@ -2683,11 +3251,12 @@ Airdrops.start(
 	end
 )
 
-Vehicles.start(function(pos: Vector3, radius: number, dmg: number, driver: Player?)
+Vehicles.start(function(pos: Vector3, radius: number, dmg: number, driver: Player?): number
 	local kills = blast(pos, radius, dmg, driver, 120)
 	if kills > 0 and driver then
 		addXp(driver, kills * 40)
 	end
+	return kills
 end)
 
 Traders.start(Zombies.spawn, say)
@@ -2753,10 +3322,20 @@ while true do
 			worldDay += 1
 		end
 		if worldDay % hordeEvery == 0 and prev < 22 and clockHour >= 22 and not Zombies.isHorde() then
+			beginHordeTracking()
 			Zombies.setHorde(true)
 		elseif prev < 4 and clockHour >= 4 and Zombies.isHorde() then
 			Zombies.setHorde(false)
 			Tell:FireAllClients("say", "DAWN BREAKS — THE HORDE RETREATS", "green")
+			finishHordeRecap()
+		elseif hordeStats.active and not Zombies.isHorde() then
+			finishHordeRecap()
+		end
+		if now >= nextWeatherShift then
+			nextWeatherShift = now + math.random(210, 360)
+			local roll = math.random()
+			currentWeather = if roll < 0.58 then "clear" elseif roll < 0.74 then "ashstorm" elseif roll < 0.88 then "blizzard" else "heatwave"
+			ReplicatedStorage:SetAttribute("Weather", currentWeather)
 		end
 		clockSync += dt
 		if clockSync >= 1.0 then
@@ -2764,6 +3343,9 @@ while true do
 			syncClock()
 		end
 	end
+	Base.stepStations(dt, function(pos, amt)
+		Zombies.addHeat(pos, amt, nil)
+	end)
 	for player, data in all do
 		data.tokens = math.min(40, data.tokens + 30 * dt)
 		local job = data.queue[1]
@@ -2815,17 +3397,39 @@ while true do
 		local stamina = player:GetAttribute("Stamina") :: number
 		local coffeeOn = data.buffCoffee > 0
 		local _, fullSet = armorSummary(data)
+		-- Live Biome Temperature, Weather & Chunk Heatmap
+		local _, _, baseTemp = Town.infoAt(root.Position.X, root.Position.Z)
+		local region = Gen.region(root.Position.X, root.Position.Z)
+		local daySwing = math.sin((clockHour - 6) / 24 * math.pi * 2) * 5.5
+		local weatherDelta = if currentWeather == "blizzard" and region == "snow" then -10
+			elseif currentWeather == "heatwave" and region == "desert" then 8
+			elseif currentWeather == "ashstorm" and (region == "burnt" or region == "waste") then 4
+			else 0
+		local campWarm = Base.warmthAt(root.Position)
+		local heldSt = data.belt[data.held]
+		local heldWarm = if heldSt and (heldSt.id == "torch" or heldSt.id == "lantern" or hasMod(heldSt, "mod_burningshaft")) then 10 else 0
+		local gearInsul = if fullSet == "miner" or fullSet == "cmd" then 9 elseif fullSet == "scav" then 5 else 0
+		local drinkTemp = (if data.buffWarm > 0 then 12 else 0) - (if data.buffCool > 0 then 12 else 0)
+		local liveTemp = math.round(baseTemp + daySwing + weatherDelta + campWarm + heldWarm + (if baseTemp < 4 then gearInsul else 0) + drinkTemp)
+		local freezing = liveTemp <= 2
+		local scorching = liveTemp >= 33
+		player:SetAttribute("TempC", liveTemp)
+		player:SetAttribute("ColdRisk", freezing)
+		player:SetAttribute("HeatRisk", scorching)
+		player:SetAttribute("ChunkHeat", Zombies.heatAt(root.Position))
+
 		local running = data.sprint and moving and stamina > 0 and not data.crouch and data.brokenLeg <= 0
 		if running then
 			data.tired = now + 0.8
-			stamina -= (if coffeeOn then 6.5 else 9) * dt
+			stamina -= (if coffeeOn then 6.5 else 9) * (if freezing then 1.25 else 1.0) * dt
 			if stamina <= 0 then
 				data.sprint = false
 			end
 		elseif now > data.tired then
 			local infectPenalty = 1 - math.min(0.6, data.infection / 140)
 			local cmdStam = if fullSet == "cmd" then 1.15 else 1.0
-			stamina += (if coffeeOn then 24 else 16) * infectPenalty * cmdStam * dt
+			local coldStam = if freezing then 0.65 else 1.0
+			stamina += (if coffeeOn then 24 else 16) * infectPenalty * cmdStam * coldStam * dt
 		end
 		local maxStam = math.max(35, 100 - data.infection * 0.5)
 		player:SetAttribute("Stamina", math.clamp(stamina, 0, maxStam))
@@ -2850,7 +3454,7 @@ while true do
 		end
 
 		-- Tick status effects & active buffs
-		local hadStatus = data.bleed > 0 or data.infection > 0 or data.brokenLeg > 0 or data.buffCoffee > 0 or data.buffMask > 0 or data.buffSnack > 0
+		local hadStatus = data.bleed > 0 or data.infection > 0 or data.brokenLeg > 0 or data.buffCoffee > 0 or data.buffMask > 0 or data.buffSnack > 0 or data.buffWarm > 0 or data.buffCool > 0
 		if data.god then
 			data.bleed, data.infection, data.brokenLeg = 0, 0, 0
 		else
@@ -2878,6 +3482,12 @@ while true do
 		if data.buffSnack > 0 then
 			data.buffSnack = math.max(0, data.buffSnack - dt)
 		end
+		if data.buffWarm > 0 then
+			data.buffWarm = math.max(0, data.buffWarm - dt)
+		end
+		if data.buffCool > 0 then
+			data.buffCool = math.max(0, data.buffCool - dt)
+		end
 		if hadStatus then
 			syncStatus(player, data)
 		end
@@ -2899,11 +3509,13 @@ while true do
 			player:SetAttribute("Stamina", 100)
 		else
 			local exert = if running then 1.45 else 1.0
+			local coldFood = if freezing then 1.85 else 1.0
+			local hotWater = if scorching then 2.1 else 1.0
 			local foodCur = (player:GetAttribute("Food") :: number?) or 0
 			local waterCur = (player:GetAttribute("Water") :: number?) or 0
 			local healing = foodCur > 50 and waterCur > 25 and humanoid.Health < humanoid.MaxHealth
-			feed(player, "Food", -(FOOD * exert + (if healing then 0.04 else 0)) * dt)
-			feed(player, "Water", -(WATER * exert + (if healing then 0.03 else 0)) * dt)
+			feed(player, "Food", -(FOOD * exert * coldFood + (if healing then 0.04 else 0)) * dt)
+			feed(player, "Water", -(WATER * exert * hotWater + (if healing then 0.03 else 0)) * dt)
 			if player:GetAttribute("Food") == 0 or player:GetAttribute("Water") == 0 then
 				humanoid:TakeDamage(0.6 * dt)
 			elseif healing then

@@ -13,6 +13,8 @@ export type Spec = {
 	fuelBurn: number, -- fuel/sec at full throttle
 	trunkSlots: number,
 	seats: number,
+	maxHp: number,
+	flying: boolean?,
 	rideHeight: number, -- from the ground to the middle of the chassis with the wheels just touching
 	size: Vector3,
 	color: Color3,
@@ -21,7 +23,7 @@ export type Spec = {
 
 local rgb = Color3.fromRGB
 
-Vehicles.ORDER = { "bicycle", "minibike", "motorcycle", "truck" }
+Vehicles.ORDER = { "bicycle", "minibike", "motorcycle", "truck", "gyrocopter" }
 
 Vehicles.SPECS = {
 	bicycle = {
@@ -35,6 +37,7 @@ Vehicles.SPECS = {
 		fuelBurn = 0,
 		trunkSlots = 9,
 		seats = 1,
+		maxHp = 220,
 		rideHeight = 1.65,
 		size = Vector3.new(2.0, 2.8, 5.8),
 		color = rgb(94, 118, 86),
@@ -51,6 +54,7 @@ Vehicles.SPECS = {
 		fuelBurn = 0.65,
 		trunkSlots = 15,
 		seats = 1,
+		maxHp = 450,
 		rideHeight = 1.45,
 		size = Vector3.new(2.4, 2.8, 6.2),
 		color = rgb(198, 108, 42),
@@ -67,6 +71,7 @@ Vehicles.SPECS = {
 		fuelBurn = 0.95,
 		trunkSlots = 18,
 		seats = 1,
+		maxHp = 750,
 		rideHeight = 1.7,
 		size = Vector3.new(2.8, 3.2, 7.6),
 		color = rgb(42, 44, 48),
@@ -83,10 +88,29 @@ Vehicles.SPECS = {
 		fuelBurn = 1.35,
 		trunkSlots = 21,
 		seats = 2,
+		maxHp = 1600,
 		rideHeight = 2.1,
 		size = Vector3.new(7.4, 5.2, 18.4),
 		color = rgb(88, 94, 78),
 		accent = rgb(134, 82, 48),
+	},
+	gyrocopter = {
+		id = "gyrocopter",
+		name = "Gyrocopter",
+		maxSpeed = 96,
+		reverseSpeed = 22,
+		turnRate = 1.9,
+		accel = 48,
+		fuelMax = 280,
+		fuelBurn = 1.55,
+		trunkSlots = 18,
+		seats = 2,
+		maxHp = 950,
+		flying = true,
+		rideHeight = 2.5,
+		size = Vector3.new(6.8, 5.4, 13.5),
+		color = rgb(212, 168, 48),
+		accent = rgb(44, 46, 52),
 	},
 } :: { [string]: Spec }
 
@@ -101,7 +125,8 @@ export type Joint = {
 	fork: number?, -- a wheel that turns with this joint's fork
 }
 -- grip: the right handlebar grip. feet: the left and the right peg or pedal.
-export type Rig = { body: { string }, glass: string?, joints: { Joint }, radius: number, seats: { Vector3 }, lamps: { Lamp }, grip: Vector3?, feet: { Vector3 }? }
+-- spins: rotors, turned by the server through the motor of that name.
+export type Rig = { body: { string }, glass: string?, spins: { { model: string, at: Vector3, motor: string } }?, joints: { Joint }, radius: number, seats: { Vector3 }, lamps: { Lamp }, grip: Vector3?, feet: { Vector3 }? }
 type Lamp = { number } -- x, y, z, radius
 
 local v = Vector3.new
@@ -138,6 +163,15 @@ Vehicles.RIGS = {
 	motorcycle = twoWheeler("Motorcycle", 1.18, -2.85, 2.75, v(0, 3.2, -1.72), 24.4, v(0, 2.88, 0.9), { 0, 2.92, -2.68, 0.33 }, v(1.22, 4.19, -0.98), { v(-0.82, 1.06, 0.6), v(0.82, 1.06, 0.6) }),
 	minibike = twoWheeler("Minibike", 0.86, -2.15, 1.95, v(0, 2.62, -1.44), 22, v(0, 2.0, 0.5), { 0, 2.42, -1.93, 0.24 }, v(0.96, 3.68, -0.89), { v(-0.8, 0.71, 0.1), v(0.8, 0.71, 0.1) }),
 	bicycle = twoWheeler("Bicycle", 1.2, -2.05, 1.85, v(0, 2.78, -1.36), 21, v(0, 3.3, 0.8), { 0, 2.62, -2.06, 0.14 }, v(1, 3.68, -0.57), { v(-0.5, 1.34, -0.38), v(0.5, 0.98, 0.62) }),
+	gyrocopter = {
+		body = { "GyrocopterBody" },
+		glass = "GyrocopterGlass",
+		spins = { { model = "GyrocopterRotor", at = v(0, 8.6, 1), motor = "MainRotorMotor" }, { model = "GyrocopterProp", at = v(0, 4.1, 3.8), motor = "PusherPropMotor" } },
+		joints = {},
+		radius = 1,
+		seats = { v(0, 2.9, -2.6), v(0, 3.3, -0.3) },
+		lamps = { { 0, 2.95, -6.93, 0.3 }, { -0.98, 2.49, -6.33, 0.14 }, { 0.98, 2.49, -6.33, 0.14 } },
+	},
 } :: { [string]: Rig }
 
 -- Where a joint's model stands, measured from the chassis. The models face the other way, hence the half turns.

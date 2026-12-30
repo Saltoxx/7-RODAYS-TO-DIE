@@ -179,12 +179,18 @@ function TraderUI.new(root: Frame, view: any, state: any, act: any)
 			y += 26
 			local aq = currentData.activeQuest
 			if aq then
+				local canTurnIn = aq.ready and (aq.kind ~= "route" or aq.destTraderId == currentData.id)
 				local card = new("Frame", { Position = UDim2.fromOffset(4, y), Size = UDim2.fromOffset(rowW, 118), BackgroundColor3 = rgb(40, 38, 30), BackgroundTransparency = 0.15 }, scroll)
-				Kit.edge(card, if aq.ready then Kit.GREEN else GOLD, 2)
-				text(card, `ACTIVE JOB: TIER {aq.tier} {string.upper(aq.title)} — {aq.cityName}`, 18, { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(rowW - 24, 24), TextColor3 = if aq.ready then Kit.GREEN else GOLD })
-				local statusStr = if aq.ready then "OBJECTIVE COMPLETE! Turn in below for your reward." elseif aq.kind == "clear" then `Progress: {aq.done} / {aq.total} infected eliminated. Follow the gold pin on your compass & map [M].` else "Locate and grab the glowing golden Courier Satchel at the gold compass pin."
+				Kit.edge(card, if canTurnIn then Kit.GREEN else GOLD, 2)
+				text(card, `ACTIVE JOB: TIER {aq.tier} {string.upper(aq.title)} — {aq.cityName}`, 18, { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(rowW - 24, 24), TextColor3 = if canTurnIn then Kit.GREEN else GOLD })
+				local statusStr = if canTurnIn then "OBJECTIVE COMPLETE! Turn in below for your reward."
+					elseif aq.kind == "route" then `Travel to {aq.cityName} and speak with the Trader there to open the trade route.`
+					elseif aq.kind == "infested" then `Infested POI: {aq.done}/{aq.total} sleepers cleared. Grab the Locked End-Loot Stash with Lockpicks or C4!`
+					elseif aq.kind == "fetch_clear" then `Infected: {aq.done}/{aq.total} · Satchel: {if aq.satchelDone then "Secured" else "Find glowing satchel"}`
+					elseif aq.kind == "clear" then `Progress: {aq.done} / {aq.total} infected eliminated. Follow the gold pin on your compass & map [M].`
+					else "Locate and grab the glowing golden Courier Satchel at the gold compass pin."
 				text(card, statusStr, 14, { Body = true, Position = UDim2.fromOffset(12, 34), Size = UDim2.fromOffset(rowW - 24, 34), TextWrapped = true, TextColor3 = Kit.WHITE })
-				if aq.ready then
+				if canTurnIn then
 					btn(card, 12, 74, 210, 36, "TURN IN & CLAIM REWARD", KEY_GREEN, function()
 						act.send("trader", "turnIn", currentData.id)
 					end, 16)

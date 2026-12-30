@@ -46,17 +46,17 @@ local NAV_TABS = {
 }
 
 local ITEM_GROUPS: { { key: string, chip: string, title: string, ids: { string } } } = {
-	{ key = "weapons", chip = "WEAPONS", title = "FIREARMS, BOWS & EXPLOSIVES", ids = { "pistol", "shotgun", "ar", "rifle", "bow", "crossbow", "molotov", "pipebomb", "grenade" } },
-	{ key = "ammo", chip = "AMMO", title = "AMMUNITION", ids = { "bullets", "shells", "rounds", "arrows", "bolts" } },
-	{ key = "melee", chip = "TOOLS", title = "MELEE, DIGGING & TOOLS", ids = { "hammer", "shovel", "pickaxe", "auger", "dirt", "sledge", "stoneaxe", "axe", "crowbar", "wrench", "woodclub", "club", "machete", "knife", "spear", "torch" } },
-	{ key = "vehicles", chip = "VEHICLES", title = "VEHICLES (LMB TO DEPLOY)", ids = { "bicycle", "minibike", "motorcycle", "truck" } },
-	{ key = "build", chip = "BUILD", title = "BASE BUILDING & WORKSTATIONS", ids = { "frame", "panel", "stairs", "door", "bars", "barricade", "window", "shutters", "ladder", "walltorch", "lantern", "spikes", "wire", "sandbag", "palisade", "crate", "campfire", "forge", "workbench", "floodlight", "bedroll", "claimblock" } },
+	{ key = "weapons", chip = "WEAPONS", title = "FIREARMS, BOWS & EXPLOSIVES", ids = { "pistol", "magnum", "shotgun", "smg5", "ar", "rifle", "rocketlauncher", "bow", "crossbow", "molotov", "pipebomb", "grenade", "timedcharge" } },
+	{ key = "ammo", chip = "AMMO", title = "AMMUNITION", ids = { "bullets", "ammo44", "shells", "rounds", "arrows", "bolts", "rockets" } },
+	{ key = "melee", chip = "TOOLS", title = "MELEE, DIGGING & TOOLS", ids = { "hammer", "shovel", "pickaxe", "auger", "chainsaw", "lockpick", "repairkit", "dirt", "sledge", "stoneaxe", "axe", "crowbar", "wrench", "woodclub", "club", "machete", "knife", "spear", "torch" } },
+	{ key = "vehicles", chip = "VEHICLES", title = "VEHICLES (LMB TO DEPLOY)", ids = { "bicycle", "minibike", "motorcycle", "truck", "gyrocopter" } },
+	{ key = "build", chip = "BUILD", title = "BASE BUILDING & WORKSTATIONS", ids = { "frame", "concreteblock", "panel", "stairs", "door", "bars", "barricade", "window", "shutters", "ladder", "walltorch", "lantern", "spikes", "wire", "sandbag", "palisade", "crate", "campfire", "forge", "workbench", "cementmixer", "chemstation", "dewcollector", "farmplot", "cookingpot", "crucible", "floodlight", "bedroll", "claimblock" } },
 	{ key = "traps", chip = "TRAPS", title = "ELECTRICITY & POWERED TRAPS", ids = { "wiretool", "generator", "efence", "bladetrap", "darttrap", "turret" } },
 	{ key = "armor", chip = "ARMOR", title = "ARMOR SETS (4-PIECE BONUSES)", ids = { "armor_rogue_head", "armor_rogue_chest", "armor_rogue_gloves", "armor_rogue_boots", "armor_scav_head", "armor_scav_chest", "armor_scav_gloves", "armor_scav_boots", "armor_miner_head", "armor_miner_chest", "armor_miner_gloves", "armor_miner_boots", "armor_cmd_head", "armor_cmd_chest", "armor_cmd_gloves", "armor_cmd_boots" } },
-	{ key = "mods", chip = "MODS", title = "WEAPON MODS (EQUIP IN BAG)", ids = { "mod_suppressor", "mod_extmag", "mod_grip", "mod_radremover" } },
+	{ key = "mods", chip = "MODS", title = "WEAPON & MELEE MODS", ids = { "mod_suppressor", "mod_extmag", "mod_grip", "mod_radremover", "mod_burningshaft", "mod_weightedhead" } },
 	{ key = "mags", chip = "MAGS", title = "CRAFTING MAGAZINES", ids = { "mag_forge", "mag_guns", "mag_vehicles", "mag_cooking", "mag_medical", "mag_traps" } },
-	{ key = "meds", chip = "MEDS", title = "FIRST AID, BUFFS & FOOD", ids = { "bandage", "firstaid", "wrap", "honey", "broth", "honeysoup", "splint", "dustmask", "trailmix", "coffee", "yucca", "stew", "can", "water" } },
-	{ key = "mats", chip = "MATS", title = "MATERIALS & FORGED", ids = { "wood", "stone", "scrap", "forgediron", "forgedsteel", "gunpowder", "nails", "cloth", "tape", "gas", "battery" } },
+	{ key = "meds", chip = "MEDS", title = "FIRST AID, BUFFS & FOOD", ids = { "bandage", "firstaid", "wrap", "honey", "broth", "honeysoup", "herbaltea", "splint", "dustmask", "trailmix", "coffee", "yucca", "stew", "rawmeat", "grilledmeat", "boiledmeat", "corn", "yuccafruit", "herbs", "corn_seed", "yucca_seed", "herbs_seed", "can", "water" } },
+	{ key = "mats", chip = "MATS", title = "MATERIALS & FORGED", ids = { "wood", "stone", "concrete_mix", "scrap", "forgediron", "forgedsteel", "gunpowder", "nails", "cloth", "leather", "tape", "gas", "battery" } },
 }
 
 local function corner(parent: Instance, r: number?)

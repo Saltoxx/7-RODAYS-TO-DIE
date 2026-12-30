@@ -29,9 +29,15 @@ type Entry = {
 	seat: VehicleSeat,
 	headlight: SpotLight,
 	fuel: number,
+	hp: number,
 	lightsOn: boolean,
 	speed: number,
 	yaw: number,
+	climbInput: number,
+	rotorAngle: number,
+	rotorMotor: Motor6D?,
+	pusherMotor: Motor6D?,
+	smoke: ParticleEmitter?,
 	linVel: LinearVelocity,
 	alignOri: AlignOrientation,
 	nextRoadkill: number,
@@ -42,7 +48,7 @@ local DRIVE_FORCE = 180000
 local LIFT_FORCE = 1e6 -- plenty: it only has to hold the springs, and too little makes the ride bounce
 local nextId = 1
 local active: { [Model]: Entry } = {}
-local onRoadkill: ((pos: Vector3, radius: number, dmg: number, driver: Player?) -> ())? = nil
+local onRoadkill: ((pos: Vector3, radius: number, dmg: number, driver: Player?) -> number)? = nil
 
 local function publishMap()
 	local out = {}
@@ -82,10 +88,16 @@ local warned: { [string]: boolean } = {}
 local function rigModels(id: string): { [string]: BasePart }?
 	local store = ServerStorage:WaitForChild("Buildings")
 	local rig = VSpecs.RIGS[id]
+	if not rig then
+		return nil
+	end
 	local names = table.clone(rig.body)
 	table.insert(names, rig.glass)
 	for _, joint in rig.joints do
 		table.insert(names, joint.model)
+	end
+	for _, spin in rig.spins or {} do
+		table.insert(names, spin.model)
 	end
 	local found = {}
 	for _, name in names do
@@ -247,6 +259,9 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 		for i, joint in rig.joints do
 			join(model, chassis, models[joint.model], VSpecs.pose(spec, joint, 0, 0), "Joint" .. i)
 		end
+		for _, spin in rig.spins or {} do
+			join(model, chassis, models[spin.model], CFrame.new(0, -spec.rideHeight, 0) * CFrame.new(spin.at) * CFrame.Angles(0, math.pi, 0), spin.motor)
+		end
 		for _, l in rig.lamps do
 			weldPart(model, chassis, "Lens", Vector3.new(0.06, l[4] * 2, l[4] * 2), CFrame.new(l[1], l[2] - spec.rideHeight, l[3]) * CFrame.Angles(0, math.pi / 2, 0), Color3.fromRGB(255, 244, 206), Enum.Material.Neon, Enum.PartType.Cylinder)
 		end
@@ -271,6 +286,54 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 		local hub = CFrame.new(2.5, 1.23 - spec.rideHeight, 4.22)
 		weldPart(model, chassis, "Wheel", Vector3.new(0.9, 2.46, 2.46), hub, rubber, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
 		weldPart(model, chassis, "Rim", Vector3.new(0.96, 1.4, 1.4), hub, dark, Enum.Material.CorrodedMetal, Enum.PartType.Cylinder)
+	elseif spec.id == "gyrocopter" and not models then
+		-- Stand-in: open-frame 2-seat Gyrocopter: landing skids, fuselage pod, roll cage, tail boom + twin fins, spinning overhead rotor & rear pusher prop
+		weldPart(model, chassis, "SkidL", Vector3.new(0.38, 0.38, 9.6), CFrame.new(-2.4, -1.9, 0), dark, Enum.Material.Metal)
+		weldPart(model, chassis, "SkidR", Vector3.new(0.38, 0.38, 9.6), CFrame.new(2.4, -1.9, 0), dark, Enum.Material.Metal)
+		for _, sx in { -2.4, 2.4 } do
+			for _, sz in { -2.6, 2.4 } do
+				weldPart(model, chassis, "Strut", Vector3.new(0.28, 2.1, 0.28), CFrame.new(sx * 0.82, -1.0, sz) * CFrame.Angles(0, 0, sx * -0.18), chrome, Enum.Material.Metal)
+			end
+		end
+		weldPart(model, chassis, "NosePod", Vector3.new(3.8, 1.8, 4.2), CFrame.new(0, 0.9, -4.1), spec.color, Enum.Material.Metal)
+		weldPart(model, chassis, "Windshield", Vector3.new(3.4, 1.9, 0.2), CFrame.new(0, 2.4, -3.4) * CFrame.Angles(math.rad(-28), 0, 0), Color3.fromRGB(162, 208, 224), Enum.Material.Glass, nil, 0.55)
+		weldPart(model, chassis, "EngineBlock", Vector3.new(2.4, 2.0, 2.4), CFrame.new(0, 1.4, 2.4), dark, Enum.Material.CorrodedMetal)
+		weldPart(model, chassis, "TailBoom", Vector3.new(0.8, 0.8, 5.2), CFrame.new(0, 1.3, 5.8), spec.color, Enum.Material.Metal)
+		weldPart(model, chassis, "TailFinL", Vector3.new(0.22, 2.6, 1.8), CFrame.new(-1.3, 2.2, 7.6), spec.color, Enum.Material.Metal)
+		weldPart(model, chassis, "TailFinR", Vector3.new(0.22, 2.6, 1.8), CFrame.new(1.3, 2.2, 7.6), spec.color, Enum.Material.Metal)
+		weldPart(model, chassis, "TailBar", Vector3.new(2.8, 0.24, 1.1), CFrame.new(0, 1.4, 7.6), dark, Enum.Material.Metal)
+		weldPart(model, chassis, "RotorMast", Vector3.new(0.48, 4.8, 0.48), CFrame.new(0, 3.6, 1.0), chrome, Enum.Material.Metal)
+
+		local rotorHub = Instance.new("Part")
+		rotorHub.Name = "MainRotor"
+		rotorHub.Size = Vector3.new(16.0, 0.16, 0.85)
+		rotorHub.Color = dark
+		rotorHub.Material = Enum.Material.Metal
+		rotorHub.CanCollide = false
+		rotorHub.Massless = true
+		rotorHub.CFrame = chassis.CFrame * CFrame.new(0, 6.1, 1.0)
+		rotorHub.Parent = model
+		local rMotor = Instance.new("Motor6D")
+		rMotor.Name = "MainRotorMotor"
+		rMotor.Part0, rMotor.Part1 = chassis, rotorHub
+		rMotor.C0 = CFrame.new(0, 6.1, 1.0)
+		rMotor.Parent = chassis
+		weldPart(model, rotorHub, "CrossBlade", Vector3.new(0.85, 0.16, 16.0), CFrame.identity, dark, Enum.Material.Metal)
+
+		local pusher = Instance.new("Part")
+		pusher.Name = "PusherProp"
+		pusher.Size = Vector3.new(4.2, 0.42, 0.18)
+		pusher.Color = chrome
+		pusher.Material = Enum.Material.Metal
+		pusher.CanCollide = false
+		pusher.Massless = true
+		pusher.CFrame = chassis.CFrame * CFrame.new(0, 1.6, 3.8)
+		pusher.Parent = model
+		local pMotor = Instance.new("Motor6D")
+		pMotor.Name = "PusherPropMotor"
+		pMotor.Part0, pMotor.Part1 = chassis, pusher
+		pMotor.C0 = CFrame.new(0, 1.6, 3.8)
+		pMotor.Parent = chassis
 	elseif not models then
 		-- Stand-in two-wheeler until its model is imported (Bicycle / Minibike / Motorcycle)
 		local wheelD = if spec.id == "bicycle" then 2.3 elseif spec.id == "minibike" then 1.9 else 2.4
@@ -308,7 +371,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	seat.CanCollide, seat.CanTouch = false, false -- you get on by choice, not by brushing past
 	seat.Massless = true
 	local down = Vector3.new(0, -spec.rideHeight, 0)
-	local seatOffset = if models then CFrame.new(rig.seats[1] + down) elseif spec.id == "truck" then CFrame.new(1.4, -0.8, -0.6) else CFrame.new(0, 1.25, 0.5)
+	local seatOffset = if models then CFrame.new(rig.seats[1] + down) elseif spec.id == "truck" then CFrame.new(1.4, -0.8, -0.6) elseif spec.id == "gyrocopter" then CFrame.new(0, 1.1, -1.6) else CFrame.new(0, 1.25, 0.5)
 	seat.Transparency = chassis.Transparency
 	seat.CFrame = chassis.CFrame * seatOffset
 	seat.Parent = model
@@ -328,7 +391,7 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 		pass.Material = Enum.Material.Leather
 		pass.CanCollide, pass.CanTouch = false, false
 		pass.Massless = true
-		pass.CFrame = chassis.CFrame * if models then CFrame.new(rig.seats[2] + down) else CFrame.new(-1.4, -0.8, -0.6)
+		pass.CFrame = chassis.CFrame * if models then CFrame.new(rig.seats[2] + down) elseif spec.id == "gyrocopter" then CFrame.new(0, 1.2, 0.5) else CFrame.new(-1.4, -0.8, -0.6)
 		pass.Transparency = chassis.Transparency
 		pass.Parent = model
 		if models then
@@ -364,11 +427,32 @@ local function buildVehicleModel(spec: VSpecs.Spec, cf: CFrame): (Model, BasePar
 	ao.CFrame = cf
 	ao.Parent = chassis
 
+	-- Damage smoke emitter (activates below 35% hull HP)
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Name = "DamageSmoke"
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Color = ColorSequence.new(Color3.fromRGB(54, 52, 50), Color3.fromRGB(24, 22, 22))
+	smoke.Size = NumberSequence.new(0.8, 2.6)
+	smoke.Transparency = NumberSequence.new(0.3, 1)
+	smoke.Lifetime = NumberRange.new(0.8, 1.6)
+	smoke.Rate = 18
+	smoke.Speed = NumberRange.new(3, 7)
+	smoke.Enabled = false
+	smoke.Parent = chassis
+
 	return model, chassis, seat, spot
 end
 
+local function syncHealthAttr(e: Entry)
+	e.model:SetAttribute("Health", math.ceil(e.hp))
+	e.model:SetAttribute("MaxHealth", e.spec.maxHp)
+	if e.smoke then
+		e.smoke.Enabled = e.hp < e.spec.maxHp * 0.35
+	end
+end
+
 -- With no player it is one out of a save: it goes back exactly where it stood.
-function Vehicles.spawn(player: Player?, kind: string, atPos: Vector3, yawRad: number, ownerId: number, fuel: number?, uid: string?, skin: string?): (Model?, string?)
+function Vehicles.spawn(player: Player?, kind: string, atPos: Vector3, yawRad: number, ownerId: number, fuel: number?, uid: string?, skin: string?, hp: number?): (Model?, string?)
 	local spec = VSpecs.SPECS[kind]
 	if not spec then
 		return nil, "Unknown vehicle"
@@ -380,11 +464,15 @@ function Vehicles.spawn(player: Player?, kind: string, atPos: Vector3, yawRad: n
 	nextId += 1
 
 	local startFuel = fuel or math.round(spec.fuelMax * 0.65)
+	local startHp = math.clamp(hp or spec.maxHp, 0, spec.maxHp)
 	model:SetAttribute("Vehicle", kind)
 	model:SetAttribute("VehicleId", id)
 	model:SetAttribute("VehicleName", spec.name)
 	model:SetAttribute("Fuel", math.round(startFuel))
 	model:SetAttribute("FuelMax", spec.fuelMax)
+	model:SetAttribute("Health", math.ceil(startHp))
+	model:SetAttribute("MaxHealth", spec.maxHp)
+	model:SetAttribute("Flying", spec.flying == true)
 	model:SetAttribute("Lights", true)
 	model:SetAttribute("Speed", 0)
 	model:SetAttribute("OwnerId", ownerId)
@@ -399,7 +487,7 @@ function Vehicles.spawn(player: Player?, kind: string, atPos: Vector3, yawRad: n
 
 	local lv = chassis:FindFirstChild("DriveVelocity") :: LinearVelocity
 	local ao = chassis:FindFirstChild("Upright") :: AlignOrientation
-	active[model] = {
+	local entry: Entry = {
 		id = id,
 		kind = kind,
 		spec = spec,
@@ -409,15 +497,23 @@ function Vehicles.spawn(player: Player?, kind: string, atPos: Vector3, yawRad: n
 		seat = seat,
 		headlight = spot,
 		fuel = startFuel,
+		hp = startHp,
 		lightsOn = true,
 		speed = 0,
 		yaw = yawRad,
+		climbInput = 0,
+		rotorAngle = 0,
+		rotorMotor = chassis:FindFirstChild("MainRotorMotor") :: Motor6D?,
+		pusherMotor = chassis:FindFirstChild("PusherPropMotor") :: Motor6D?,
+		smoke = chassis:FindFirstChild("DamageSmoke") :: ParticleEmitter?,
 		linVel = lv,
 		alignOri = ao,
 		nextRoadkill = 0,
 		uid = uid,
 		skin = skin,
 	}
+	syncHealthAttr(entry)
+	active[model] = entry
 	publishMap()
 	return model, nil
 end
@@ -426,7 +522,7 @@ function Vehicles.snapshot(): { any }
 	local list = {}
 	for model, e in active do
 		local p = e.chassis.Position
-		table.insert(list, { kind = e.kind, x = p.X, y = p.Y, z = p.Z, yaw = e.yaw, fuel = e.fuel, owner = e.ownerId, uid = e.uid, skin = e.skin, trunk = Items.pack(World.makeContainer(model)) })
+		table.insert(list, { kind = e.kind, x = p.X, y = p.Y, z = p.Z, yaw = e.yaw, fuel = e.fuel, hp = e.hp, owner = e.ownerId, uid = e.uid, skin = e.skin, trunk = Items.pack(World.makeContainer(model)) })
 	end
 	return list
 end
@@ -434,7 +530,7 @@ end
 function Vehicles.restore(list: { any })
 	for _, v in list do
 		local model = Vehicles.spawn(nil, v.kind, Vector3.new(v.x, v.y + 0.5, v.z), v.yaw, v.owner, v.fuel,
-			if type(v.uid) == "string" then v.uid else nil, if type(v.skin) == "string" then v.skin else nil)
+			if type(v.uid) == "string" then v.uid else nil, if type(v.skin) == "string" then v.skin else nil, v.hp)
 		if model then
 			local trunk = World.makeContainer(model)
 			for place, stack in Items.load(v.trunk, Items.LOOT) do
@@ -528,8 +624,38 @@ function Vehicles.setSkin(entry: Entry, skin: string?)
 	entry.model:SetAttribute("Skin", skin)
 end
 
--- Answers what it was, why not, and what the item keeps: fuel, uid and skin.
-function Vehicles.packUp(model: Model): (string?, string?, number?, string?, string?)
+function Vehicles.repair(model: Model, frac: number): (boolean, string)
+	local e = active[model]
+	if not e then
+		return false, "No vehicle"
+	end
+	if e.hp >= e.spec.maxHp - 1 then
+		return false, `{e.spec.name} hull is already at full health`
+	end
+	local add = math.max(80, math.round(e.spec.maxHp * frac))
+	e.hp = math.min(e.spec.maxHp, e.hp + add)
+	syncHealthAttr(e)
+	return true, `Repaired {e.spec.name} ({math.ceil(e.hp)}/{e.spec.maxHp} HP)`
+end
+
+function Vehicles.damage(model: Model, amount: number)
+	local e = active[model]
+	if not e or amount <= 0 then
+		return
+	end
+	e.hp = math.max(0, e.hp - amount)
+	syncHealthAttr(e)
+end
+
+function Vehicles.setClimb(player: Player, dir: number)
+	local e = Vehicles.findDrivenBy(player)
+	if e and e.spec.flying then
+		e.climbInput = math.clamp(dir, -1, 1)
+	end
+end
+
+-- Answers what it was, why not, and what the item keeps: fuel, uid, skin, and hull wear.
+function Vehicles.packUp(model: Model): (string?, string?, number?, string?, string?, number?)
 	local e = active[model]
 	if not e then
 		return nil, "Not a vehicle"
@@ -543,13 +669,14 @@ function Vehicles.packUp(model: Model): (string?, string?, number?, string?, str
 		return nil, "Empty the vehicle trunk before packing it up"
 	end
 	local kind = e.kind
+	local hpFrac = math.clamp(e.hp / e.spec.maxHp, 0.05, 1)
 	active[model] = nil
 	model:Destroy()
 	publishMap()
-	return kind, nil, e.fuel, e.uid, e.skin
+	return kind, nil, e.fuel, e.uid, e.skin, hpFrac
 end
 
-function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, driver: Player?) -> ())
+function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, driver: Player?) -> number)
 	onRoadkill = roadkillCb
 	publishMap()
 
@@ -569,7 +696,7 @@ function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, 
 				continue
 			end
 			-- The server works the springs, so it must run the physics too. Sitting down hands them to the player, and then the ride bounces.
-			if not e.chassis.Anchored and (e.chassis:GetNetworkOwnershipAuto() or e.chassis:GetNetworkOwner()) then
+			if not e.chassis:IsGrounded() and (e.chassis:GetNetworkOwnershipAuto() or e.chassis:GetNetworkOwner()) then
 				e.chassis:SetNetworkOwner(nil)
 			end
 			local occ = e.seat.Occupant
@@ -577,14 +704,16 @@ function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, 
 			local throttle = if occ then e.seat.ThrottleFloat else 0
 			local steer = if occ then e.seat.SteerFloat else 0
 
-			-- Fuel or Bicycle Stamina check
-			local canPower = true
-			if math.abs(throttle) > 0.05 then
+			-- Fuel, Hull HP, or Bicycle Stamina check
+			local canPower = e.hp > 0
+			local activeThrust = math.abs(throttle) > 0.05 or (e.spec.flying == true and occ ~= nil and math.abs(e.climbInput) > 0.05)
+			if canPower and activeThrust then
 				if e.spec.fuelMax > 0 then
 					if e.fuel <= 0 then
 						canPower = false
 					else
-						e.fuel = math.max(0, e.fuel - e.spec.fuelBurn * math.abs(throttle) * dt)
+						local burnFactor = math.max(math.abs(throttle), if e.spec.flying then 0.55 else 0)
+						e.fuel = math.max(0, e.fuel - e.spec.fuelBurn * burnFactor * dt)
 						e.model:SetAttribute("Fuel", math.round(e.fuel))
 					end
 				elseif driver then
@@ -595,6 +724,9 @@ function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, 
 						throttle *= 0.45 -- slow pedal when tired
 					end
 				end
+			end
+			if not occ then
+				e.climbInput = 0
 			end
 
 			local targetSpeed = 0
@@ -614,19 +746,66 @@ function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, 
 				e.speed = 0
 			end
 
-			-- Smooth yaw steering (stronger while moving)
-			if math.abs(steer) > 0.05 and math.abs(e.speed) > 1.2 then
-				local revSign = if e.speed >= 0 then 1 else -1
-				local speedFactor = math.clamp(math.abs(e.speed) / 14, 0.35, 1.0)
+			-- Smooth yaw steering (stronger while moving; Gyrocopter can also yaw in hover)
+			if math.abs(steer) > 0.05 and (math.abs(e.speed) > 1.2 or (e.spec.flying and occ ~= nil and canPower)) then
+				local revSign = if e.speed >= -0.5 then 1 else -1
+				local speedFactor = if e.spec.flying then 0.85 else math.clamp(math.abs(e.speed) / 14, 0.35, 1.0)
 				e.yaw -= steer * e.spec.turnRate * speedFactor * revSign * dt
 			end
 
-			-- Feel for the ground under the front and back wheels: that sets the height and the lean
 			local pos = e.chassis.Position
 			local flatFwd = Vector3.new(-math.sin(e.yaw), 0, -math.cos(e.yaw))
 			local params = RaycastParams.new()
 			params.RespectCanCollide = true
 			params.FilterDescendantsInstances = ignore
+
+			if e.spec.flying then
+				-- Gyrocopter flight dynamics: smooth climb/descend, hover, gentle auto-glide, spinning rotors
+				local rotorSpeed = if occ and canPower then (12 + math.abs(e.speed) * 0.25 + math.abs(e.climbInput) * 6) else 0
+				e.rotorAngle = (e.rotorAngle + rotorSpeed * dt) % (math.pi * 2)
+				if e.rotorMotor then
+					e.rotorMotor.C0 = CFrame.new(0, 6.1, 1.0) * CFrame.Angles(0, e.rotorAngle, 0)
+				end
+				if e.pusherMotor then
+					e.pusherMotor.C0 = CFrame.new(0, 1.6, 3.8) * CFrame.Angles(0, 0, e.rotorAngle * 1.6)
+				end
+				local groundHit = workspace:Raycast(pos + Vector3.new(0, 1, 0), Vector3.new(0, -(e.spec.rideHeight + 6), 0), params)
+				local vy = 0
+				if occ and canPower then
+					if e.climbInput > 0.1 and pos.Y < 680 then
+						vy = 32
+					elseif e.climbInput < -0.1 then
+						vy = -26
+					elseif groundHit and (groundHit.Position.Y + e.spec.rideHeight - pos.Y) > -0.5 then
+						vy = math.clamp((groundHit.Position.Y + e.spec.rideHeight - pos.Y) * 10, -14, 18)
+					else
+						-- Gentle hover/glide while airborne
+						vy = if math.abs(e.speed) > 18 then 0 else -1.8
+					end
+				elseif groundHit then
+					local gap = groundHit.Position.Y + e.spec.rideHeight - pos.Y
+					if gap > -0.6 then
+						vy = math.clamp(gap * 12, -24, 24)
+					else
+						vy = -18
+					end
+				else
+					vy = -20
+				end
+				local pitch = math.clamp(-throttle * 0.16 + e.climbInput * 0.14, -0.24, 0.24)
+				local bank = math.clamp(-steer * 0.22 * math.clamp(math.abs(e.speed) / 40, 0, 1), -0.26, 0.26)
+				e.alignOri.CFrame = CFrame.Angles(0, e.yaw, 0) * CFrame.Angles(pitch, 0, bank)
+				e.linVel.MaxAxesForce = Vector3.new(DRIVE_FORCE, LIFT_FORCE, DRIVE_FORCE)
+				e.linVel.VectorVelocity = flatFwd * e.speed + Vector3.new(0, vy, 0)
+				e.model:SetAttribute("Speed", math.round(math.abs(e.speed) * 1.6))
+				e.model:SetAttribute("Altitude", math.max(0, math.round(pos.Y)))
+				if math.abs(e.speed) > 1 or math.abs(vy) > 1 then
+					anyMoved = true
+				end
+				continue
+			end
+
+			-- Feel for the ground under the front and back wheels: that sets the height and the lean
 			local half = flatFwd * e.chassis.Size.Z * 0.45
 			local down = Vector3.new(0, -(e.spec.rideHeight + 5), 0)
 			local front = workspace:Raycast(pos + half + Vector3.new(0, 2, 0), down, params)
@@ -656,10 +835,14 @@ function Vehicles.start(roadkillCb: (pos: Vector3, radius: number, dmg: number, 
 			e.linVel.VectorVelocity = flatFwd * e.speed + Vector3.new(0, lift or 0, 0)
 			e.model:SetAttribute("Speed", math.round(math.abs(e.speed) * 1.6)) -- approx km/h display
 
-			-- Soft roadkill impact against zombies at high speed!
+			-- Roadkill impact against zombies/bandits at high speed (also dents vehicle hull HP!)
 			if math.abs(e.speed) > 22 and now >= e.nextRoadkill and onRoadkill then
 				e.nextRoadkill = now + 0.35
-				onRoadkill(pos + flatFwd * (e.spec.size.Z * 0.45), e.spec.size.X * 0.75 + 2.5, math.round(math.abs(e.speed) * 1.9), driver)
+				local hitCount = onRoadkill(pos + flatFwd * (e.spec.size.Z * 0.45), e.spec.size.X * 0.75 + 2.5, math.round(math.abs(e.speed) * 1.9), driver)
+				if hitCount and hitCount > 0 then
+					local wearPerHit = if e.kind == "truck" then 14 elseif e.kind == "motorcycle" then 22 else 26
+					Vehicles.damage(e.model, hitCount * wearPerHit)
+				end
 			end
 
 			if math.abs(e.speed) > 1 then

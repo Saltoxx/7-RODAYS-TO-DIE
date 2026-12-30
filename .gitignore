@@ -5,3 +5,4 @@
 sourcemap.json
 blender/out/
 __pycache__/
+upload_*/

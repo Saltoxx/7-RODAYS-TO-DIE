@@ -12,6 +12,7 @@ local Progression = require(GameFolder:WaitForChild("Progression"))
 local Town = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Town"))
 local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
 local World = require(script.Parent.World)
+local Sleepers = require(script.Parent.Sleepers)
 
 local Traders = {}
 
@@ -50,6 +51,13 @@ Traders.ALL = {
 			{ id = "tape", n = 4, price = 70 },
 			{ id = "nails", n = 40, price = 95 },
 			{ id = "forge", n = 1, price = 320 },
+			{ id = "cookingpot", n = 1, price = 140 },
+			{ id = "dewcollector", n = 1, price = 240 },
+			{ id = "farmplot", n = 2, price = 95 },
+			{ id = "corn_seed", n = 3, price = 55 },
+			{ id = "yucca_seed", n = 3, price = 55 },
+			{ id = "herbs_seed", n = 3, price = 55 },
+			{ id = "lockpick", n = 5, price = 140 },
 			{ id = "mag_cooking", n = 1, price = 180 },
 			{ id = "mag_forge", n = 1, price = 200 },
 		},
@@ -70,6 +78,8 @@ Traders.ALL = {
 			{ id = "dustmask", n = 2, price = 110 },
 			{ id = "trailmix", n = 2, price = 145 },
 			{ id = "bandage", n = 6, price = 80 },
+			{ id = "herbaltea", n = 3, price = 155 },
+			{ id = "chemstation", n = 1, price = 780 },
 			{ id = "mag_medical", n = 1, price = 190 },
 			{ id = "mag_forge", n = 1, price = 205 },
 			{ id = "mag_guns", n = 1, price = 225 },
@@ -90,6 +100,11 @@ Traders.ALL = {
 			{ id = "minibike", n = 1, price = 980 },
 			{ id = "motorcycle", n = 1, price = 1850 },
 			{ id = "truck", n = 1, price = 3400 },
+			{ id = "gyrocopter", n = 1, price = 5800 },
+			{ id = "repairkit", n = 3, price = 220 },
+			{ id = "cementmixer", n = 1, price = 560 },
+			{ id = "crucible", n = 1, price = 780 },
+			{ id = "chainsaw", n = 1, price = 1520, grade = 3 },
 			{ id = "gas", n = 5, price = 185 },
 			{ id = "battery", n = 2, price = 165 },
 			{ id = "forgediron", n = 20, price = 220 },
@@ -111,14 +126,20 @@ Traders.ALL = {
 		z = -4200,
 		stock = {
 			{ id = "pistol", n = 1, price = 380, grade = 3 },
+			{ id = "magnum", n = 1, price = 980, grade = 4 },
 			{ id = "shotgun", n = 1, price = 640, grade = 3 },
+			{ id = "smg5", n = 1, price = 1080, grade = 4 },
 			{ id = "crossbow", n = 1, price = 460, grade = 4 },
 			{ id = "rifle", n = 1, price = 880, grade = 4 },
 			{ id = "ar", n = 1, price = 1320, grade = 4 },
+			{ id = "rocketlauncher", n = 1, price = 2200, grade = 4 },
 			{ id = "bullets", n = 60, price = 160 },
+			{ id = "ammo44", n = 30, price = 240 },
 			{ id = "shells", n = 36, price = 170 },
 			{ id = "rounds", n = 50, price = 210 },
 			{ id = "bolts", n = 30, price = 140 },
+			{ id = "rockets", n = 4, price = 360 },
+			{ id = "timedcharge", n = 3, price = 480 },
 			{ id = "molotov", n = 3, price = 145 },
 			{ id = "pipebomb", n = 3, price = 165 },
 			{ id = "grenade", n = 3, price = 280 },
@@ -145,6 +166,11 @@ Traders.ALL = {
 			{ id = "mod_extmag", n = 1, price = 360 },
 			{ id = "mod_grip", n = 1, price = 310 },
 			{ id = "mod_radremover", n = 1, price = 480 },
+			{ id = "mod_burningshaft", n = 1, price = 380 },
+			{ id = "mod_weightedhead", n = 1, price = 390 },
+			{ id = "rocketlauncher", n = 1, price = 3100, grade = 6 },
+			{ id = "timedcharge", n = 4, price = 620 },
+			{ id = "crucible", n = 1, price = 740 },
 			{ id = "forgedsteel", n = 25, price = 580 },
 			{ id = "gunpowder", n = 50, price = 220 },
 			{ id = "firstaid", n = 4, price = 280 },
@@ -162,15 +188,18 @@ Traders.ORDER = { "rekt", "jen", "bob", "hugh", "joel" }
 
 type QuestState = {
 	traderId: string,
-	kind: string, -- "clear" | "fetch"
+	destTraderId: string?, -- for "route" Opening Trade Routes jobs
+	kind: string, -- "clear" | "fetch" | "fetch_clear" | "infested" | "route"
 	tier: number,
 	title: string,
 	cityName: string,
 	targetPos: Vector3,
 	done: number,
 	total: number,
+	satchelDone: boolean?,
 	ready: boolean,
 	satchel: Model?,
+	endStash: Model?,
 	infected: { Model }?, -- the ones out there now
 }
 
@@ -178,6 +207,7 @@ type PlayerQuestData = {
 	tier: number,
 	completedInTier: number,
 	totalCompleted: number,
+	routeStage: number, -- 1 = Odell->Wren, 2 = Wren->Axle, 3 = Axle->Silas, 4 = Silas->Vesper, 5 = all opened
 	active: QuestState?,
 	paid: { day: number, [string]: number }?, -- what each trader has paid them for their things today
 }
@@ -185,11 +215,12 @@ type PlayerQuestData = {
 local playerQuests: { [Player]: PlayerQuestData } = {}
 local spawnZombieFn: ((kind: string?, at: Vector3, opts: any) -> Model?)? = nil
 local notifyFn: ((player: Player, msg: string, col: string?) -> ())? = nil
+local squadPeersFn: ((player: Player) -> { Player })? = nil
 
 local function getPData(player: Player): PlayerQuestData
 	local pq = playerQuests[player]
 	if not pq then
-		pq = { tier = 1, completedInTier = 0, totalCompleted = 0, active = nil }
+		pq = { tier = 1, completedInTier = 0, totalCompleted = 0, routeStage = 1, active = nil }
 		playerQuests[player] = pq
 	end
 	return pq
@@ -204,6 +235,14 @@ local function syncQuestAttrs(player: Player)
 		player:SetAttribute("QuestReady", false)
 		return
 	end
+	if q.kind == "route" and q.destTraderId then
+		local dest = Traders.ALL[q.destTraderId] or Traders.ALL.jen
+		local ty = Gen.height(dest.x, dest.z)
+		player:SetAttribute("QuestPos", Vector3.new(dest.x, ty + 4, dest.z))
+		player:SetAttribute("QuestText", `Opening Trade Routes — Visit {dest.name} ({q.cityName})`)
+		player:SetAttribute("QuestReady", true)
+		return
+	end
 	local tDef = Traders.ALL[q.traderId] or Traders.ALL.rekt
 	if q.ready then
 		local ty = Gen.height(tDef.x, tDef.z)
@@ -212,7 +251,10 @@ local function syncQuestAttrs(player: Player)
 		player:SetAttribute("QuestReady", true)
 	else
 		player:SetAttribute("QuestPos", q.targetPos)
-		local prog = if q.kind == "clear" then `({q.done}/{q.total})` else "(Fetch Satchel)"
+		local prog = if q.kind == "clear" then `({q.done}/{q.total})`
+			elseif q.kind == "infested" then `INFESTED ({q.done}/{q.total} + Stash)`
+			elseif q.kind == "fetch_clear" then `({q.done}/{q.total} · {if q.satchelDone then "Satchel OK" else "Satchel"})`
+			else "(Fetch Satchel)"
 		player:SetAttribute("QuestText", `T{q.tier} {q.title} {prog} — {q.cityName}`)
 		player:SetAttribute("QuestReady", false)
 	end
@@ -251,12 +293,14 @@ function Traders.payload(player: Player, traderId: string): any?
 	if pq.active then
 		activeInfo = {
 			traderId = pq.active.traderId,
+			destTraderId = pq.active.destTraderId,
 			kind = pq.active.kind,
 			tier = pq.active.tier,
 			title = pq.active.title,
 			cityName = pq.active.cityName,
 			done = pq.active.done,
 			total = pq.active.total,
+			satchelDone = pq.active.satchelDone,
 			ready = pq.active.ready,
 		}
 	end
@@ -281,7 +325,41 @@ function Traders.payload(player: Player, traderId: string): any?
 			xp = 130 * tier,
 			bonus = if tier == 1 and pq.completedInTier == 2 then "FREE BICYCLE!" elseif tier >= 4 then "Forged Steel, First Aid + Mag" else "First Aid, Ammo + Mag",
 		},
+		{
+			kind = "fetch_clear",
+			tier = tier,
+			title = `Fetch & Clear ({4 + tier * 2} + Satchel)`,
+			cityName = city.displayName,
+			dukes = math.round(310 * tier),
+			xp = math.round(300 * tier),
+			bonus = "1.45x Payout + Lockpicks + Mag",
+		},
+		{
+			kind = "infested",
+			tier = tier,
+			title = `Infested Clear ({7 + tier * 3} Sleepers + End Stash)`,
+			cityName = city.displayName,
+			dukes = math.round(380 * tier),
+			xp = math.round(360 * tier),
+			bonus = "Guaranteed Locked End-Loot Stash + Mag",
+		},
 	}
+	-- Opening Trade Routes chain: Odell -> Wren -> Axle -> Silas -> Vesper
+	local curIdx = table.find(Traders.ORDER, traderId)
+	if curIdx and curIdx < #Traders.ORDER and pq.routeStage == curIdx then
+		local nextId = Traders.ORDER[curIdx + 1]
+		local nextT = Traders.ALL[nextId]
+		local nextCity = Town.BY_ID[nextT.cityId] or Town.CITIES[1]
+		table.insert(jobs, 1, {
+			kind = "route",
+			tier = curIdx,
+			title = `Opening Trade Routes → {nextT.name}`,
+			cityName = nextCity.displayName,
+			dukes = 350 * curIdx,
+			xp = 300 * curIdx,
+			bonus = "Trade Route Bonus + Repair Kit + Mag",
+		})
+	end
 	-- Filter stock so items added in later phases (e.g. armor/mods) never crash if absent
 	local validStock = {}
 	for i, entry in t.stock do
@@ -397,20 +475,27 @@ local function spawnCourierSatchel(player: Player, pos: Vector3): Model
 	return m
 end
 
-local function newJob(traderId: string, kind: string, tier: number, cityName: string, targetPos: Vector3, done: number): QuestState
-	local clear = kind == "clear"
-	local total = if clear then 4 + tier * 2 else 1
+local function newJob(traderId: string, kind: string, tier: number, cityName: string, targetPos: Vector3, done: number, destTraderId: string?): QuestState
+	local hasKill = kind == "clear" or kind == "fetch_clear" or kind == "infested"
+	local total = if kind == "infested" then 7 + tier * 3 elseif hasKill then 4 + tier * 2 else 1
+	local title = if kind == "infested" then "Infested Clear"
+		elseif kind == "fetch_clear" then "Fetch & Clear"
+		elseif kind == "clear" then "Clear Infected"
+		elseif kind == "route" then "Opening Trade Routes"
+		else "Fetch Supplies"
 	return {
 		traderId = traderId,
+		destTraderId = destTraderId,
 		kind = kind,
 		tier = tier,
-		title = if clear then "Clear Infected" else "Fetch Supplies",
+		title = title,
 		cityName = cityName,
 		targetPos = targetPos,
 		done = math.min(done, total),
 		total = total,
-		ready = done >= total,
-		infected = if clear then {} else nil,
+		satchelDone = kind ~= "fetch" and kind ~= "fetch_clear",
+		ready = kind == "route" or (done >= total and (kind ~= "fetch_clear")),
+		infected = if hasKill then {} else nil,
 	}
 end
 
@@ -428,6 +513,19 @@ function Traders.acceptQuest(player: Player, traderId: string, kind: string): (b
 	if pq.active then
 		return false, "Finish or abandon your active quest first"
 	end
+	if kind == "route" then
+		local curIdx = table.find(Traders.ORDER, traderId)
+		if not curIdx or curIdx >= #Traders.ORDER then
+			return false, "No further trade routes from this outpost"
+		end
+		local nextId = Traders.ORDER[curIdx + 1]
+		local nextT = Traders.ALL[nextId]
+		local nextCity = Town.BY_ID[nextT.cityId] or Town.CITIES[1]
+		local destPos = Vector3.new(nextT.x, Gen.height(nextT.x, nextT.z) + 4, nextT.z)
+		pq.active = newJob(traderId, "route", curIdx, nextCity.displayName, destPos, 1, nextId)
+		syncQuestAttrs(player)
+		return true, `Opening Trade Routes accepted! Travel to {nextT.name} in {nextCity.displayName}`
+	end
 	local city = Town.BY_ID[t.cityId] or Town.CITIES[1]
 	local rng = Random.new()
 	local open: Vector3? = nil
@@ -440,16 +538,18 @@ function Traders.acceptQuest(player: Player, traderId: string, kind: string): (b
 	local targetPos = (open or Vector3.new(city.x, Gen.height(city.x, city.z), city.z)) + Vector3.new(0, 2, 0)
 	local tier = pq.tier
 
-	if kind == "clear" then
-		pq.active = newJob(traderId, kind, tier, city.displayName, targetPos, 0)
-		syncQuestAttrs(player)
-		return true, `Accepted Tier {tier} Clear in {city.displayName} (Follow gold compass pin!)`
-	elseif kind == "fetch" then
+	if kind == "clear" or kind == "fetch" or kind == "fetch_clear" or kind == "infested" then
 		local job = newJob(traderId, kind, tier, city.displayName, targetPos, 0)
 		pq.active = job
-		putSatchel(player, job)
+		if kind == "fetch" or kind == "fetch_clear" then
+			putSatchel(player, job)
+		end
+		if kind == "infested" then
+			job.endStash = Sleepers.spawnEndStash(targetPos + Vector3.new(4, 0, 4), math.min(5, tier + 1), `INFESTED END-LOOT STASH (T{tier})`)
+		end
 		syncQuestAttrs(player)
-		return true, `Accepted Tier {tier} Fetch in {city.displayName} (Follow gold compass pin!)`
+		local label = if kind == "infested" then "Infested Clear (+Locked End-Loot Stash!)" elseif kind == "fetch_clear" then "Fetch & Clear" elseif kind == "clear" then "Clear" else "Fetch"
+		return true, `Accepted Tier {tier} {label} in {city.displayName} (Follow gold compass pin!)`
 	end
 	return false, "Invalid job type"
 end
@@ -462,13 +562,15 @@ function Traders.abandonQuest(player: Player): (boolean, string)
 	if pq.active.satchel and pq.active.satchel.Parent then
 		pq.active.satchel:Destroy()
 	end
+	if pq.active.endStash and pq.active.endStash.Parent then
+		pq.active.endStash:Destroy()
+	end
 	pq.active = nil
 	syncQuestAttrs(player)
 	return true, "Quest abandoned"
 end
 
--- The infected of a clear job only exist while its survivor is near: far ones are cleaned up like any other zombie.
--- Any death counts, by hand, trap, blast or bumper.
+-- The infected of a clear / fetch_clear / infested job only exist while its survivor (or squadmate) is near.
 local function stepClear(player: Player, q: QuestState)
 	local infected = q.infected
 	if not infected or q.ready then
@@ -485,11 +587,33 @@ local function stepClear(player: Player, q: QuestState)
 		end
 	end
 	if q.done ~= before then
-		q.ready = q.done >= q.total
+		local killsDone = q.done >= q.total
+		q.ready = killsDone and (q.satchelDone ~= false)
 		if q.ready and notifyFn then
 			notifyFn(player, "QUEST COMPLETE — Return to Trader for your reward!", "green")
+		elseif killsDone and q.kind == "fetch_clear" and notifyFn then
+			notifyFn(player, "All infected cleared — grab the Courier Satchel!", "green")
 		end
 		syncQuestAttrs(player)
+		-- Share progress with nearby Co-op Squadmates on the same quest type!
+		if squadPeersFn then
+			for _, mate in squadPeersFn(player) do
+				local mpq = playerQuests[mate]
+				if mpq and mpq.active and mpq.active ~= q and mpq.active.infected and not mpq.active.ready then
+					local mRoot = mate.Character and mate.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+					if mRoot and (mRoot.Position - q.targetPos).Magnitude <= 140 then
+						mpq.active.done = math.min(mpq.active.total, mpq.active.done + (q.done - before))
+						if mpq.active.done >= mpq.active.total and mpq.active.satchelDone ~= false then
+							mpq.active.ready = true
+							if notifyFn then
+								notifyFn(mate, "SQUAD QUEST COMPLETE — Return to Trader!", "green")
+							end
+						end
+						syncQuestAttrs(mate)
+					end
+				end
+			end
+		end
 	end
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root or not spawnZombieFn or ((root.Position - q.targetPos) * Vector3.new(1, 0, 1)).Magnitude > 160 then
@@ -505,7 +629,12 @@ local function stepClear(player: Player, q: QuestState)
 				break
 			end
 		end
-		local body = spawnZombieFn(nil, at or q.targetPos, { skulls = math.max(city.skulls, q.tier), variant = if q.tier >= 4 then "feral" else nil })
+		local isInfested = q.kind == "infested"
+		local body = spawnZombieFn(nil, at or q.targetPos, {
+			skulls = math.max(city.skulls, q.tier + (if isInfested then 1 else 0)),
+			variant = if q.tier >= 4 or (isInfested and q.tier >= 3) then "feral" else nil,
+			sleeper = isInfested,
+		})
 		if not body then
 			break -- the world is full: the rest come on a later pass
 		end
@@ -515,28 +644,37 @@ end
 
 function Traders.takeSatchel(player: Player, satchel: Instance): (boolean, string)
 	local pq = playerQuests[player]
-	if not pq or not pq.active or pq.active.kind ~= "fetch" or pq.active.ready then
+	if not pq or not pq.active or (pq.active.kind ~= "fetch" and pq.active.kind ~= "fetch_clear") or pq.active.satchelDone then
 		return false, "Not your quest satchel"
 	end
 	if satchel:GetAttribute("QuestOwner") ~= player.UserId then
 		return false, "That satchel belongs to another survivor"
 	end
-	pq.active.done = 1
-	pq.active.ready = true
+	pq.active.satchelDone = true
+	if pq.active.kind == "fetch" then
+		pq.active.done = 1
+		pq.active.ready = true
+	else
+		pq.active.ready = pq.active.done >= pq.active.total
+	end
 	satchel:Destroy()
 	syncQuestAttrs(player)
-	return true, "Courier Satchel secured! Return to Trader for reward"
+	return true, if pq.active.ready then "Courier Satchel secured! Return to Trader for reward" else `Courier Satchel secured! Clear remaining infected ({pq.active.done}/{pq.active.total})`
 end
 
-function Traders.turnIn(player: Player, read: { [string]: number }): (boolean, string, number, number, { Items.Stack })
+function Traders.turnIn(player: Player, traderId: string, read: { [string]: number }): (boolean, string, number, number, { Items.Stack })
 	local pq = getPData(player)
 	local q = pq.active
 	if not q or not q.ready then
 		return false, "Complete your quest objective first", 0, 0, {}
 	end
+	if q.kind == "route" and q.destTraderId and traderId ~= q.destTraderId then
+		local dest = Traders.ALL[q.destTraderId]
+		return false, `Deliver this Trade Route to {if dest then dest.name else q.destTraderId}`, 0, 0, {}
+	end
 	local tier = q.tier
-	local dukes = (if q.kind == "clear" then 220 else 150) * tier
-	local xp = (if q.kind == "clear" then 220 else 130) * tier
+	local dukes = if q.kind == "route" then 350 * tier elseif q.kind == "infested" then math.round(380 * tier) elseif q.kind == "fetch_clear" then math.round(310 * tier) elseif q.kind == "clear" then 220 * tier else 150 * tier
+	local xp = if q.kind == "route" then 300 * tier elseif q.kind == "infested" then math.round(360 * tier) elseif q.kind == "fetch_clear" then math.round(300 * tier) elseif q.kind == "clear" then 220 * tier else 130 * tier
 	local rewards: { Items.Stack } = {}
 	-- the series they have read least, forge first: bad luck in boxes never keeps anyone from metal
 	local least = Progression.MAG_ORDER[1]
@@ -547,9 +685,21 @@ function Traders.turnIn(player: Player, read: { [string]: number }): (boolean, s
 	end
 	table.insert(rewards, Items.new(Progression.MAGS[least].itemId, 1))
 
+	if q.kind == "route" then
+		pq.routeStage = math.min(#Traders.ORDER, pq.routeStage + 1)
+		table.insert(rewards, Items.new("repairkit", 1))
+		table.insert(rewards, Items.new("lockpick", 3))
+		pq.active = nil
+		syncQuestAttrs(player)
+		return true, `Trade Route Opened! +{dukes} Scrip, +{xp} XP + Repair Kit & Lockpicks`, dukes, xp, rewards
+	end
+
 	pq.completedInTier += 1
 	pq.totalCompleted += 1
 	local msg = `Quest Complete! +{dukes} Scrip, +{xp} XP`
+	if q.kind == "fetch_clear" or q.kind == "infested" then
+		table.insert(rewards, Items.new("lockpick", 3))
+	end
 	if tier == 1 and pq.completedInTier >= 3 then
 		table.insert(rewards, Items.new("bicycle", 1))
 		msg ..= " + FREE BICYCLE!"
@@ -560,12 +710,24 @@ function Traders.turnIn(player: Player, read: { [string]: number }): (boolean, s
 		table.insert(rewards, Items.new("firstaid", 1))
 		table.insert(rewards, Items.new("bullets", 20 * tier))
 	end
+	local promoted = false
 	if pq.completedInTier >= 3 and pq.tier < 5 then
 		pq.tier += 1
 		pq.completedInTier = 0
+		promoted = true
 		msg ..= ` (Promoted to Tier {pq.tier}!)`
 	end
 	pq.active = nil
+	-- Automatically trigger "Opening Trade Routes" to the next biome trader on tier promotion!
+	local curIdx = table.find(Traders.ORDER, traderId)
+	if promoted and curIdx and curIdx < #Traders.ORDER and pq.routeStage <= curIdx then
+		local nextId = Traders.ORDER[curIdx + 1]
+		local nextT = Traders.ALL[nextId]
+		local nextCity = Town.BY_ID[nextT.cityId] or Town.CITIES[1]
+		local destPos = Vector3.new(nextT.x, Gen.height(nextT.x, nextT.z) + 4, nextT.z)
+		pq.active = newJob(traderId, "route", curIdx, nextCity.displayName, destPos, 1, nextId)
+		msg ..= ` — New Trade Route to {nextT.name}!`
+	end
 	syncQuestAttrs(player)
 	return true, msg, dukes, xp, rewards
 end
@@ -575,8 +737,8 @@ function Traders.progress(player: Player): any
 	local pq = getPData(player)
 	local q = pq.active
 	return {
-		tier = pq.tier, inTier = pq.completedInTier, total = pq.totalCompleted, paid = pq.paid,
-		job = if q then { trader = q.traderId, kind = q.kind, tier = q.tier, done = q.done, x = q.targetPos.X, y = q.targetPos.Y, z = q.targetPos.Z } else nil,
+		tier = pq.tier, inTier = pq.completedInTier, total = pq.totalCompleted, route = pq.routeStage, paid = pq.paid,
+		job = if q then { trader = q.traderId, dest = q.destTraderId, kind = q.kind, tier = q.tier, done = q.done, x = q.targetPos.X, y = q.targetPos.Y, z = q.targetPos.Z } else nil,
 	}
 end
 
@@ -584,8 +746,13 @@ end
 local function loadJob(job: any): QuestState?
 	local t = Traders.ALL[job.trader]
 	local city = t and Town.BY_ID[t.cityId]
-	if not city or (job.kind ~= "clear" and job.kind ~= "fetch") then
+	if not city or (job.kind ~= "clear" and job.kind ~= "fetch" and job.kind ~= "fetch_clear" and job.kind ~= "infested" and job.kind ~= "route") then
 		return nil
+	end
+	if job.kind == "route" and job.dest and Traders.ALL[job.dest] then
+		local destT = Traders.ALL[job.dest]
+		local destCity = Town.BY_ID[destT.cityId] or city
+		return newJob(job.trader, "route", job.tier, destCity.displayName, Vector3.new(destT.x, Gen.height(destT.x, destT.z) + 4, destT.z), 1, job.dest)
 	end
 	local q = newJob(job.trader, job.kind, job.tier, city.displayName, Vector3.new(job.x, job.y, job.z), job.done)
 	local moved = math.max(math.abs(job.x - city.x), math.abs(job.z - city.z)) > 110 -- jobs are given within 95 of the middle
@@ -594,8 +761,13 @@ end
 
 function Traders.cleanupPlayer(player: Player)
 	local pq = playerQuests[player]
-	if pq and pq.active and pq.active.satchel and pq.active.satchel.Parent then
-		pq.active.satchel:Destroy()
+	if pq and pq.active then
+		if pq.active.satchel and pq.active.satchel.Parent then
+			pq.active.satchel:Destroy()
+		end
+		if pq.active.endStash and pq.active.endStash.Parent then
+			pq.active.endStash:Destroy()
+		end
 	end
 	playerQuests[player] = nil
 end
@@ -604,17 +776,22 @@ end
 function Traders.setProgress(player: Player, saved: any): boolean
 	Traders.cleanupPlayer(player)
 	local pq = getPData(player)
-	pq.tier, pq.completedInTier, pq.totalCompleted, pq.paid = saved.tier, saved.inTier, saved.total, saved.paid
+	pq.tier, pq.completedInTier, pq.totalCompleted, pq.paid = saved.tier or 1, saved.inTier or 0, saved.total or 0, saved.paid
+	pq.routeStage = saved.route or 1
 	local fine, job = true, nil
 	if saved.job then
 		fine, job = pcall(loadJob, saved.job)
 	end
 	pq.active = if fine then job else nil
-	if job and fine and job.kind == "fetch" and not job.ready then
+	if job and fine and (job.kind == "fetch" or job.kind == "fetch_clear") and not job.ready then
 		putSatchel(player, job)
 	end
 	syncQuestAttrs(player)
 	return not saved.job or pq.active ~= nil
+end
+
+function Traders.setSquadPeers(fn: (player: Player) -> { Player })
+	squadPeersFn = fn
 end
 
 function Traders.start(spawnZ: (kind: string?, at: Vector3, opts: any) -> Model?, notify: (player: Player, msg: string, col: string?) -> ())
