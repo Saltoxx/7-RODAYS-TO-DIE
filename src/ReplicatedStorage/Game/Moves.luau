@@ -333,7 +333,8 @@ local function wrapping(): { { any } }
 	table.insert(keys, { 1, 0, ARM, ARM_ON })
 	return keys
 end
-local READ, READ_ON = turn(0.04, -0.62, -1.05, 26, 4, 0), turn(0.25, 0.45, -1.2, 24, 8, 0)
+local COVER = turn(0, 0, 0, 0, 180, 0) -- a magazine shows its cover
+local READ, READ_ON = turn(0.04, -0.62, -1.05, 26, 4, 0) * COVER, turn(0.25, 0.45, -1.2, 24, 8, 0) * COVER
 local BOOK = turn(-0.2, -0.6, -1.12, 26, 4, 0) * CFrame.fromMatrix(Vector3.zero, -Vector3.xAxis, -Vector3.zAxis, -Vector3.yAxis) -- the left palm under the other half
 local WORK, WORK_ON = turn(0.24, -0.4, -1.75, -14, 8, 0), turn(0.6, 0.35, -1.7, -14, 0, 0)
 local TAP, TAP_ON = turn(0.16, -0.34, -1.6, -58, 8, 4), turn(0.6, 0.45, -1.6, -58, 0, 0)

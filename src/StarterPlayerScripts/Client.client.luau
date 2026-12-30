@@ -1675,8 +1675,11 @@ RunService.RenderStepped:Connect(function(dt)
 		local blows = WEATHER[state.weather]
 		local here = if blows and blows.regions[Gen.region(myRoot.Position.X, myRoot.Position.Z)] then state.weather else nil
 		if here ~= weatherHere then
-			weatherHere = here
+			weatherHere, state.weatherHere = here, here
 			setScene()
+			if hud then
+				hud.refresh()
+			end
 		end
 		local town = nil :: any -- shown the way there until they have searched something
 		if not cityId and not state.prog.first.search then

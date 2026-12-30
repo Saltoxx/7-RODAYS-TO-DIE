@@ -34,10 +34,10 @@ local MODELS: { [string]: { any } } = {
 	bladetrap = { "BladeTrap", 0.2 },
 	darttrap = { "DartTrap", 0.2 },
 	turret = { "AutoTurret", 0.2 },
-	bicycle = { "BicycleBody", 0.16 },
-	minibike = { "MinibikeBody", 0.16 },
-	motorcycle = { "MotorcycleBody", 0.14 },
-	truck = { "TruckBody", 0.07 },
+	bicycle = { "BicycleBody", 0.24 },
+	minibike = { "MinibikeBody", 0.24 },
+	motorcycle = { "MotorcycleBody", 0.21 },
+	truck = { "TruckBody", 0.1 },
 	mod_suppressor = { "ModSuppressor", 0.45 },
 	mod_extmag = { "ModExtMag", 0.4 },
 	mod_grip = { "ModGrip", 0.36 },
@@ -74,7 +74,7 @@ local MODELS: { [string]: { any } } = {
 	smg5 = { "SMG5", 1 },
 	rocketlauncher = { "RocketLauncher", 1 },
 	chainsaw = { "Chainsaw", 1 },
-	gyrocopter = { "GyrocopterBody", 0.08 },
+	gyrocopter = { "GyrocopterBody", 0.11 },
 }
 for set, name in { rogue = "Rogue", scav = "Scav", miner = "Miner", cmd = "Commando" } do
 	for part, scale in { head = 0.55, chest = 0.65, gloves = 0.45, boots = 0.5 } do

@@ -534,7 +534,7 @@ function Hud.new(root: Frame, view: View, state: any, act: any)
 		buffLbl.Text = table.concat(buffs, " · ")
 		buffPill.Size = UDim2.fromOffset(math.max(76, #buffLbl.Text * 8 + 14), 22)
 
-		local weather = state.weather or "clear"
+		local weather = state.weatherHere or "clear"
 		if state.coldRisk then
 			tempPill.Visible = true
 			tempPill.BackgroundColor3 = rgb(52, 114, 178)

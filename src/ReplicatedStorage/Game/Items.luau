@@ -219,7 +219,13 @@ Items.ALL = {
 local Holds = require(script.Parent.Holds) :: any
 local HEAVY = { gas = true, battery = true, concrete_mix = true, cookingpot = true, crucible = true }
 for id, item in Items.ALL :: any do
-	for key, at in Holds[id] or (if item.place or item.vehicle or HEAVY[id] then Holds.carried else Holds.loose) do
+	local kind = if item.vehicle then "ride"
+		elseif item.place or HEAVY[id] then "carried"
+		elseif item.armorSlot == "chest" then "vest"
+		elseif item.armorSlot then "clothes"
+		elseif type(item.mag) == "string" then "magazine"
+		else "loose"
+	for key, at in Holds[id] or Holds[kind] do
 		item[key] = at
 	end
 end

@@ -294,4 +294,18 @@ local HOLDS: { [string]: Hold } = {
 		mag = pose(-0.03, -0.14, -0.45) * UNDER,
 	},
 }
+-- The same hold with the thing itself turned round in the hands.
+local function turned(from: Hold, degrees: number): Hold
+	local turn = CFrame.Angles(0, math.rad(degrees), 0)
+	return {
+		hold = from.hold * turn,
+		hand = turn:Inverse() * from.hand,
+		left = if from.left then turn:Inverse() * from.left else nil,
+		body = if from.body then from.body * turn else nil,
+	}
+end
+HOLDS.magazine = turned(HOLDS.loose, 180) -- the cover, not the back
+HOLDS.clothes = turned(HOLDS.loose, 180)
+HOLDS.vest = turned(HOLDS.carried, 180)
+HOLDS.ride = turned(HOLDS.carried, 78) -- from the side
 return HOLDS
