@@ -1925,7 +1925,7 @@ function Zombies.start(config: Hooks)
 					hordeActive = false
 					hordeWave = 0
 					if hooks then
-						hooks.onSayAll("HORDE SURVIVED — DAWN BREAKS", "green")
+						hooks.onSayAll("HORDE SURVIVED", "green")
 					end
 					syncAttrs()
 				end

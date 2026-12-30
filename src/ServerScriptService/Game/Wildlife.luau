@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
+local TweenService = game:GetService("TweenService")
 
 local GameFolder = ReplicatedStorage:WaitForChild("Game")
 local Items = require(GameFolder:WaitForChild("Items"))
@@ -504,6 +505,14 @@ function Wildlife.blastArea(pos: Vector3, radius: number, damage: number, attack
 	return kills
 end
 
+-- An anchored flyer set a few times a second jerks along; this fills in the way between.
+-- It faces the way it flies; going straight up or down it keeps its heading.
+local function glide(root: BasePart, to: Vector3, seconds: number)
+	local way = (to - root.Position) * Vector3.new(1, 0, 1)
+	local face = if way.Magnitude > 0.3 then CFrame.lookAlong(to, way.Unit) else root.CFrame.Rotation + to
+	TweenService:Create(root, TweenInfo.new(seconds, Enum.EasingStyle.Linear), { CFrame = face }):Play()
+end
+
 local function pickForBiome(region: string): string
 	local roll = r:NextNumber()
 	if region == "forest" then
@@ -592,12 +601,12 @@ function Wildlife.start(config: Hooks)
 					end
 				end
 				if swoopTarget then
-					local dest = swoopTarget.root.Position + Vector3.new(0, 2.5, 0)
+					local dest = swoopTarget.root.Position + Vector3.new(0, if now < a.nextAttack then 14 else 2.5, 0) -- back up between strikes
 					local diff = dest - pos
 					local dist = diff.Magnitude
 					local move = math.min(dist, a.spec.speed * stepDt)
 					if dist > 0.5 then
-						a.root.CFrame = CFrame.lookAt(pos + diff.Unit * move, dest)
+						glide(a.root, pos + diff.Unit * move, stepDt)
 					end
 					if dist <= a.spec.reach and now >= a.nextAttack then
 						a.nextAttack = now + 1.4
@@ -607,15 +616,13 @@ function Wildlife.start(config: Hooks)
 							swoopTarget.hum:TakeDamage(dmg)
 							hooks.onPlayerHit(swoopTarget.player, dmg, pos, 0.25, 0.14)
 						end
-						-- Pull back up after strike
-						a.root.CFrame = CFrame.new(pos + Vector3.new(0, 12, 0))
 					end
 				elseif nearest then
 					local center = nearest.root.Position
 					local want = Vector3.new(center.X + math.cos(a.orbitAngle) * 32, center.Y + 24 + math.sin(now * 2) * 3, center.Z + math.sin(a.orbitAngle) * 32)
 					local diff = want - pos
 					if diff.Magnitude > 1 then
-						a.root.CFrame = CFrame.lookAt(pos + diff.Unit * math.min(diff.Magnitude, a.spec.walk * stepDt), want)
+						glide(a.root, pos + diff.Unit * math.min(diff.Magnitude, a.spec.walk * stepDt), stepDt)
 					end
 				end
 				continue

@@ -930,7 +930,7 @@ function Base.nearestTo(pos: Vector3, maxDist: number): (Model?, number)
 end
 
 -- Checks traps (SpikeTrap & BarbedWire) against active zombie positions.
-local trapCooldown: { [string]: number } = {}
+local trapCooldown: { [Model]: { [string]: number } } = setmetatable({}, { __mode = "k" }) :: any -- by zombie, then by trap
 function Base.stepTraps(zombies: { { model: Model, pos: Vector3 } }, hurtZombie: (model: Model, dmg: number) -> ())
 	local now = os.clock()
 	for _, block in table.clone(byKey) do
@@ -945,9 +945,10 @@ function Base.stepTraps(zombies: { { model: Model, pos: Vector3 } }, hurtZombie:
 				if trap == "wire" then
 					z.model:SetAttribute("WireSlowUntil", now + 0.9)
 				end
-				local cdKey = block.key .. ":" .. tostring(z.model)
-				if (trapCooldown[cdKey] or 0) <= now then
-					trapCooldown[cdKey] = now + (if trap == "spikes" then 0.75 else 0.9)
+				local rest = trapCooldown[z.model] or {}
+				trapCooldown[z.model] = rest
+				if (rest[block.key] or 0) <= now then
+					rest[block.key] = now + (if trap == "spikes" then 0.75 else 0.9)
 					if trap == "spikes" then
 						hurtZombie(z.model, 34)
 						Base.damage(block.model, 30)
@@ -1070,7 +1071,7 @@ function Base.stepStations(dt: number, onHeat: ((pos: Vector3, amount: number) -
 			local cur = block.dewWater or 0
 			if cur < 4 and hasSkyAbove(worldPos, block.model) then
 				block.dewTimer = (block.dewTimer or 0) + dt
-				if (block.dewTimer :: number) >= 75 then
+				if (block.dewTimer :: number) >= 300 then -- twelve a day, enough for two
 					block.dewTimer = 0
 					block.dewWater = math.min(4, cur + 1)
 					writeAttrs(block)
@@ -1079,7 +1080,7 @@ function Base.stepStations(dt: number, onHeat: ((pos: Vector3, amount: number) -
 		elseif st == "farm" and block.crop and block.crop ~= "" then
 			local cur = block.cropStage or 0
 			if cur < 100 then
-				local rate = if hasSkyAbove(worldPos, block.model) then (100 / 90) else (100 / 240)
+				local rate = if hasSkyAbove(worldPos, block.model) then (100 / 900) else (100 / 2400) -- a quarter of a usual day
 				local nextStage = math.min(100, cur + rate * dt)
 				local prevStep = math.floor(cur / 20)
 				block.cropStage = nextStage

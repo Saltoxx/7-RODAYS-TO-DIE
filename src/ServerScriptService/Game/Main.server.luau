@@ -2214,8 +2214,13 @@ end
 
 local function pickUp(player: Player, block: any)
 	local fuel = Electricity.fuelIn(block.model)
+	local fitted = if block.upgradeMod == "pot" then "cookingpot" else block.upgradeMod -- what was put on it comes back too
 	local itemId = Base.pickup(block.model)
 	if itemId then
+		if fitted and give(player, Items.new(fitted, 1)) > 0 then
+			local root = (player.Character :: Model).PrimaryPart :: BasePart
+			World.drop(Items.new(fitted, 1), World.ground(root.Position + root.CFrame.LookVector * 4, { player.Character :: Instance }))
+		end
 		local stack = Items.new(itemId, 1)
 		stack.fuel = fuel -- a generator keeps what is in its tank
 		if fuel then
@@ -3486,14 +3491,16 @@ while true do
 				data.lastFallVy = vy
 			end
 		else
-			if data.lastFallVy < -54 and not data.god then
-				local fallDmg = math.min(75, math.floor((math.abs(data.lastFallVy) - 48) * 1.45))
+			if data.lastFallVy < -64 and not data.god then -- over ten studs; from fifteen a leg breaks
+				local fallDmg = math.floor((math.abs(data.lastFallVy) - 58) * 1.6)
 				humanoid:TakeDamage(fallDmg)
 				Tell:FireClient(player, "hurt", fallDmg, root.Position)
-				if data.brokenLeg <= 0 then
-					say(player, "BROKEN LEG! Craft & use a Splint", "red")
+				if data.lastFallVy < -78 then
+					if data.brokenLeg <= 0 then
+						say(player, "BROKEN LEG! Craft & use a Splint", "red")
+					end
+					data.brokenLeg = math.max(data.brokenLeg, 90)
 				end
-				data.brokenLeg = math.max(data.brokenLeg, 45)
 			end
 			data.lastFallVy = 0
 		end
