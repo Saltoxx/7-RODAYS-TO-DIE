@@ -21,5 +21,5 @@ Do not connect while a playtest is running, and do not edit scripts in Studio wh
 - `src/ReplicatedStorage/Game/Servers.luau`: the ten servers on the menu and their rules. Never change an `id` or `guid`, or that world is lost. Run `tools/check_servers.luau` after editing.
 - `src/ReplicatedStorage/Game`: items, buildings, vehicles, perks and other data the server and players share.
 - `src/ReplicatedStorage/UI`: the menu, HUD, map and trader screens.
-- `src/ReplicatedStorage/World`: `TerrainGen` and `Town` build the map. `require(game.ReplicatedStorage.World.TerrainGen:Clone()).run(5120)` replaces all terrain (about a minute).
+- `src/ReplicatedStorage/World`: `TerrainGen` and `Town` build the map. `require(game.ReplicatedStorage.World.TerrainGen:Clone()).run(5120)` replaces all terrain (about a minute). Lone buildings along the highways are listed in `TerrainGen.ROADSIDE`; `tools/place_roadside.luau` builds them.
 - `tools`: checks to run on the item list, trader prices and the map.

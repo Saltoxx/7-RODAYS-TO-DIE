@@ -80,6 +80,12 @@ local function list()
 	for _, t in Gen.TOWNS do
 		table.insert(places, workspace:FindFirstChild(t.name) :: Instance)
 	end
+	for _, p in Gen.ROADSIDE do
+		local there = workspace:FindFirstChild(p.id)
+		if there then -- some worlds have it taken away
+			table.insert(places, there)
+		end
+	end
 	town.FilterDescendantsInstances = places
 	standing.FilterDescendantsInstances = { workspace:FindFirstChild("Foliage") :: Instance }
 end

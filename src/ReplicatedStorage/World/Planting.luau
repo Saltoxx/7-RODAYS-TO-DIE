@@ -45,6 +45,13 @@ local function blocked(x: number, z: number, layer: Layer): boolean
 			return true
 		end
 	end
+	if layer.town > 0 then -- grass may grow in the yards
+		for _, p in Gen.ROADSIDE do
+			if (x - p.x) ^ 2 + (z - p.z) ^ 2 < (p.yard + 4) ^ 2 then
+				return true
+			end
+		end
+	end
 	return false
 end
 

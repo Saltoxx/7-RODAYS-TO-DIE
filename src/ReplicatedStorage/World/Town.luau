@@ -166,6 +166,15 @@ local REGION_NAMES: { [string]: { name: string, skulls: number, tempC: number } 
 	waste = { name = "The Deadlands", skulls = 5, tempC = 15 },
 }
 
+-- Everywhere with things to search: the towns and the lone buildings along the roads.
+Town.PLACES = {} :: { { id: string, x: number, z: number, skulls: number } }
+for _, c in CITIES_LIST do
+	table.insert(Town.PLACES, { id = c.id, x = c.x, z = c.z, skulls = c.skulls })
+end
+for _, p in Gen.ROADSIDE do
+	table.insert(Town.PLACES, { id = p.id, x = p.x, z = p.z, skulls = REGION_NAMES[Gen.region(p.x, p.z)].skulls })
+end
+
 -- Returns the city or wilderness biome name, skull danger (1..5), and ambient temperature at world (x, z).
 function Town.infoAt(x: number, z: number): (string, number, number, string?)
 	for _, c in CITIES_LIST do
@@ -212,6 +221,7 @@ local function reserve(x: number, y: number, turn: number, minX: number, minY: n
 	table.insert(solid, { rect = { x0, y0, x1, y1 }, group = group or "" })
 end
 
+-- A rectangle that is turned against the grid is paved as strips of one cell.
 local function addPave(x: number, y: number, turn: number, minX: number, minY: number, maxX: number, maxY: number, slot: string)
 	local a = math.rad(turn)
 	local c, s = math.cos(a), math.sin(a)
@@ -222,7 +232,19 @@ local function addPave(x: number, y: number, turn: number, minX: number, minY: n
 		x0, y0 = math.min(x0, wx), math.min(y0, wy)
 		x1, y1 = math.max(x1, wx), math.max(y1, wy)
 	end
-	table.insert(paveZones, { rect = { x0, y0, x1, y1 }, slot = slot })
+	if turn % 90 == 0 then
+		table.insert(paveZones, { rect = { x0, y0, x1, y1 }, slot = slot })
+		return
+	end
+	for row = math.floor(y0 / 4) * 4, y1, 4 do
+		local dy = row + 2 - y
+		local p, q = (minX - dy * s) / c, (maxX - dy * s) / c
+		local u, v = (dy * c - minY) / s, (dy * c - maxY) / s
+		local low, high = math.max(math.min(p, q), math.min(u, v)), math.min(math.max(p, q), math.max(u, v))
+		if high - low >= 4 then
+			table.insert(paveZones, { rect = { x + low, row, x + high, row + 4 }, slot = slot })
+		end
+	end
 end
 
 local function isOccupied(px: number, py: number): boolean
@@ -1500,6 +1522,90 @@ local function outpost(id: string, turn: number)
 	end
 end
 
+-- ROADSIDE PLACES: one lone building each, road towards -y ------------------------------------------------------------------------------------
+-- They keep to 27 studs either side and behind, the three small ones (cabin, ruin, tower) to 30 from the middle.
+type Roadside = (put: Put, turn: number, region: string, palette: { Color3 }, rough: boolean) -> ()
+local ROADSIDE: { [string]: Roadside } = {}
+
+local function setBack(turn: number, y: number, spec: Shop) -- a shop `y` studs back from the middle
+	local a = math.rad(turn)
+	shop("Building", -y * math.sin(a), y * math.cos(a), turn, spec)
+	addPave(0, 0, turn, -22, -26, 22, y - 13, "worn")
+end
+
+function ROADSIDE.fuel(put, turn, _region, palette, rough)
+	truckStop("Building", 0, 0, turn, palette, rough)
+	put("Safe", -16.2, 19, 0.3, 90)
+end
+
+function ROADSIDE.store(put, turn, _region, palette, rough)
+	setBack(turn, 6, { bays = 3, door = 2, stock = "shelves", sign = "ShopSign", ladder = true, roofLoot = true, barricaded = rough, palette = palette })
+	put("Safe", -15.5, -3.2, 0.3, 90)
+	put(if rough then "WreckedSedanBurnt" else "WreckedSedan", -12, -17, 0, 78)
+	put("TrashCan", 8, -8.6, 0, 30)
+	put("Dumpster", 23.4, 12, 0, 90)
+	put("CardboardStack", 22.4, 4, 0, 15)
+end
+
+function ROADSIDE.workshop(put, turn, _region, palette, rough)
+	setBack(turn, 8, { bays = 3, door = 2, stock = "foundry", sign = "ShopSign", ladder = true, barricaded = rough, palette = palette })
+	put("Safe", 16.2, 0, 0.3, -90)
+	put("WreckedPickup", -14, -16, 0, 75)
+	put(if rough then "WreckedSedanBurnt" else "WreckedSedan", 13, -17, 0, -80)
+	put("TyreStack", 22, -3, 0, 15)
+	put("OilDrum", 22.4, 8, 0, 60)
+	put("ScrapMetalPile", -23, 4, 0, 40)
+end
+
+function ROADSIDE.patrol(put, turn, _region, palette, rough)
+	setBack(turn, 6, { bays = 2, door = 1, stock = "office", sign = "ShopSign", ladder = true, roofLoot = true, barricaded = rough, palette = palette })
+	put("RoadBarrier", -15, -20, 0, 20)
+	put("RoadBarrier", 15, -20, 0, -20)
+	put("SandbagWall", 6, -14, 0, 4)
+	put("Floodlight", -17, -9, 0, 15)
+	put(if rough then "WreckedSedanBurnt" else "WreckedSedan", 20, 2, 0, 6)
+	put("DuffelBag", 9, -10, 0, 50)
+end
+
+function ROADSIDE.clinic(put, turn, _region, palette, rough)
+	setBack(turn, 6, { bays = 2, door = 1, stock = "clinic", sign = "ShopSign", barricaded = rough, palette = palette })
+	put("Safe", 10, 0.6, 0.3, -90)
+	put("WreckedPickup", 20, -2, 0, 176)
+	put("Dumpster", -18.4, 11, 0, -90)
+	put("DuffelBag", 2, -9.6, 0, 40)
+	put("TrashPile", -17, 2, 0, 70)
+end
+
+function ROADSIDE.farm(put, turn, region, palette, rough)
+	house("Building", 0, 0, turn, 3, 2, { palette = palette, damage = if rough then 0.6 else 0.3, barricaded = true })
+	yard("Building", 0, 0, turn, 3, 2, region)
+	put("WeaponCrate", 11.5, -9.8, 1.5)
+	put("WreckedPickup", 24.5, -7, 0, 4)
+	put("StorageCrate", 24, 9, 0, -88)
+	put("Pallet", -24, 2, 0, 8)
+	put("PlankBundle", -24, 2, 0.75, 10)
+	put("Workbench", -23.4, -8, 0, 90)
+end
+
+function ROADSIDE.cabin(put, turn, region, palette, rough)
+	house("Building", 0, 0, turn, 2, 2, { palette = palette, damage = if rough then 0.6 else 0.3, barricaded = true })
+	yard("Building", 0, 0, turn, 2, 2, region)
+	put("Safe", 9.6, -9.4, 1.5, 180)
+	put("StorageCrate", -17.6, -7, 0, 90)
+end
+
+function ROADSIDE.ruin(put, turn, region, palette, _rough)
+	ruin("Building", 0, 0, turn, true, pick(palette))
+	yard("Building", 0, 0, turn, 2, 1, region)
+	put("WeaponCrate", -16.6, 2, 0, 90)
+end
+
+function ROADSIDE.tower(put, turn, region, _palette, _rough)
+	watchtower("Building", 0, 0, turn, region == "waste")
+	put("StorageCrate", 10.6, 3, 0, -90)
+	put("Bedroll", 10.4, -4, 0, 80)
+end
+
 -- PLAN ENTRYPOINTS --------------------------------------------------------------------------------------------------------------------------
 function Town.plan(seed: number): { Item }
 	items, occupied, solid, paveZones, r = {}, {}, {}, {}, Random.new(seed)
@@ -1812,24 +1918,7 @@ function Town.placeOutpost(t: any): { string }
 	items, occupied, solid, paveZones, r = {}, {}, {}, {}, Random.new(500 + #t.id + t.x)
 	outpost(t.id, turn)
 
-	-- the turned square yard, as strips
-	local a = math.rad(turn)
-	local c, s = math.cos(a), math.sin(a)
-	for row = -52, 48, 4 do
-		local low, high = -60, 60
-		for _, axis in { { c, s }, { -s, c } } do -- |x * axis.x + y * axis.y| <= YARD at the middle of the strip
-			local middle = (row + 2) * axis[2]
-			if math.abs(axis[1]) > 0.01 then
-				local p, q = (-YARD - middle) / axis[1], (YARD - middle) / axis[1]
-				low, high = math.max(low, math.min(p, q)), math.min(high, math.max(p, q))
-			elseif math.abs(middle) > YARD then
-				low, high = 0, 0
-			end
-		end
-		if high - low >= 4 then
-			table.insert(paveZones, { rect = { low, row, high, row + 4 }, slot = look.slot })
-		end
-	end
+	addPave(0, 0, turn, -YARD, -YARD, YARD, YARD, look.slot)
 
 	local name, y = "Trader_" .. t.id, Gen.height(t.x, t.z)
 	local missing = instantiatePlan(name, t.x, y, t.z, t.region, t.name, 0, items, paveZones)
@@ -1867,6 +1956,16 @@ function Town.placeOutpost(t: any): { string }
 	npc:PivotTo(here * CFrame.new(0, 0.25 + Survivor.HIP + 1, -18.5) * CFrame.Angles(0, math.pi, 0))
 	npc.Parent = root
 	return missing
+end
+
+-- Builds one entry of Gen.ROADSIDE into workspace.<id>. The ground must already be TerrainGen's.
+function Town.placeRoadside(p: any): ({ string }, number)
+	local region = Gen.region(p.x, p.z)
+	items, occupied, solid, paveZones, r = {}, {}, {}, {}, Random.new(math.abs(p.x * 7 + p.z))
+	ROADSIDE[p.kind](at("Building", 0, 0, p.turn), p.turn, region, BIOME_TINTS[region], region == "burnt" or region == "waste")
+	local missing, placed = instantiatePlan(p.id, p.x, p.y, p.z, region, p.name, REGION_NAMES[region].skulls, items, paveZones)
+	;(workspace:FindFirstChild(p.id) :: Folder):SetAttribute("IsTown", nil)
+	return missing, placed
 end
 
 -- Builds all cities (skipping Harlow by default so existing Harlow edits stay intact).

@@ -31,6 +31,42 @@ local SITES = {
 	{ x = -2300, z = 1100, town = 6, yard = 54 }, { x = -4200, z = 3500, town = 7 }, { x = -2600, z = 3700, town = 7 }, { x = 4300, z = 200, town = 8 },
 	{ x = 2700, z = 1700, town = 8, yard = 54 }, { x = 4000, z = 4200, town = 9 }, { x = 2300, z = 4200, town = 9 }, { x = 600, z = 4300, town = 10, yard = 54 },
 }
+-- Lone buildings along the highways; Town.placeRoadside builds them. An id is in every saved world: never change or reuse one.
+-- y = the height of the road there, turn = towards the road, yard = how far out the ground is level.
+local ROADSIDE = {
+	{ id = "Road1", kind = "fuel", name = "PINE HOLLOW FUEL", x = 949, z = -426, y = 29, turn = 53, yard = 38 },
+	{ id = "Road2", kind = "farm", name = "Farmhouse", x = 1414, z = -1027, y = 23, turn = -104, yard = 38 },
+	{ id = "Road3", kind = "cabin", name = "Cabin", x = 1905, z = -1437, y = 28, turn = -164, yard = 30 },
+	{ id = "Road4", kind = "store", name = "WAYSIDE STORE", x = -168, z = 800, y = 19, turn = 64, yard = 38 },
+	{ id = "Road5", kind = "farm", name = "Farmhouse", x = -936, z = 72, y = 24, turn = 20, yard = 38 },
+	{ id = "Road6", kind = "fuel", name = "LAST CHANCE FUEL", x = -1589, z = 255, y = 55, turn = 32, yard = 38 },
+	{ id = "Road7", kind = "patrol", name = "HIGHWAY PATROL", x = 1204, z = 168, y = 78, turn = -61, yard = 38 },
+	{ id = "Road8", kind = "ruin", name = "Burnt House", x = 2149, z = 764, y = 60, turn = -174, yard = 30 },
+	{ id = "Road9", kind = "store", name = "TIMBERLINE GOODS", x = 1468, z = -1755, y = 38, turn = 161, yard = 38 },
+	{ id = "Road10", kind = "tower", name = "Watchtower", x = 1158, z = -2213, y = 54, turn = -58, yard = 30 },
+	{ id = "Road11", kind = "cabin", name = "Cabin", x = 765, z = -2889, y = 117, turn = -60, yard = 30 },
+	{ id = "Road12", kind = "workshop", name = "CEDAR AUTO REPAIR", x = 2353, z = -1173, y = 38, turn = -81, yard = 38 },
+	{ id = "Road13", kind = "fuel", name = "DRY CREEK FUEL", x = 3438, z = 411, y = 42, turn = 106, yard = 38 },
+	{ id = "Road14", kind = "tower", name = "Watchtower", x = -1308, z = -3471, y = 52, turn = 6, yard = 30 },
+	{ id = "Road15", kind = "store", name = "SNOWLINE SUPPLY", x = -2198, z = -2895, y = 55, turn = -159, yard = 38 },
+	{ id = "Road16", kind = "cabin", name = "Cabin", x = -2836, z = -2788, y = 45, turn = -169, yard = 30 },
+	{ id = "Road17", kind = "clinic", name = "VALLEY CLINIC", x = -3256, z = -2475, y = 13, turn = -90, yard = 38 },
+	{ id = "Road18", kind = "fuel", name = "FROSTBITE FUEL", x = -3159, z = -1512, y = 26, turn = -104, yard = 38 },
+	{ id = "Road19", kind = "farm", name = "Farmhouse", x = -3118, z = -752, y = 18, turn = -101, yard = 38 },
+	{ id = "Road20", kind = "workshop", name = "SOOT HILL REPAIR", x = -3049, z = -72, y = 85, turn = 95, yard = 38 },
+	{ id = "Road21", kind = "patrol", name = "HIGHWAY PATROL", x = -3043, z = 712, y = 65, turn = 88, yard = 38 },
+	{ id = "Road22", kind = "store", name = "SMOKESTACK MART", x = -3290, z = 1456, y = 36, turn = 67, yard = 38 },
+	{ id = "Road23", kind = "clinic", name = "ASHLAND CLINIC", x = -3311, z = 2126, y = 27, turn = -87, yard = 38 },
+	{ id = "Road24", kind = "fuel", name = "CINDER FUEL", x = -2637, z = 2993, y = 21, turn = -18, yard = 38 },
+	{ id = "Road25", kind = "tower", name = "Watchtower", x = -1030, z = 3987, y = 154, turn = -14, yard = 30 },
+	{ id = "Road26", kind = "cabin", name = "Cabin", x = -537, z = 2627, y = 8, turn = 97, yard = 30 },
+	{ id = "Road27", kind = "workshop", name = "DEADLANDS REPAIR", x = -318, z = 3131, y = 30, turn = -86, yard = 38 },
+	{ id = "Road28", kind = "store", name = "SUNSTROKE SUPPLY", x = 3441, z = 1555, y = 54, turn = 75, yard = 38 },
+	{ id = "Road29", kind = "ruin", name = "Burnt House", x = 3265, z = 2046, y = 46, turn = -92, yard = 30 },
+	{ id = "Road30", kind = "clinic", name = "REDROCK CLINIC", x = 3236, z = 2678, y = 22, turn = 69, yard = 38 },
+	{ id = "Road31", kind = "patrol", name = "HIGHWAY PATROL", x = 2205, z = 3614, y = 6, turn = -146, yard = 38 },
+	{ id = "Road32", kind = "ruin", name = "Burnt House", x = 1168, z = 3940, y = 121, turn = -135, yard = 30 },
+}
 local REGIONS = {
 	{ "forest", 0, 0 }, { "forest", 2500, -1700 }, { "forest", -1500, 2100 }, { "forest", 900, 2300 }, { "forest", 3900, -3300 },
 	{ "snow", -600, -3900 }, { "snow", -3500, -3200 }, { "snow", 1700, -4300 },
@@ -193,6 +229,8 @@ local function gate(town: any, x: number, z: number): (number, number, Vector2)
 	return town.x + dir.X * town.half, town.z + dir.Y * town.half, dir
 end
 
+local pads: { [string]: Flat } = {} -- the level ground of each roadside place
+
 local function plan()
 	for _, t in TOWNS do
 		table.insert(flats, { x = t.x, z = t.z, half = t.half, fade = 300, y = math.max(math.round(wildHeight(t.x, t.z)), WATER_Y + 10), round = false })
@@ -224,6 +262,13 @@ local function plan()
 		local ax, az, ad = gate(t, s.x, s.z)
 		local back = Vector2.new(ax - s.x, az - s.z).Unit
 		addRoad(ax, az, ad, s.x, s.z, back * 0.5, 6, 100 + i)
+	end
+	for _, p in ROADSIDE do -- after the roads, which must not bend to them
+		local pad: Flat = { x = p.x, z = p.z, half = 0, fade = 0, y = p.y, round = true, yard = p.yard }
+		pads[p.id] = pad
+		eachBucket(p.x, p.z, p.x, p.z, p.yard + 30, function(bucket)
+			table.insert(bucket.flats, pad)
+		end)
 	end
 end
 plan()
@@ -388,6 +433,14 @@ function Gen.redo(x: number, z: number, reach: number)
 	end
 end
 
+-- Gives the ground at a roadside place back the shape it has without one.
+function Gen.unlevel(id: string)
+	local pad = pads[id]
+	local reach = pad.yard :: number + 30
+	pad.yard = nil
+	Gen.redo(pad.x, pad.z, reach)
+end
+
 -- Builds the square of chunks whose centres are within `limit` of the origin, skipping those already done by a smaller `from`.
 function Gen.run(limit: number, from: number?)
 	local terrain = workspace.Terrain
@@ -465,5 +518,5 @@ function Gen.check(limit: number): string
 	return string.format("holes %d, worst height error %.2f, most uneven lot %.2f, steepest road %.0f degrees, water %.1f%%, highest %.0f", holes, worst, uneven, math.deg(math.atan(steepest)), wet / count * 100, high)
 end
 
-Gen.TOWNS, Gen.SITES, Gen.HIGHWAYS, Gen.HALF, Gen.survey, Gen.SLOTS, Gen.ROADS = TOWNS, SITES, HIGHWAYS, HALF, survey, SLOTS, roads
+Gen.TOWNS, Gen.SITES, Gen.HIGHWAYS, Gen.HALF, Gen.survey, Gen.SLOTS, Gen.ROADS, Gen.ROADSIDE = TOWNS, SITES, HIGHWAYS, HALF, survey, SLOTS, roads, ROADSIDE
 return Gen

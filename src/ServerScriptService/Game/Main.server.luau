@@ -22,6 +22,7 @@ local Moves = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Moves
 local Holding = require(script.Parent.Holding)
 local Base = require(script.Parent.Base)
 local Dig = require(script.Parent.Dig)
+local Roadside = require(script.Parent.Roadside)
 local Guard = require(script.Parent.Guard)
 local Save = require(script.Parent.Save)
 local Shared = require(script.Parent.Shared)
@@ -936,7 +937,7 @@ local function packWorld(): any
 	return {
 		id = world.id, rules = world.rules, day = worldDay, clock = clockHour, horde = Zombies.isHorde(),
 		build = 2, dug = Dig.snapshot(), base = Base.snapshot(), power = Electricity.snapshot(), vehicles = Vehicles.snapshot(), things = World.snapshot(),
-		people = world.people,
+		people = world.people, roadside = Roadside.gone,
 	}
 end
 
@@ -978,6 +979,7 @@ local function openWorld(player: Player, data: Data, sent: any, erase: any): str
 	if saved and sent == nil then
 		local ok, err = pcall(function()
 			world.id, world.rules, worldDay, clockHour = saved.id, Rules.clean(if here then here.rules else saved.rules), saved.day, saved.clock
+			Roadside.open(saved)
 			Dig.restore(saved.dug)
 			Base.restore(saved.base)
 			Electricity.restore(saved.power)
@@ -3184,8 +3186,8 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 task.spawn(function()
-	for _, city in Town.CITIES do
-		local folder = workspace:FindFirstChild(city.id)
+	for _, place in Town.PLACES do
+		local folder = workspace:FindFirstChild(place.id)
 		if folder then
 			World.scatter(folder)
 			task.wait()

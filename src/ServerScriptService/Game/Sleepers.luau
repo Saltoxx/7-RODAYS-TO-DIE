@@ -67,7 +67,7 @@ function Sleepers.start(spawnZ: (kind: string?, at: Vector3, opts: any) -> Model
 			if #players == 0 then
 				continue
 			end
-			for _, city in Town.CITIES do
+			for _, city in Town.PLACES do
 				local cityFolder = workspace:FindFirstChild(city.id)
 				if not cityFolder then
 					continue

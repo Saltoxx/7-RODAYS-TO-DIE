@@ -1,6 +1,9 @@
 -- Measures how everything in the towns and trader outposts stands. Changes nothing. Paste into Studio's command bar in Edit
 -- mode, or run it through the Studio MCP. Answers, per town: floating, sunk, overlapping and door-blocking pieces.
 local TOWNS = { "Harlow", "Snow", "Desert", "Wasteland", "NorthEast", "South", "SnowWest", "Burnt", "BurntSouth", "DesertSouth", "Trader_rekt", "Trader_jen", "Trader_bob", "Trader_hugh", "Trader_joel" }
+for _, p in require(game.ReplicatedStorage.World.TerrainGen:Clone()).ROADSIDE do
+	table.insert(TOWNS, p.id)
+end
 local HUNG = { FirstAidCabinet = true, Curtains = true, Barricade = true, Ladder = true, IronBars = true, FrontDoor = true, Chimney = true, Porch = true }
 local function built(name: string): boolean -- part of a building, so not expected to stand on something
 	return HUNG[name] or name:find("^House") ~= nil or name:find("^Shop") ~= nil or name:find("Block") ~= nil or name:find("Door$") ~= nil or name:find("Panel$") ~= nil

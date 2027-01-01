@@ -26,6 +26,13 @@ local SIGNS = {
 	Trader_joel = { Store = "VESPER'S TRADING POST" },
 }
 local BURNT = { Burnt = true, BurntSouth = true, Wasteland = true }
+for _, p in require(game.ReplicatedStorage.World.TerrainGen:Clone()).ROADSIDE do
+	if p.name:upper() == p.name then -- the ones with a signboard
+		SIGNS[p.id] = { Building = p.name }
+	end
+	local region = workspace[p.id]:GetAttribute("Region")
+	BURNT[p.id] = region == "burnt" or region == "waste"
+end
 -- each upper floor gets one of these, in this order until the walls are full; none of them holds loot
 local ROOMS = {
 	{ "Bookshelf", "TableWood", "ChairWood", "CardboardStack", "FloorLamp", "Armchair", "TrashPile" },

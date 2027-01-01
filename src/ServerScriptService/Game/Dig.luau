@@ -148,8 +148,8 @@ function Dig.snapshot(): string
 	return packed :: string
 end
 
--- Digs a whole save at once. Older saves are a list of the middles of the cells.
-function Dig.restore(saved: any)
+-- The cells a save has dug. Older saves are a list of the middles of the cells.
+function Dig.cells(saved: any): { Vector3 }
 	local cells: { Vector3 } = {}
 	if type(saved) == "string" then
 		local at, numbers = Vector3.zero, {}
@@ -168,6 +168,12 @@ function Dig.restore(saved: any)
 			table.insert(cells, Digging.cellAt(Vector3.new(c[1], c[2], c[3])))
 		end
 	end
+	return cells
+end
+
+-- Digs a whole save at once.
+function Dig.restore(saved: any)
+	local cells = Dig.cells(saved)
 	local chunks: { [Vector3]: { Vector3 } } = {}
 	for _, cell in cells do
 		dug[key(cell.X, cell.Y, cell.Z)] = cell
