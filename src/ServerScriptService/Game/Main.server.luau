@@ -13,6 +13,7 @@ local Building = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Bu
 local VSpecs = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Vehicles"))
 local Progression = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Progression"))
 local Rules = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Rules"))
+local Servers = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Servers"))
 local Survivor = require(ReplicatedStorage:WaitForChild("Game"):WaitForChild("Survivor"))
 local Town = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("Town"))
 local Gen = require(ReplicatedStorage:WaitForChild("World"):WaitForChild("TerrainGen"))
@@ -23,6 +24,7 @@ local Base = require(script.Parent.Base)
 local Dig = require(script.Parent.Dig)
 local Guard = require(script.Parent.Guard)
 local Save = require(script.Parent.Save)
+local Shared = require(script.Parent.Shared)
 local Zombies = require(script.Parent.Zombies)
 local Airdrops = require(script.Parent.Airdrops)
 local Vehicles = require(script.Parent.Vehicles)
@@ -942,12 +944,15 @@ local NO_SAVES = "Your saves could not be reached. Press again to play without s
 
 -- Opens the world of the first survivor in. Answers why not, if it cannot.
 local function openWorld(player: Player, data: Data, sent: any, erase: any): string?
-	local key = `World_{player.UserId}`
+	local here = Shared.here
+	local key = if here then `Shared_{here.id}` else `World_{player.UserId}`
 	local status, saved = "failed", nil :: any
-	if data.save == "ready" then
+	if here or data.save == "ready" then
 		status, saved = Save.load(key)
 	end
-	if status == "locked" then -- others still play in it, or that server is about to close
+	if here and status ~= "ready" then -- never played unsaved: everybody who came in after would lose it too
+		return if status == "locked" then `{here.name} is just starting up again. Try again in a minute` else `{here.name} could not be reached. Try again in a minute`
+	elseif status == "locked" then -- others still play in it, or that server is about to close
 		if type(saved) == "string" and saved ~= "" and saved ~= game.JobId then
 			local options = Instance.new("TeleportOptions")
 			options.ServerInstanceId = saved
@@ -968,11 +973,11 @@ local function openWorld(player: Player, data: Data, sent: any, erase: any): str
 		showHome(player, data)
 		return `You already have a world, on day {saved.day}. Press START again to erase it`
 	end
-	world.key, world.host = if status == "ready" then key else nil, player.UserId
+	world.key, world.host = if status == "ready" then key else nil, if here then 0 else player.UserId
 	world.people = {}
 	if saved and sent == nil then
 		local ok, err = pcall(function()
-			world.id, world.rules, worldDay, clockHour = saved.id, Rules.clean(saved.rules), saved.day, saved.clock
+			world.id, world.rules, worldDay, clockHour = saved.id, Rules.clean(if here then here.rules else saved.rules), saved.day, saved.clock
 			Dig.restore(saved.dug)
 			Base.restore(saved.base)
 			Electricity.restore(saved.power)
@@ -983,7 +988,7 @@ local function openWorld(player: Player, data: Data, sent: any, erase: any): str
 				table.insert(people, { id = id, record = record })
 			end
 			table.sort(people, function(a, b) return a.record.stamp > b.record.stamp end)
-			for i = 1, math.min(#people, 8) do -- shortcut: guests from longer ago are dropped, raise it if more than 8 play together
+			for i = 1, math.min(#people, Players.MaxPlayers) do -- guests from longer ago are dropped
 				world.people[people[i].id] = people[i].record
 			end
 		end)
@@ -994,7 +999,7 @@ local function openWorld(player: Player, data: Data, sent: any, erase: any): str
 			return nil
 		end
 	else
-		world.id, world.rules, worldDay, clockHour = HttpService:GenerateGUID(false), Rules.clean(sent), 1, 7
+		world.id, world.rules, worldDay, clockHour = HttpService:GenerateGUID(false), Rules.clean(if here then here.rules else sent), 1, 7
 		if saved then
 			starter(data)
 			player:SetAttribute("Kills", 0)
@@ -1013,6 +1018,10 @@ local function openWorld(player: Player, data: Data, sent: any, erase: any): str
 end
 
 local function enter(player: Player, data: Data, sent: any, erase: any): string?
+	local here = Shared.here
+	if here then
+		sent, erase = nil, nil -- its rules are on the list, and nobody can erase it
+	end
 	local status = readSurvivor(player, data)
 	if status == "locked" then
 		return "Your survivor is still being saved on another server. Try again in a moment"
@@ -1060,9 +1069,9 @@ local function enter(player: Player, data: Data, sent: any, erase: any): string?
 		end
 		Tell:FireClient(player, "held", data.held)
 	end
-	if joined and world.host ~= player.UserId then
+	if here or joined and world.host ~= player.UserId then
 		local host = Players:GetPlayerByUserId(world.host)
-		say(player, `You joined {if host then `{host.DisplayName}'s world` else "a world that was already running"}, on day {worldDay}`)
+		say(player, `You joined {if here then here.name elseif host then `{host.DisplayName}'s world` else "a world that was already running"}, on day {worldDay}`)
 		if not (data.was and data.was.at and data.was.at.world == world.id) then
 			data.spared = os.clock() + 600
 		end
@@ -1171,6 +1180,34 @@ function DO.play(player, data, sent, erase)
 		Tell:FireClient(player, if why then "refused" else "playing", why)
 	end
 end
+
+local NO_WAY = "Could not get there. Try again in a moment"
+
+-- To one of the listed servers, or from one of those back to their own world.
+function DO.server(player, data, id)
+	local entry = Servers.find("id", id)
+	if data.entering or id ~= nil and not entry then
+		return
+	elseif entry and entry == Shared.here then
+		return DO.play(player, data)
+	end
+	data.entering = true -- until they are gone: Roblox refuses a second try while the first is under way
+	if Shared.send(player, entry) then
+		task.wait(30)
+	end
+	if data.entering and all[player] == data then
+		data.entering = false
+		Tell:FireClient(player, "refused", NO_WAY)
+	end
+end
+
+TeleportService.TeleportInitFailed:Connect(function(player, result)
+	local data = all[player]
+	if data then
+		data.entering = false
+		Tell:FireClient(player, "refused", if result == Enum.TeleportResult.GameFull then "That server is full. Pick another one" else NO_WAY)
+	end
+end)
 
 -- Somebody still on the menu can only have changed their looks or settings. Writing nothing keeps their key theirs.
 local function survivorRecord(player: Player, data: Data): any
@@ -1300,9 +1337,22 @@ task.spawn(function()
 	end
 end)
 
+task.spawn(function()
+	while true do
+		if world.state == "running" then
+			Shared.report(worldDay)
+		end
+		Shared.read()
+		task.wait(Shared.EVERY)
+	end
+end)
+
 game:BindToClose(function()
 	local started = os.clock()
 	Save.closing = true
+	if world.state == "running" then
+		task.spawn(Shared.report, worldDay)
+	end
 	repeat
 		saveRound(true)
 		task.wait(0.1)
@@ -2991,7 +3041,7 @@ function DO.admin(player, data, cmd, a, b)
 	end
 end
 
-local MENU = { play = true, sync = true, look = true, settings = true } -- may be asked before, or while dead
+local MENU = { play = true, server = true, sync = true, look = true, settings = true } -- may be asked before, or while dead
 local WHEEL_NEVER = {} -- what needs the hands
 for _, what in { "hold", "aim", "swing", "hit", "shoot", "throw", "reload", "place", "fill", "upgrade", "wire", "deployVehicle", "removeMod" } do
 	WHEEL_NEVER[what] = true
@@ -3031,6 +3081,7 @@ local function join(player: Player)
 		cosmetics = Skins.fresh(), skinAt = 0,
 	}
 	starter(fresh)
+	Shared.arrived(player)
 	all[player] = fresh
 	task.spawn(function() -- asking for the rank can take a moment
 		player:SetAttribute("IsAdmin", isAdmin(player))

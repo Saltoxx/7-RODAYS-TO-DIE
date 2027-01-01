@@ -34,6 +34,7 @@ local Tell = ReplicatedStorage:WaitForChild("Tell") :: RemoteEvent
 local Hud = require(UI:WaitForChild("Hud"))
 local Lobby = require(UI:WaitForChild("Lobby"))
 local Rules = require(Game:WaitForChild("Rules"))
+local Servers = require(Game:WaitForChild("Servers"))
 local Menus = require(UI:WaitForChild("Menus"))
 local Admin = require(UI:WaitForChild("Admin"))
 local WorldMap = require(UI:WaitForChild("WorldMap"))
@@ -57,6 +58,7 @@ local state = {
 	day = 1, clockHour = 9.0, time = "09:00", hoursToHorde = 158, every = 7,
 	place = "Harlow", skulls = 2, tempC = 9,
 	running = false, inside = false, saveState = "new", savedDay = nil :: number?, savedHours = nil :: number?, savedRules = nil :: string?, entering = false, lobbyNote = nil :: string?,
+	server = nil :: string?, servers = {} :: { [string]: { n: number, day: number } }, -- the listed server this is, and how all of them stand
 	lobby = true, rules = Lobby.defaults("rules"), settings = Lobby.defaults("settings"), look = Lobby.defaults("look"),
 }
 
@@ -1013,6 +1015,14 @@ function build()
 				send("play", rules, erase)
 			end
 		end,
+		server = function(id: string?) -- nil: back to their own world
+			if not state.entering then
+				local entry = Servers.find("id", id)
+				state.entering, state.lobbyNote = true, `Taking you to {if entry then entry.name else "your own world"}...`
+				lobby.refresh()
+				send("server", id)
+			end
+		end,
 		settings = function()
 			applySettings()
 			hud.placeMap()
@@ -1536,6 +1546,25 @@ for _, attr in { "SaveState", "SavedDay", "SavedHours", "SavedRules" } do
 	player:GetAttributeChangedSignal(attr):Connect(readSaveAttrs)
 end
 readSaveAttrs()
+
+local function readServers()
+	state.servers = HttpService:JSONDecode(ReplicatedStorage:GetAttribute("Servers") or "{}")
+	lobby.refresh()
+end
+ReplicatedStorage:GetAttributeChangedSignal("Servers"):Connect(readServers)
+readServers()
+
+-- They picked this server on the menu of another one, so they go straight in.
+local function arrive()
+	state.server = ReplicatedStorage:GetAttribute("Server")
+	if state.server and not state.entering and not state.inside then
+		state.entering, state.lobbyNote = true, "Opening the world..."
+		send("play")
+	end
+	lobby.refresh()
+end
+ReplicatedStorage:GetAttributeChangedSignal("Server"):Connect(arrive)
+arrive()
 
 local function readWorldAttrs()
 	state.running = ReplicatedStorage:GetAttribute("WorldRunning") == true

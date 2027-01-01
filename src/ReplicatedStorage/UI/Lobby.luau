@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Kit = require(script.Parent.Kit)
 local Rules = require(script.Parent.Parent:WaitForChild("Game"):WaitForChild("Rules"))
+local Servers = require(script.Parent.Parent:WaitForChild("Game"):WaitForChild("Servers"))
 local Survivor = require(script.Parent.Parent:WaitForChild("Game"):WaitForChild("Survivor"))
 local new, text = Kit.new, Kit.text
 local rgb = Color3.fromRGB
@@ -83,6 +84,8 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 	local keys: { [string]: TextButton } = {}
 	local marks: { [string]: Frame } = {} -- the amber edge of the page that is open
 	local first: { [string]: TextButton } = {}
+	local rows: { [string]: { count: TextLabel, day: TextLabel, button: TextButton } } = {} -- the page of servers
+	local home: TextButton
 	local go: TextLabel, under: TextLabel, start: TextLabel
 	local sure = false -- START was pressed once over a world that would be lost
 
@@ -109,7 +112,25 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 		go.Text = if state.running and not state.inside then "JOIN" elseif day or looking then "CONTINUE" else "PLAY"
 		start.Text = if state.running then "JOIN" elseif sure and compact then "ERASE?" elseif sure then `ERASE DAY {state.savedDay}?` else "START"
 		local note = state.lobbyNote or ""
-		lobby.note.Text = if note == "" and not state.running then state.savedRules or "" else note
+		local here = Servers.find("id", state.server)
+		if here and not state.running then -- what was saved is their own world, which is not on this server
+			go.Text, under.Text = "JOIN", if compact then "" else here.name
+		end
+		lobby.note.Text = if note ~= "" then note elseif here then `You are on {here.name}` elseif not state.running then state.savedRules or "" else ""
+		for id, row in rows do
+			local now = state.servers[id]
+			local mine = id == state.server
+			local n = if mine then #Players:GetPlayers() elseif now then now.n else 0
+			row.count.Text = `{n} / {Players.MaxPlayers}`
+			row.count.TextColor3 = if mine then Kit.AMBER elseif n > 0 then Kit.GREEN else Kit.DIM
+			row.day.Text = if mine and state.running then `Day {state.day}` elseif now then `Day {now.day}` else "Not started"
+			local rest = if mine then rgb(104, 84, 44) else rgb(38, 38, 37)
+			if row.button:GetAttribute("Rest") ~= rest then -- not every time, or it would put out the light under the mouse
+				row.button:SetAttribute("Rest", rest)
+				row.button.BackgroundColor3 = rest
+			end
+		end
+		home.Visible = here ~= nil
 	end
 
 	local function open(to: string?)
@@ -134,18 +155,18 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 
 	-- the main list
 	local y = top + TITLE * 1.27 + (if compact then 6 else 28)
-	local function entry(name: string, glyph: string, words: string, main: boolean, press: () -> ())
+	local function entry(name: string, glyph: string, words: string, main: boolean, press: () -> (), half: number?) -- half: 1 and 2 share a line
 		local h = if main and not compact then ROW + 20 else ROW
-		local button = Kit.button(root, X, y, W, h, press)
+		local button = Kit.button(root, if half == 2 then X + W / 2 + 1 else X, y, if half then W / 2 - 1 else W, h, press)
 		button:SetAttribute("Rest", if main then Kit.ACTION else rgb(38, 38, 37))
 		button.BackgroundColor3 = button:GetAttribute("Rest") :: Color3
 		Kit.edge(button)
 		Kit.grime(button, if main then Enum.Material.CorrodedMetal else Enum.Material.Rock, rgb(120, 112, 100), if main then 0.72 else 0.84)
 		new("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Kit.WHITE, BackgroundTransparency = 0.78 }, button)
-		local size = (if compact then 22 else 28) + (if main then 2 else 0)
-		local inset = if compact then 44 else 60 -- the glyph sits in the middle of this
+		local size = (if half then 16 elseif compact then 22 else 28) + (if main then 2 else 0)
+		local inset = if half then 32 elseif compact then 44 else 60 -- the glyph sits in the middle of this
 		Kit.glyph(button, glyph, (inset - size) / 2, (h - size) / 2, size, nil, button.BackgroundColor3)
-		local label = text(button, words, if compact then 20 elseif main then 30 else 24, { Position = UDim2.fromOffset(inset, if main and not compact then 6 else 0), Size = UDim2.new(1, -inset, 0, if main and not compact then 36 else h - 1) }, main)
+		local label = text(button, words, if half then 16 elseif compact then 20 elseif main then 30 else 24, { Position = UDim2.fromOffset(inset, if main and not compact then 6 else 0), Size = UDim2.new(1, -inset, 0, if main and not compact then 36 else h - 1) }, main)
 		if main then
 			go = label
 			if compact then
@@ -159,7 +180,9 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 			keys[name] = button
 			marks[name] = new("Frame", { Size = UDim2.new(0, 4, 1, 0), BackgroundColor3 = Kit.AMBER, Visible = false }, button)
 		end
-		y += h + (if main and not compact then 10 else 2)
+		if half ~= 1 then
+			y += h + (if main and not compact then 10 else 2)
+		end
 	end
 	entry("continue", "play", "CONTINUE", true, function()
 		act.play(nil)
@@ -169,11 +192,12 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 			open(if page == to then nil else to)
 		end
 	end
+	entry("servers", "people", "SERVERS", false, flip("servers"))
 	entry("rules", "globe", "NEW WORLD", false, flip("rules"))
 	entry("survivor", "person", "SURVIVOR", false, flip("survivor"))
 	entry("notes", "notes", "FIELD NOTES", false, flip("notes"))
-	entry("settings", "gear", "SETTINGS", false, flip("settings"))
-	entry("feedback", "chat", "SEND FEEDBACK", false, act.feedback)
+	entry("settings", "gear", "SETTINGS", false, flip("settings"), if compact then 1 else nil) -- a phone has no room for another line
+	entry("feedback", "chat", if compact then "FEEDBACK" else "SEND FEEDBACK", false, act.feedback, if compact then 2 else nil)
 	lobby.note = text(root, "", if compact then 15 else 18, { Body = true, TextColor3 = Kit.AMBER, Position = UDim2.fromOffset(X, y + (if compact then 2 else 10)), Size = UDim2.fromOffset(view.w - X * 2, 20) }, true)
 
 	-- pages open beside the list
@@ -232,6 +256,34 @@ function Lobby.new(root: Frame, view: any, state: any, act: any)
 		local bar = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, FOOT), BackgroundTransparency = 0.35 }, panel.body)
 		return text(bar, words, if compact then 14 else 17, { Body = true, TextColor3 = Kit.DIM, TextWrapped = true, Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -room - 24, 1, 0) })
 	end
+
+	local SERVER = if compact then 50 else 54
+	local servers, serversIn = board("servers", "Servers", "people", #Servers.LIST * SERVER, FOOT)
+	foot(servers, serversIn, "Always open to everybody. Your survivor and what you carry come with you.", if compact then 120 else 160)
+	for i, entry in Servers.LIST do
+		local button = Kit.button(serversIn, 0, (i - 1) * SERVER, 0, SERVER - 2, function()
+			act.server(entry.id)
+		end)
+		button.Size = UDim2.new(1, 0, 0, SERVER - 2)
+		first.servers = first.servers or button
+		local function word(at: number): string
+			local c = Rules.LIST[at]
+			return c.words[table.find(c.values, (entry.rules :: any)[c.key]) or c.start]
+		end
+		text(button, entry.name, if compact then 18 else 21, { Position = UDim2.fromOffset(14, if compact then 2 else 3), Size = UDim2.new(1, -110, 0, 24) }, true)
+		text(button, `{word(1)}. Horde every {word(2)}, {word(3)}. {word(4)} a day`, if compact then 14 else 16, { Body = true, TextColor3 = rgb(206, 202, 193), TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(14, if compact then 26 else 29), Size = UDim2.new(1, -110, 0, 18) }, true)
+		rows[entry.id] = {
+			button = button,
+			count = text(button, "", if compact then 17 else 19, { Body = true, Position = UDim2.new(1, -94, 0, 4), Size = UDim2.fromOffset(80, 22), TextXAlignment = RIGHT }, true),
+			day = text(button, "", if compact then 14 else 16, { Body = true, TextColor3 = Kit.DIM, Position = UDim2.new(1, -94, 0, if compact then 26 else 29), Size = UDim2.fromOffset(80, 18), TextXAlignment = RIGHT }, true),
+		}
+	end
+	home = Kit.button(servers.body, 0, 0, if compact then 104 else 150, FOOT - 8, function()
+		act.server(nil)
+	end)
+	home.AnchorPoint, home.Position = Vector2.new(1, 1), UDim2.new(1, -5, 1, -4)
+	Kit.edge(home)
+	text(home, "MY OWN WORLD", if compact then 16 else 20, { Size = UDim2.new(1, 0, 1, -1), TextXAlignment = CENTER }, true)
 
 	local rules, rulesIn = board("rules", "New world", "globe", #RULES * LINE, FOOT)
 	local begin = if compact then 104 else 150
